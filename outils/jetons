@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# jetons : comptes des agents et jetons d'API des outils d'agence, créés sans rien afficher. Relançable : un jeton qui
+# répond encore est gardé, un compte qui existe n'est pas recréé.
+#   Humain (compte administrateur de chaque outil) : ~/.config/<outil>/jeton (kimai, teable, penpot, forgejo, dolibarr, mattermost,
+#   glitchtip, matomo)
+#   Agents (AGENTS_OUTILS de machine.conf) : comptes Kimai, Forgejo, Mattermost, jetons dans ~/.config/agents/<id>/<outil>
+# Lancé par install.sh après les services. Les jetons restent des fichiers (droits 600), lus par temps, ticket, maquette, facture.
+set -uo pipefail
+# shellcheck disable=SC1090
+[ -f ~/.config/installation/machine.conf ] && . ~/.config/installation/machine.conf
+# shellcheck disable=SC1090
+[ -f ~/.config/agence/agence.conf ] && . ~/.config/agence/agence.conf
+DONNEES="${DONNEES_SERVICES:-$HOME/services}"
+COURRIEL="${COURRIEL:-admin@outils.local}"
+read -r -a AGENTS <<< "${AGENTS_OUTILS:-cadreur dev-front dev-back gardien controleur-visuel explorateur}"
+J='Content-Type: application/json'
+
+vert()  { printf '\033[1;32m%s\033[0m\n' "$*"; }
+rouge() { printf '\033[1;31m%s\033[0m\n' "$*"; }
+mdp()   { sed -n 's/^ADMIN_PASSWORD=//p' "$DONNEES/$1/secrets.env"; }
+gen()   { tr -dc 'a-f0-9' </dev/urandom | head -c 40; }
+lancer(){ [ -f "$DONNEES/$1/secrets.env" ]; }
+ecrire() {   # ecrire <fichier> <jeton>
+  [ -n "$2" ] || return 1
+  mkdir -p "$(dirname "$1")" && chmod 700 "$(dirname "$1")"
+  (umask 077; printf '%s\n' "$2" > "$1")
+}
+# Jeton gardé s'il répond encore : garder <fichier> <commande de test, le jeton remplacé par {}>
+garder() { local f=$1 t; shift; [ -s "$f" ] || return 1; t=$(head -1 "$f"); "${@//\{\}/$t}" >/dev/null 2>&1; }
+bilan() { if [ -s "$2" ]; then vert "  $1"; else rouge "  $1 : jeton non créé"; fi; }
+
+# --- Kimai : comptes par la console, jetons insérés dans la base (Kimai les garde en clair) ---
+if lancer kimai; then
+  echo "Kimai"
+  ksql() { sudo docker exec -i kimai-db-1 sh -c 'mysql -ukimai -p"$MYSQL_PASSWORD" kimai -N 2>/dev/null'; }
+  kteste() { curl -fs -H "Authorization: Bearer $1" http://127.0.0.1:8010/api/users/me; }
+  kjeton() {   # kjeton <utilisateur> <fichier>
+    garder "$2" kteste {} && return
+    local t; t=$(gen)
+    echo "insert into kimai2_access_token (user_id, token, name) select id, '$t', 'scripts' from kimai2_users where username = '$1';" | ksql && ecrire "$2" "$t"
+  }
+  kjeton admin ~/.config/kimai/jeton; bilan admin ~/.config/kimai/jeton
+  for a in "${AGENTS[@]}"; do
+    [ "$(echo "select count(*) from kimai2_users where username = '$a';" | ksql)" = 1 ] || \
+      sudo docker exec kimai-app-1 /opt/kimai/bin/console kimai:user:create "$a" "$a@agents.local" ROLE_USER "$(gen)" >/dev/null
+    # Fuseau et langue (la console ne prend pas les réglages par défaut) et assistant de première connexion marqué comme vu
+    for pref in "timezone:Europe/Paris" "language:fr" "__wizards__:intro,profile"; do
+      echo "insert into kimai2_user_preferences (user_id, name, value) select id, '${pref%%:*}', '${pref#*:}' from kimai2_users where username = '$a' on duplicate key update value = values(value);" | ksql
+    done
+    kjeton "$a" ~/.config/agents/"$a"/kimai; bilan "$a" ~/.config/agents/"$a"/kimai
+  done
+fi
+
+# --- Forgejo : compte « agence » (administrateur) et comptes des agents, jetons par la commande d'administration ---
+if lancer forgejo; then
+  echo "Forgejo"
+  fj() { sudo docker exec -u git forgejo forgejo admin "$@"; }
+  fteste() { curl -fs -H "Authorization: token $1" http://127.0.0.1:3030/api/v1/user; }
+  fjeton() {   # fjeton <utilisateur> <portées> <fichier> ; nom unique : Forgejo refuse deux jetons du même nom
+    garder "$3" fteste {} && return
+    ecrire "$3" "$(fj user generate-access-token -u "$1" -t "scripts-$(date +%s)" --scopes "$2" --raw 2>/dev/null)"
+  }
+  fjeton agence all ~/.config/forgejo/jeton; bilan agence ~/.config/forgejo/jeton
+  FA=$(head -1 ~/.config/forgejo/jeton 2>/dev/null)
+  existants=$(fj user list | awk 'NR>1 {print $2}')
+  for a in "${AGENTS[@]}"; do
+    grep -qx "$a" <<< "$existants" || fj user create --username "$a" --email "$a@agents.local" --random-password --must-change-password=false >/dev/null
+    fjeton "$a" write:repository,write:issue,read:user,read:organization ~/.config/agents/"$a"/forgejo
+    # Interface en français, réglée au nom de l'agent par le compte administrateur
+    curl -fs -o /dev/null -H "Authorization: token $FA" -H "Sudo: $a" -H "$J" -X PATCH -d '{"language":"fr-FR"}' http://127.0.0.1:3030/api/v1/user/settings
+    bilan "$a" ~/.config/agents/"$a"/forgejo
+  done
+fi
+
+# --- Mattermost : comptes et jetons par l'administration locale (mmctl --local) ---
+if lancer mattermost; then
+  echo "Mattermost"
+  mm() { sudo docker exec mattermost-app-1 mmctl --local "$@"; }
+  mteste() { curl -fs -H "Authorization: Bearer $1" http://127.0.0.1:8065/api/v4/users/me; }
+  mjeton() {   # mjeton <utilisateur> <fichier> ; mmctl affiche « <jeton>: <description> »
+    garder "$2" mteste {} && return
+    ecrire "$2" "$(mm token generate "$1" scripts 2>/dev/null | sed -n 's/^\([a-z0-9]*\): .*/\1/p' | head -1)"
+  }
+  mjeton admin ~/.config/mattermost/jeton; bilan admin ~/.config/mattermost/jeton
+  for a in "${AGENTS[@]}"; do
+    mm user search "$a" >/dev/null 2>&1 || mm user create --email "$a@agents.local" --username "$a" --password "$(gen)Aa1" >/dev/null
+    mm team users add agence "$a" >/dev/null 2>&1
+    mjeton "$a" ~/.config/agents/"$a"/mattermost; bilan "$a" ~/.config/agents/"$a"/mattermost
+  done
+fi
+
+# --- Teable : jeton personnel du compte administrateur, toutes les actions, un an ---
+if lancer teable; then
+  echo "Teable"
+  # La route du profil répond 200 sans jeton (utilisateur « anonymous ») et 403 avec un jeton : contrôle par la liste des espaces
+  tteste() { curl -fs -o /dev/null -H "Authorization: Bearer $1" http://127.0.0.1:8040/api/space; }
+  if ! garder ~/.config/teable/jeton tteste {}; then
+    k=$(mktemp)
+    actions=$(sudo docker exec teable-app-1 sh -c "grep -ohE \"'[a-z_]+\\|[a-z_]+'\" /app/community/packages/core/dist/auth/actions.js | tr -d \"'\" | sort -u" \
+      | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))')
+    curl -fs -c "$k" -o /dev/null -H "$J" -d "{\"email\":\"$COURRIEL\",\"password\":\"$(mdp teable)\"}" http://127.0.0.1:8040/api/auth/signin \
+      && ecrire ~/.config/teable/jeton "$(curl -fs -b "$k" -H "$J" -d "{\"name\":\"scripts\",\"scopes\":$actions,\"hasFullAccess\":true,\"expiredTime\":\"$(date -d '+1 year' +%F)\"}" \
+           http://127.0.0.1:8040/api/access-token | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+    rm -f "$k"
+  fi
+  bilan admin ~/.config/teable/jeton
+fi
+
+# --- Penpot : jeton d'accès du compte administrateur ---
+if lancer penpot; then
+  echo "Penpot"
+  pteste() { curl -fs -H "Authorization: Token $1" -H 'Accept: application/json' -H "$J" -d '{}' http://127.0.0.1:9001/api/rpc/command/get-profile | grep -q "$COURRIEL"; }
+  if ! garder ~/.config/penpot/jeton pteste {}; then
+    k=$(mktemp)
+    curl -fs -c "$k" -o /dev/null -H 'Accept: application/json' -H "$J" -d "{\"email\":\"$COURRIEL\",\"password\":\"$(mdp penpot)\"}" http://127.0.0.1:9001/api/rpc/command/login-with-password \
+      && ecrire ~/.config/penpot/jeton "$(curl -fs -b "$k" -H 'Accept: application/json' -H "$J" -d '{"name":"scripts"}' http://127.0.0.1:9001/api/rpc/command/create-access-token \
+           | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+    rm -f "$k"
+  fi
+  bilan admin ~/.config/penpot/jeton
+  # Profil en français, écrans d'accueil et notes de version marqués comme vus (sinon demandés à la première connexion)
+  pp() { curl -fs -o /dev/null -H "Authorization: Token $(head -1 ~/.config/penpot/jeton)" -H 'Accept: application/json' -H "$J" -d "$2" "http://127.0.0.1:9001/api/rpc/command/$1"; }
+  version=$(sudo docker exec penpot-penpot-backend-1 cat /opt/penpot/backend/version.txt | cut -d. -f1,2)
+  pp update-profile '{"fullname":"Admin","lang":"fr"}' && pp update-profile-props "{\"props\":{\"onboardingViewed\":true,\"onboardingQuestionsAnswered\":true,\"nitrateOnboardingViewed\":true,\"workspaceVisited\":true,\"v2InfoShown\":true,\"releaseNotesViewed\":\"$version\"}}" \
+    || rouge "  profil Penpot : accueil non marqué comme vu"
+fi
+
+# --- GlitchTip : jeton du compte administrateur, toutes les portées, créé par la console Django ---
+if lancer glitchtip; then
+  echo "GlitchTip"
+  gteste() { curl -fs -o /dev/null -H "Authorization: Bearer $1" http://127.0.0.1:8000/api/0/organizations/; }
+  if ! garder ~/.config/glitchtip/jeton gteste {}; then
+    ecrire ~/.config/glitchtip/jeton "$(sudo docker exec glitchtip-web-1 ./manage.py shell -c "
+from apps.api_tokens.models import APIToken
+from django.contrib.auth import get_user_model
+u = get_user_model().objects.get(email='$COURRIEL')
+print(APIToken.objects.create(user=u, label='scripts', scopes=2 ** len(APIToken._meta.get_field('scopes').flags) - 1).token)" 2>/dev/null | tail -1)"
+  fi
+  bilan admin ~/.config/glitchtip/jeton
+fi
+
+# --- Matomo : jeton d'application du compte administrateur, demandé à l'API avec son mot de passe ---
+if lancer matomo; then
+  echo "Matomo"
+  mteste_api() { curl -fs -d module=API -d method=SitesManager.getAllSites -d format=json -d "token_auth=$1" http://127.0.0.1:8030/index.php | grep -q '"idsite"'; }
+  if ! garder ~/.config/matomo/jeton mteste_api {}; then
+    ecrire ~/.config/matomo/jeton "$(curl -fs --data-urlencode module=API --data-urlencode method=UsersManager.createAppSpecificTokenAuth \
+      --data-urlencode userLogin=admin --data-urlencode "passwordConfirmation=$(mdp matomo)" --data-urlencode "description=scripts $(date +%F)" \
+      --data-urlencode format=json http://127.0.0.1:8030/index.php | python3 -c 'import json,sys; print(json.load(sys.stdin).get("value", ""))')"
+  fi
+  bilan admin ~/.config/matomo/jeton
+fi
+
+# --- Dolibarr : clé d'API du compte administrateur, posée dans la base ---
+if lancer dolibarr; then
+  echo "Dolibarr"
+  dteste() { curl -fs -H "DOLAPIKEY: $1" http://127.0.0.1:8020/api/index.php/users/info; }
+  if ! garder ~/.config/dolibarr/jeton dteste {}; then
+    t=$(gen)
+    echo "update llx_user set api_key = '$t' where login = 'admin';" \
+      | sudo docker exec -i dolibarr-db-1 sh -c 'mariadb -udolibarr -p"$MARIADB_PASSWORD" dolibarr' && ecrire ~/.config/dolibarr/jeton "$t"
+  fi
+  bilan admin ~/.config/dolibarr/jeton
+fi

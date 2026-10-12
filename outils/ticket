@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# ticket : tickets de production dans Teable (table « Tickets » de la base « Production »), pour moi et les agents.
+#   ticket liste [--statut S] [--client C] [--agent A]   tickets non faits (ou filtrés), triés par numéro
+#   ticket voir N                                       détail du ticket numéro N, avec son adresse Teable (à citer dans la PR)
+#   ticket creer --titre T --client C [--priorite P] [--agent A] [--description D] [--echeance AAAA-MM-JJ] [--estime H]
+#                [--specs S] [--ca "CA1. …"] [--hors H] [--maquette URL] [--code URL]
+#                                                       crée un ticket « À faire », affiche son numéro (rédaction : règle redaction.md des agents de l'agence)
+#   ticket modifier N [--titre T] [--description D] [--specs S] [--ca "CA1. …"] [--hors H] [--priorite P]
+#                [--echeance AAAA-MM-JJ] [--estime H]       remplace les champs donnés, laisse les autres
+#   ticket statut N S                                   change le statut : « À faire », « En cours », « En relecture », « Fait »
+#   ticket assigner N A                                 assigne à Humain ou à un agent (nom affiché, ex. « Dev Front »)
+#   ticket commenter N "texte"                          ajoute un commentaire au ticket
+#   ticket memoire N "texte" --agent A                  ajoute au champ Mémoire une ligne « JJ/MM/AAAA A : texte »
+#                                                       (savoir propre au ticket : où on en est, pièges, décisions durables)
+#   ticket lier N URL | ticket lier N --maquette URL    enregistre la PR (ou merge request) du ticket, ou sa maquette Penpot,
+#   ticket lier N --code URL                            ou son code à relire (code-server, comparaison de commits)
+#   ticket synchro                                      recalcule depuis Kimai le temps passé de chaque ticket
+#                                                       (temps dont la description commence par « #N »)
+# Jeton : ~/.config/teable/jeton (une ligne, droits 600). Adresse : TEABLE_URL, par défaut http://127.0.0.1:8040.
+# Liens écrits ou affichés : KIMAI_LIEN et TEABLE_LIEN, par défaut le nom MagicDNS de la machine.
+# Table : TEABLE_TABLE, par défaut la table « Tickets » de la base « Production » de l'espace « Agence », retrouvée par son nom.
+# Les valeurs de Client, Statut, Priorité et Assigné à doivent exister dans la table : rien n'est créé à la volée.
+# Code de retour non nul si Teable est injoignable ou refuse la requête.
+set -uo pipefail
+# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur
+# Tailscale (NOM_MACHINE de machine.conf ou agence.conf), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+# shellcheck disable=SC1091
+NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
+URL="${TEABLE_URL:-http://127.0.0.1:8040}"
+JETON_FICHIER="${TEABLE_JETON:-$MAISON/.config/teable/jeton}"
+
+erreur() { printf 'ticket : %s\n' "$*" >&2; exit 1; }
+[ -r "$JETON_FICHIER" ] || erreur "jeton absent : $JETON_FICHIER"
+JETON=$(tr -d '\n' < "$JETON_FICHIER")
+
+api() {   # api <méthode> <chemin> [corps JSON]
+  local reponse code
+  reponse=$(curl -sS -m 15 -X "$1" -H "Authorization: Bearer $JETON" -H "Content-Type: application/json" \
+    ${3:+--data "$3"} -w '\n%{http_code}' "$URL/api$2") || erreur "Teable injoignable sur $URL"
+  code=${reponse##*$'\n'}; reponse=${reponse%$'\n'*}
+  [[ $code == 2* ]] || erreur "Teable a répondu $code sur $1 $2 : $(jq -r '.message // .' <<< "$reponse" 2>/dev/null | head -c 300)"
+  printf '%s' "$reponse"
+}
+
+# Table, base et vue « Tous les tickets » retrouvées par leur nom : leurs identifiants changent à chaque installation
+nom() { jq -r --arg n "$1" 'map(select(.name == $n))[0].id // empty'; }
+espace=$(api GET /space | nom Agence)
+base=$(api GET "/space/$espace/base" | nom Production)
+[ -n "$base" ] || erreur "base Production introuvable dans l'espace Agence"
+TABLE="${TEABLE_TABLE:-$(api GET "/base/$base/table" | nom Tickets)}"
+[ -n "$TABLE" ] || erreur "table Tickets introuvable"
+LIEN="${TEABLE_LIEN:-http://$NOM_MACHINE:8040}/base/$base/$TABLE/$(api GET "/table/$TABLE/view" | nom 'Tous les tickets')"
+
+enregistrements() { api GET "/table/$TABLE/record?fieldKeyType=name&take=1000" | jq '.records'; }
+
+# Valeur exacte d'une option de liste (sans tenir compte de la casse), sinon erreur avec les valeurs possibles
+option() {   # option <champ> <valeur>
+  local choix v
+  choix=$(api GET "/table/$TABLE/field" | jq -c --arg c "$1" '[.[] | select(.name == $c) | .options.choices[].name]') || exit 1
+  v=$(jq -r --arg v "$2" '[.[] | select(ascii_downcase == ($v | ascii_downcase))][0] // empty' <<< "$choix")
+  [ -n "$v" ] || erreur "$1 inconnu : $2 (possibles : $(jq -r 'join(", ")' <<< "$choix"))"
+  echo "$v"
+}
+
+record_id() {   # record_id <numéro>
+  [[ $1 =~ ^[0-9]+$ ]] || erreur "numéro de ticket attendu : $1"
+  local id; id=$(enregistrements | jq -r --argjson n "$1" '[.[] | select(.fields["Numéro"] == $n)][0].id // empty') || exit 1
+  [ -n "$id" ] || erreur "ticket introuvable : $1"
+  echo "$id"
+}
+
+modifier() {   # modifier <numéro> <objet JSON des champs>
+  local r; r=$(record_id "$1") || exit 1
+  api PATCH "/table/$TABLE/record/$r" "$(jq -n --argjson f "$2" '{fieldKeyType: "name", record: {fields: $f}}')" \
+    | jq -r '"\(.fields["Numéro"])\t\(.fields["Statut"] // "")\t\(.fields["Assigné à"] // "")\t\(.fields["Titre"])"'
+}
+
+cmd=${1:-}; shift || true
+case $cmd in
+  liste)
+    statut="" client="" agent=""
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --statut) statut=$(option Statut "$2") || exit 1; shift 2 ;;
+        --client) client=$(option Client "$2") || exit 1; shift 2 ;;
+        --agent) agent=$(option "Assigné à" "$2") || exit 1; shift 2 ;;
+        *) erreur "option inconnue : $1" ;;
+      esac
+    done
+    enregistrements | jq -r --arg s "$statut" --arg c "$client" --arg a "$agent" '
+      sort_by(.fields["Numéro"])[] | .fields
+      | select(if $s == "" then .["Statut"] != "Fait" else .["Statut"] == $s end)
+      | select($c == "" or .["Client"] == $c) | select($a == "" or .["Assigné à"] == $a)
+      | "\(.["Numéro"])\t\(.["Statut"] // "-")\t\(.["Priorité"] // "-")\t\(.["Client"] // "-")\t\(.["Assigné à"] // "-")\t\(.["Titre"])"' ;;
+  voir)
+    r=$(record_id "${1:-}") || exit 1
+    echo "Adresse : $LIEN?recordId=$r"
+    api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq -r '.fields | to_entries[] | "\(.key) : \(.value)"' ;;
+  modifier)
+    n=${1:-}; shift || true
+    champs='{}'
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || erreur "valeur manquante pour $1"
+      case $1 in
+        --titre) c="Titre" ;; --description) c="Description" ;; --specs) c="Spécifications" ;;
+        --ca) c="Critères d'acceptation" ;; --hors) c="Hors périmètre" ;; --echeance) c="Échéance" ;;
+        --priorite) c="Priorité"; v=$(option Priorité "$2") || exit 1; set -- "$1" "$v" "${@:3}" ;;
+        --estime) [[ $2 =~ ^[0-9]+([.][0-9]+)?$ ]] || erreur "nombre d'heures attendu : $2"
+                  champs=$(jq --argjson h "$2" '. + {"Temps estimé (h)": $h}' <<< "$champs"); shift 2; continue ;;
+        *) erreur "option inconnue : $1" ;;
+      esac
+      champs=$(jq --arg c "$c" --arg v "$2" '. + {($c): $v}' <<< "$champs"); shift 2
+    done
+    [ "$champs" != '{}' ] || erreur "usage : ticket modifier N --ca \"…\" (au moins un champ)"
+    modifier "$n" "$champs" ;;
+  creer)
+    titre="" client="" priorite="Normale" agent="" description="" echeance="" estime="" specs="" ca="" hors="" maquette="" code=""
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --titre) titre=$2; shift 2 ;; --client) client=$2; shift 2 ;; --priorite) priorite=$2; shift 2 ;;
+        --agent) agent=$2; shift 2 ;; --description) description=$2; shift 2 ;;
+        --echeance) echeance=$2; shift 2 ;; --estime) estime=$2; shift 2 ;;
+        --specs) specs=$2; shift 2 ;; --ca) ca=$2; shift 2 ;; --hors) hors=$2; shift 2 ;; --maquette) maquette=$2; shift 2 ;;
+        --code) code=$2; shift 2 ;;
+        *) erreur "option inconnue : $1" ;;
+      esac
+    done
+    [ -n "$titre" ] && [ -n "$client" ] || erreur "--titre et --client sont obligatoires"
+    client=$(option Client "$client") || exit 1
+    priorite=$(option Priorité "$priorite") || exit 1
+    [ -n "$agent" ] && { agent=$(option "Assigné à" "$agent") || exit 1; }
+    champs=$(jq -n --arg t "$titre" --arg c "$client" --arg p "$priorite" --arg a "$agent" --arg d "$description" --arg e "$echeance" --arg h "$estime" \
+      --arg sp "$specs" --arg ca "$ca" --arg ho "$hors" --arg m "$maquette" --arg co "$code" '
+      {"Titre": $t, "Client": $c, "Statut": "À faire", "Priorité": $p}
+      + (if $a != "" then {"Assigné à": $a} else {} end) + (if $d != "" then {"Description": $d} else {} end)
+      + (if $e != "" then {"Échéance": $e} else {} end) + (if $h != "" then {"Temps estimé (h)": ($h | tonumber)} else {} end)
+      + (if $sp != "" then {"Spécifications": $sp} else {} end) + (if $ca != "" then {"Critères d'"'"'acceptation": $ca} else {} end)
+      + (if $ho != "" then {"Hors périmètre": $ho} else {} end) + (if $m != "" then {"Maquette": $m} else {} end)
+      + (if $co != "" then {"Code source": $co} else {} end)')
+    r=$(api POST "/table/$TABLE/record" "$(jq -n --argjson f "$champs" '{fieldKeyType: "name", records: [{fields: $f}]}')" | jq -r '.records[0].id') || exit 1
+    api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq -r '.fields["Numéro"]' ;;
+  statut)
+    [ $# -eq 2 ] || erreur "usage : ticket statut N S"
+    s=$(option Statut "$2") || exit 1
+    modifier "$1" "$(jq -n --arg s "$s" '{"Statut": $s}')" ;;
+  assigner)
+    [ $# -eq 2 ] || erreur "usage : ticket assigner N A"
+    a=$(option "Assigné à" "$2") || exit 1
+    modifier "$1" "$(jq -n --arg a "$a" '{"Assigné à": $a}')" ;;
+  commenter)
+    [ $# -eq 2 ] || erreur "usage : ticket commenter N \"texte\""
+    r=$(record_id "$1") || exit 1
+    api POST "/comment/$TABLE/$r/create" "$(jq -n --arg t "$2" '{content: [{type: "p", children: [{type: "span", value: $t}]}]}')" >/dev/null && echo "commentaire ajouté au ticket $1" ;;
+  memoire)
+    [ $# -eq 4 ] && [ "$3" = --agent ] || erreur "usage : ticket memoire N \"texte\" --agent A"
+    a=$(option "Assigné à" "$4") || exit 1
+    r=$(record_id "$1") || exit 1
+    avant=$(api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq -r '.fields["Mémoire"] // ""') || exit 1
+    ligne="$(date +%d/%m/%Y) $a : $2"
+    modifier "$1" "$(jq -n --arg m "${avant:+$avant$'\n'}$ligne" '{"Mémoire": $m}')" >/dev/null && echo "mémoire du ticket $1 : $ligne" ;;
+  lier)
+    champ=PR
+    case ${2:-} in --maquette) champ=Maquette; set -- "$1" "${3:-}" ;; --code) champ="Code source"; set -- "$1" "${3:-}" ;; esac
+    [ $# -eq 2 ] || erreur "usage : ticket lier N URL, ou ticket lier N --maquette URL, ou ticket lier N --code URL"
+    [[ $2 =~ ^https?:// ]] || erreur "adresse attendue : $2"
+    modifier "$1" "$(jq -n --arg c "$champ" --arg u "$2" '{($c): $u}')" ;;
+  synchro)
+    KJ="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"; KU="${KIMAI_URL:-http://127.0.0.1:8010}"; KL="${KIMAI_LIEN:-http://$NOM_MACHINE:8010}"
+    [ -r "$KJ" ] || erreur "jeton Kimai absent : $KJ"
+    sommes=$(curl -sS -m 30 -H "Authorization: Bearer $(tr -d '\n' < "$KJ")" "$KU/api/timesheets?user=all&size=500" \
+      | jq -c '[.[] | {n: ((.description // "") | capture("^#(?<n>[0-9]+)\\b").n // empty), d: .duration}] | group_by(.n)
+               | map({key: .[0].n, value: (map(.d) | add)}) | from_entries') || erreur "Kimai injoignable sur $KU"
+    enregistrements | jq -c --argjson s "$sommes" '.[] | select($s[(.fields["Numéro"] | tostring)] != null)
+      | {id, n: .fields["Numéro"], h: (($s[(.fields["Numéro"] | tostring)] / 360 | round) / 10)}' \
+      | while read -r l; do
+          r=$(jq -r .id <<< "$l"); n=$(jq -r .n <<< "$l"); h=$(jq -r .h <<< "$l")
+          api PATCH "/table/$TABLE/record/$r" "$(jq -n --argjson h "$h" --arg k "$KL/fr/team/timesheet/?searchTerm=%23$n%20" \
+            '{fieldKeyType: "name", record: {fields: {"Temps passé (h)": $h, "Temps Kimai": $k}}}')" >/dev/null && echo "#$n : $h h"
+        done ;;
+  ""|-h|--help|aide) sed -n '2,/^[^#]/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//' ;;
+  *) erreur "commande inconnue : $cmd (ticket aide)" ;;
+esac

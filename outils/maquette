@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+# maquette : maquettes fil de fer d'un ticket dans Penpot (équipe « agence »), pour moi et les agents.
+#   maquette creer N                                    crée le fichier « #N <titre> » dans le projet du client du ticket
+#                                                       (projet créé s'il manque), le lie au ticket (champ Maquette), affiche l'adresse
+#   maquette ecran N "Nom" [--largeur L] [--hauteur H]  ajoute un plan de travail (360 x 640 par défaut) à droite des autres
+#   maquette bloc N "Écran" "Nom" X Y L H [--couleur C] ajoute un rectangle nommé dans l'écran (X, Y relatifs à l'écran)
+#                                                       couleurs : gris (en-tête), clair (contenu, défaut), bleu (média), noir (bouton),
+#                                                       rouge (erreur), vert (succès), ou #RRGGBB
+#   maquette voir N                                     liste les écrans et les blocs du fichier du ticket
+# Le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »).
+# Jeton : ~/.config/penpot/jeton (une ligne, droits 600). Adresse API : PENPOT_URL, par défaut http://127.0.0.1:9001.
+# Adresse des liens : PENPOT_LIEN, par défaut le nom MagicDNS de la machine. Équipe : PENPOT_EQUIPE, par défaut l'équipe « agence », retrouvée par son nom.
+# Code de retour non nul si Penpot ou Teable est injoignable, ou si le ticket n'a pas de maquette.
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+import uuid
+
+URL = os.environ.get("PENPOT_URL", "http://127.0.0.1:9001")
+# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur Tailscale
+MAISON = os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+NOM_MACHINE = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                              '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}"', "-", MAISON],
+                             capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip() or "localhost"
+LIEN = os.environ.get("PENPOT_LIEN", f"http://{NOM_MACHINE}:9001")
+EQUIPE = os.environ.get("PENPOT_EQUIPE")
+JETON_FICHIER = os.environ.get("PENPOT_JETON", f"{MAISON}/.config/penpot/jeton")
+TICKET = f"{MAISON}/.local/bin/ticket"
+RACINE = "00000000-0000-0000-0000-000000000000"
+COULEURS = {"gris": "#E5E7EB", "clair": "#F9FAFB", "bleu": "#BFDBFE", "noir": "#111827", "rouge": "#FECACA", "vert": "#BBF7D0"}
+ECART = 40
+
+
+def erreur(message):
+    print(f"maquette : {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+try:
+    JETON = open(JETON_FICHIER).read().strip()
+except OSError:
+    erreur(f"jeton absent : {JETON_FICHIER}")
+
+
+def rpc(commande, corps):
+    req = urllib.request.Request(f"{URL}/api/rpc/command/{commande}", method="POST", data=json.dumps(corps).encode(), headers={
+        "Authorization": f"Token {JETON}", "Content-Type": "application/json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        erreur(f"Penpot a répondu {e.code} sur {commande} : {e.read()[:300].decode(errors='replace')}")
+    except urllib.error.URLError:
+        erreur(f"Penpot injoignable sur {URL}")
+
+
+# Identifiant de l'équipe retrouvé par son nom : il change à chaque installation
+EQUIPE = EQUIPE or next((t["id"] for t in rpc("get-teams", {}) if t["name"] == "agence"), None) or erreur("équipe Penpot « agence » introuvable")
+
+
+def ticket(*args):
+    r = subprocess.run([TICKET, *args], capture_output=True, text=True)
+    if r.returncode:
+        erreur(r.stderr.strip().removeprefix("ticket : "))
+    return r.stdout
+
+
+def champs_ticket(n):
+    return dict(l.split(" : ", 1) for l in ticket("voir", n).splitlines() if " : " in l)
+
+
+def fichier_du_ticket(n):
+    m = re.search(r"file-id=([0-9a-f-]+)", champs_ticket(n).get("Maquette", ""))
+    if not m:
+        erreur(f"le ticket {n} n'a pas de maquette Penpot (maquette creer {n})")
+    f = rpc("get-file", {"id": m.group(1)})
+    page = f["data"]["pages"][0]
+    return f, page, f["data"]["pagesIndex"][page]["objects"]
+
+
+def forme(id_, type_, nom, x, y, w, h, parent, couleur):
+    return {"id": id_, "type": type_, "name": nom, "x": x, "y": y, "width": w, "height": h, "rotation": 0,
+            "selrect": {"x": x, "y": y, "width": w, "height": h, "x1": x, "y1": y, "x2": x + w, "y2": y + h},
+            "points": [{"x": x, "y": y}, {"x": x + w, "y": y}, {"x": x + w, "y": y + h}, {"x": x, "y": y + h}],
+            "transform": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
+            "transformInverse": {"a": 1, "b": 0, "c": 0, "d": 1, "e": 0, "f": 0},
+            "parentId": parent, "frameId": parent, "fills": [{"fillColor": couleur, "fillOpacity": 1}], "strokes": [],
+            "proportion": 1, "proportionLock": False, **({"shapes": []} if type_ == "frame" else {"rx": 4, "ry": 4})}
+
+
+def ajouter(f, page, obj):
+    rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
+                        "changes": [{"type": "add-obj", "id": obj["id"], "pageId": page, "frameId": obj["frameId"],
+                                     "parentId": obj["parentId"], "obj": obj}]})
+
+
+def options(args, defauts):
+    valeurs, reste = dict(defauts), []
+    while args:
+        a = args.pop(0)
+        if a.startswith("--"):
+            if a[2:] not in valeurs or not args:
+                erreur(f"option inconnue ou sans valeur : {a}")
+            valeurs[a[2:]] = args.pop(0)
+        else:
+            reste.append(a)
+    return valeurs, reste
+
+
+def entier(v):
+    if not re.fullmatch(r"-?\d+", v):
+        erreur(f"nombre entier attendu : {v}")
+    return int(v)
+
+
+def ecrans(objets):
+    return [o for o in objets.values() if o["type"] == "frame" and o["id"] != RACINE]
+
+
+cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
+
+if cmd == "creer":
+    if len(args) != 1:
+        erreur("usage : maquette creer N")
+    n = args[0]
+    t = champs_ticket(n)
+    if "file-id=" in t.get("Maquette", ""):
+        erreur(f"le ticket {n} a déjà une maquette : {t['Maquette']}")
+    client = t.get("Client") or erreur(f"le ticket {n} n'a pas de client")
+    projet = next((p["id"] for p in rpc("get-projects", {"teamId": EQUIPE}) if p["name"] == client), None) \
+        or rpc("create-project", {"teamId": EQUIPE, "name": client})["id"]
+    f = rpc("create-file", {"projectId": projet, "name": f"#{n} {t['Titre']}"})
+    adresse = f"{LIEN}/#/workspace?team-id={EQUIPE}&file-id={f['id']}&page-id={f['data']['pages'][0]}"
+    ticket("lier", n, "--maquette", adresse)
+    print(adresse)
+
+elif cmd == "ecran":
+    o, reste = options(args, {"largeur": "360", "hauteur": "640"})
+    if len(reste) != 2:
+        erreur('usage : maquette ecran N "Nom" [--largeur L] [--hauteur H]')
+    f, page, objets = fichier_du_ticket(reste[0])
+    if any(e["name"] == reste[1] for e in ecrans(objets)):
+        erreur(f"écran déjà présent : {reste[1]}")
+    x = max((e["x"] + e["width"] + ECART for e in ecrans(objets)), default=0)
+    ajouter(f, page, forme(str(uuid.uuid4()), "frame", reste[1], x, 0, entier(o["largeur"]), entier(o["hauteur"]), RACINE, "#FFFFFF"))
+    print(f"écran « {reste[1]} » ajouté au ticket {reste[0]}")
+
+elif cmd == "bloc":
+    o, reste = options(args, {"couleur": "clair"})
+    if len(reste) != 7:
+        erreur('usage : maquette bloc N "Écran" "Nom" X Y L H [--couleur C]')
+    n, nom_ecran, nom, x, y, w, h = reste[0], reste[1], reste[2], *map(entier, reste[3:])
+    couleur = COULEURS.get(o["couleur"], o["couleur"])
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", couleur):
+        erreur(f"couleur inconnue : {o['couleur']} (possibles : {', '.join(COULEURS)}, ou #RRGGBB)")
+    f, page, objets = fichier_du_ticket(n)
+    e = next((e for e in ecrans(objets) if e["name"] == nom_ecran), None) \
+        or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
+    ajouter(f, page, forme(str(uuid.uuid4()), "rect", nom, e["x"] + x, e["y"] + y, w, h, e["id"], couleur))
+    print(f"bloc « {nom} » ajouté à l'écran « {nom_ecran} »")
+
+elif cmd == "voir":
+    if len(args) != 1:
+        erreur("usage : maquette voir N")
+    f, page, objets = fichier_du_ticket(args[0])
+    print(f["name"])
+    for e in sorted(ecrans(objets), key=lambda e: e["x"]):
+        print(f"{e['name']}\t{e['width']:g} x {e['height']:g}")
+        for b in sorted((b for b in objets.values() if b.get("parentId") == e["id"]), key=lambda b: (b["y"], b["x"])):
+            print(f"  {b['name']}\t{b['x'] - e['x']:g},{b['y'] - e['y']:g}\t{b['width']:g} x {b['height']:g}")
+
+elif cmd in ("", "-h", "--help", "aide"):
+    for ligne in open(__file__).read().splitlines()[1:]:
+        if not ligne.startswith("#"):
+            break
+        print(re.sub(r"^# ?", "", ligne))
+
+else:
+    erreur(f"commande inconnue : {cmd} (maquette aide)")

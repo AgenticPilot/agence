@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""courriel : boîte mail locale des agents, dans Mailpit. Rien ne sort vers Internet.
+  courriel envoyer --de AGENT --a DEST[,DEST] --objet S (--texte T | --fichier F) [--joint CHEMIN]...
+                                         envoie un message, affiche son identifiant
+  courriel boite AGENT [--non-lus]       messages reçus par AGENT, du plus récent au plus ancien
+  courriel lire ID                       affiche le message et le marque lu
+  courriel repondre ID --de AGENT (--texte T | --fichier F)
+                                         répond à l'expéditeur, objet « Re : … »
+Adresses : <identifiant>@agents.local (humain, cadreur, dev-front, dev-back, gardien, controleur-visuel,
+explorateur…). Un nom sans @ est complété par @agents.local ; toute autre adresse est refusée.
+Mailpit : SMTP 127.0.0.1:1025, API http://127.0.0.1:8025 (MAILPIT_URL pour une autre machine).
+Code de retour non nul si Mailpit est injoignable ou refuse la requête."""
+import argparse
+import json
+import mimetypes
+import os
+import smtplib
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from email.message import EmailMessage
+from email.utils import make_msgid
+
+API = os.environ.get("MAILPIT_URL", "http://127.0.0.1:8025") + "/api/v1"
+SMTP = (os.environ.get("MAILPIT_SMTP_HOTE", "127.0.0.1"), int(os.environ.get("MAILPIT_SMTP_PORT", "1025")))
+DOMAINE = "agents.local"
+
+
+def erreur(message):
+    print(f"courriel : {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def adresse(nom):
+    nom = nom.strip().lower()
+    if "@" not in nom:
+        return f"{nom}@{DOMAINE}"
+    if not nom.endswith("@" + DOMAINE):
+        erreur(f"adresse refusée : {nom} (seules les adresses @{DOMAINE} sont permises)")
+    return nom
+
+
+def api(methode, chemin, corps=None):
+    req = urllib.request.Request(API + chemin, method=methode, data=json.dumps(corps).encode() if corps is not None else None,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            texte = r.read()
+            return json.loads(texte) if texte.strip().startswith((b"{", b"[")) else texte.decode()
+    except urllib.error.HTTPError as e:
+        erreur(f"Mailpit a répondu {e.code} sur {methode} {chemin}")
+    except OSError:
+        erreur(f"Mailpit injoignable sur {API}")
+
+
+def corps_texte(a):
+    if a.fichier:
+        return open(a.fichier, encoding="utf-8").read()
+    if a.texte:
+        return a.texte
+    erreur("--texte ou --fichier est obligatoire")
+
+
+def envoyer(de, a, objet, texte, joints=(), reponse_a=None):
+    m = EmailMessage()
+    m["From"], m["To"], m["Subject"] = adresse(de), ", ".join(adresse(x) for x in a), objet
+    m["Message-ID"] = make_msgid(domain=DOMAINE)
+    if reponse_a:
+        m["In-Reply-To"] = m["References"] = reponse_a
+    m.set_content(texte)
+    for chemin in joints:
+        type_, _ = mimetypes.guess_type(chemin)
+        principal, secondaire = (type_ or "application/octet-stream").split("/", 1)
+        with open(chemin, "rb") as f:
+            m.add_attachment(f.read(), maintype=principal, subtype=secondaire, filename=os.path.basename(chemin))
+    try:
+        with smtplib.SMTP(*SMTP, timeout=15) as s:
+            s.send_message(m)
+    except OSError:
+        erreur(f"SMTP injoignable sur {SMTP[0]}:{SMTP[1]}")
+    trouve = api("GET", "/search?" + urllib.parse.urlencode({"query": f'message-id:"{m["Message-ID"].strip("<>")}"', "limit": 1}))
+    print(trouve["messages"][0]["ID"] if trouve.get("messages") else m["Message-ID"])
+
+
+p = argparse.ArgumentParser(prog="courriel", description=__doc__.splitlines()[0])
+sp = p.add_subparsers(dest="cmd", required=True)
+e = sp.add_parser("envoyer")
+e.add_argument("--de", required=True)
+e.add_argument("--a", required=True)
+e.add_argument("--objet", required=True)
+e.add_argument("--texte")
+e.add_argument("--fichier")
+e.add_argument("--joint", action="append", default=[])
+b = sp.add_parser("boite")
+b.add_argument("agent")
+b.add_argument("--non-lus", action="store_true")
+l_ = sp.add_parser("lire")
+l_.add_argument("id")
+r = sp.add_parser("repondre")
+r.add_argument("id")
+r.add_argument("--de", required=True)
+r.add_argument("--texte")
+r.add_argument("--fichier")
+sp.add_parser("aide")
+a = p.parse_args()
+
+if a.cmd == "envoyer":
+    envoyer(a.de, a.a.split(","), a.objet, corps_texte(a), a.joint)
+elif a.cmd == "boite":
+    requete = f"to:{adresse(a.agent)}" + (" is:unread" if a.non_lus else "")
+    for m in api("GET", "/search?" + urllib.parse.urlencode({"query": requete, "limit": 100})).get("messages", []):
+        print(f"{m['ID']}\t{m['Created'][:16].replace('T', ' ')}\t{'' if m['Read'] else 'NON LU'}\t{m['From']['Address']}\t{m['Subject']}")
+elif a.cmd == "lire":
+    m = api("GET", f"/message/{a.id}")
+    print(f"De : {m['From']['Address']}\nÀ : {', '.join(x['Address'] for x in m['To'])}\nDate : {m['Date']}\nObjet : {m['Subject']}")
+    for j in m.get("Attachments") or []:
+        print(f"Pièce jointe : {j['FileName']} ({j['Size']} octets)")
+    print("\n" + (m.get("Text") or "").rstrip())
+    api("PUT", "/messages", {"IDs": [a.id], "Read": True})
+elif a.cmd == "repondre":
+    m = api("GET", f"/message/{a.id}")
+    objet = m["Subject"] if m["Subject"].lower().startswith("re") else f"Re : {m['Subject']}"
+    envoyer(a.de, [m["From"]["Address"]], objet, corps_texte(a), reponse_a=m.get("MessageID") and f"<{m['MessageID']}>")
+else:
+    print(__doc__)

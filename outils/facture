@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# facture : brouillons de factures Dolibarr à partir des temps Kimai, pour moi et les agents.
+#   facture brouillon CLIENT [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]
+#                               crée un brouillon avec les temps facturables, non exportés et pas déjà dans une facture :
+#                               une ligne par activité (service Dolibarr de même nom, au prix du service), paiement à 30 jours
+#   facture liste [--client C]  factures, de la plus récente à la plus ancienne
+#   facture voir ID             détail d'une facture (lignes, temps Kimai couverts)
+#   facture marquer ID          marque « exportés » dans Kimai les temps d'une facture validée (Humain seulement)
+# Valider, envoyer ou encaisser une facture se fait dans Dolibarr, par Humain. Les agents ne font que des brouillons.
+# Jetons : ~/.config/dolibarr/jeton et ~/.config/kimai/jeton (une ligne, droits 600).
+# Adresses : DOLIBARR_URL (défaut http://127.0.0.1:8020), KIMAI_URL (défaut http://127.0.0.1:8010).
+# Lien de relecture affiché : DOLIBARR_LIEN, par défaut le nom MagicDNS de la machine.
+# Code de retour non nul si Dolibarr ou Kimai est injoignable ou refuse la requête.
+set -uo pipefail
+# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur
+# Tailscale (NOM_MACHINE de machine.conf ou agence.conf), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+# shellcheck disable=SC1091
+NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
+DU="${DOLIBARR_URL:-http://127.0.0.1:8020}"
+KU="${KIMAI_URL:-http://127.0.0.1:8010}"
+DL="${DOLIBARR_LIEN:-http://$NOM_MACHINE:8020}"
+DJ_FICHIER="${DOLIBARR_JETON:-$MAISON/.config/dolibarr/jeton}"
+KJ_FICHIER="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"
+MARQUE="Temps Kimai : "
+
+erreur() { printf 'facture : %s\n' "$*" >&2; exit 1; }
+[ -r "$DJ_FICHIER" ] || erreur "jeton Dolibarr absent : $DJ_FICHIER"
+[ -r "$KJ_FICHIER" ] || erreur "jeton Kimai absent : $KJ_FICHIER"
+DJ=$(tr -d '\n' < "$DJ_FICHIER"); KJ=$(tr -d '\n' < "$KJ_FICHIER")
+
+appel() {   # appel <Dolibarr|Kimai> <méthode> <adresse> [corps JSON]
+  local reponse code
+  if [ "$1" = Dolibarr ]; then entete="DOLAPIKEY: $DJ"; else entete="Authorization: Bearer $KJ"; fi
+  reponse=$(curl -sS -m 30 -X "$2" -H "$entete" -H "Accept: application/json" -H "Content-Type: application/json" \
+    ${4:+--data "$4"} -w '\n%{http_code}' "$3") || erreur "$1 injoignable"
+  code=${reponse##*$'\n'}; reponse=${reponse%$'\n'*}
+  [[ $code == 2* ]] || erreur "$1 a répondu $code sur $2 $3 : $(jq -r '.error.message // .message // .' <<< "$reponse" 2>/dev/null | head -c 300)"
+  printf '%s' "$reponse"
+}
+doli() { appel Dolibarr "$1" "$DU/api/index.php/$2" "${3:-}"; }
+kimai() { appel Kimai "$1" "$KU/api/$2" "${3:-}"; }
+
+tiers() { doli GET "thirdparties?limit=500&mode=1" | jq '[.[] | {id: (.id | tonumber), name}]'; }
+
+factures() {   # factures [id du tiers]
+  local r; r=$(curl -sS -m 30 -H "DOLAPIKEY: $DJ" -H "Accept: application/json" -w '\n%{http_code}' \
+    "$DU/api/index.php/invoices?limit=500&sortfield=t.rowid&sortorder=DESC${1:+&thirdparty_ids=$1}") || erreur "Dolibarr injoignable"
+  case ${r##*$'\n'} in 2*) printf '%s' "${r%$'\n'*}" ;; 404) echo '[]' ;; *) erreur "Dolibarr a répondu ${r##*$'\n'} sur la liste des factures" ;; esac
+}
+
+# Ids des temps Kimai déjà dans une facture non abandonnée
+temps_factures() { factures | jq -c --arg m "$MARQUE" '[.[] | select(.status != "3") | (.note_private // "") | capture($m + "(?<ids>[0-9,]+)").ids // empty | split(",")[] | tonumber]'; }
+
+STATUTS='{"0": "brouillon", "1": "validée", "2": "payée", "3": "abandonnée"}'
+
+cmd=${1:-}; shift || true
+case $cmd in
+  brouillon)
+    client="" du="" au=""
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --du) du=$2; shift 2 ;; --au) au=$2; shift 2 ;;
+        --*) erreur "option inconnue : $1" ;;
+        *) client=$1; shift ;;
+      esac
+    done
+    [ -n "$client" ] || erreur "usage : facture brouillon CLIENT [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]"
+    for d in "$du" "$au"; do [ -z "$d" ] || [[ $d =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || erreur "date attendue AAAA-MM-JJ : $d"; done
+    kc=$(kimai GET "customers" | jq -r --arg c "$client" '[.[] | select(.name | ascii_downcase == ($c | ascii_downcase))][0].id // empty') || exit 1
+    [ -n "$kc" ] || erreur "client inconnu dans Kimai : $client (possibles : $(kimai GET customers | jq -r 'map(.name) | join(", ")'))"
+    socid=$(tiers | jq -r --arg c "$client" '[.[] | select(.name | ascii_downcase == ($c | ascii_downcase))][0].id // empty') || exit 1
+    [ -n "$socid" ] || erreur "client absent de Dolibarr : $client (tiers à créer par Humain)"
+    deja=$(temps_factures) || exit 1
+    temps=$(kimai GET "timesheets?user=all&customers%5B%5D=$kc&billable=1&exported=0&size=1000${du:+&begin=${du}T00:00:00}${au:+&end=${au}T23:59:59}&full=true" \
+      | jq -c --argjson deja "$deja" '[.[] | select(.end != null) | select(.id as $i | $deja | index($i) | not)]') || exit 1
+    [ "$(jq length <<< "$temps")" -gt 0 ] || erreur "aucun temps à facturer pour $client sur cette période"
+    services=$(doli GET "products?limit=500&mode=2" | jq -c '[.[] | {id: (.id | tonumber), ref, price: (.price | tonumber)}]') || exit 1
+    # ref du service = nom de l'activité en majuscules, sans accents, espaces en tirets (« Audit RGAA » → AUDIT-RGAA)
+    lignes=$(jq -c --argjson s "$services" '
+      group_by(.activity.name) | map(
+        (.[0].activity.name | gsub("[éèêÉÈ]"; "e") | ascii_upcase | gsub(" "; "-")) as $ref
+        | ($s | map(select(.ref == $ref))[0]) as $srv
+        | if $srv == null then error("service Dolibarr absent pour l'"'"'activité « \(.[0].activity.name) » (ref \($ref))") else . end
+        | ((map(.duration) | add) / 36 | round / 100) as $h
+        | {fk_product: $srv.id, product_type: 1, qty: $h, subprice: $srv.price, tva_tx: 20,
+           desc: "\(.[0].activity.name) : \($h) h"})' <<< "$temps" 2>&1) || erreur "${lignes#*: }"
+    periode="Prestations $( [ -n "$du" ] && echo "du $du " )$( [ -n "$au" ] && echo "au $au" )"
+    ids=$(jq -r 'map(.id) | sort | join(",")' <<< "$temps")
+    id=$(doli POST invoices "$(jq -nc --argjson s "$socid" --argjson l "$lignes" --arg pub "${periode% }" --arg priv "$MARQUE$ids" --argjson d "$(date +%s)" \
+      '{socid: $s, type: 0, date: $d, cond_reglement_id: 2, note_public: $pub, note_private: $priv, lines: $l}')") || exit 1
+    doli GET "invoices/$id" | jq -r '"brouillon \(.id) (\(.ref)) : \(.total_ht | tonumber * 100 | round / 100) € HT, \(.total_ttc | tonumber * 100 | round / 100) € TTC, \(.lines | length) lignes"'
+    echo "temps Kimai couverts : $ids"
+    echo "à relire et valider par Humain : $DL/compta/facture/card.php?facid=$id" ;;
+  liste)
+    filtre=""
+    if [ "${1:-}" = --client ]; then
+      filtre=$(tiers | jq -r --arg c "${2:-}" '[.[] | select(.name | ascii_downcase == ($c | ascii_downcase))][0].id // empty') || exit 1
+      [ -n "$filtre" ] || erreur "client absent de Dolibarr : ${2:-}"
+    fi
+    noms=$(tiers | jq -c 'map({key: (.id | tostring), value: .name}) | from_entries') || exit 1
+    factures "$filtre" | jq -r --argjson n "$noms" --argjson st "$STATUTS" \
+      '.[] | "\(.id)\t\(.ref)\t\($st[.status] // .status)\t\($n[.socid] // .socid)\t\(.total_ht | tonumber * 100 | round / 100) € HT\t\(.date | tonumber | strflocaltime("%d/%m/%Y"))"' ;;
+  voir)
+    [[ ${1:-} =~ ^[0-9]+$ ]] || erreur "usage : facture voir ID"
+    doli GET "invoices/$1" | jq -r --argjson st "$STATUTS" '
+      "\(.ref) — \($st[.status] // .status) — \(.total_ht | tonumber * 100 | round / 100) € HT, \(.total_ttc | tonumber * 100 | round / 100) € TTC",
+      (.note_public // empty),
+      (.lines[] | "  \(.product_ref // "-")\t\(.qty | tonumber * 100 | round / 100) h x \(.subprice | tonumber * 100 | round / 100) €\t\(.total_ht | tonumber * 100 | round / 100) € HT"),
+      (.note_private // empty)' ;;
+  marquer)
+    [[ ${1:-} =~ ^[0-9]+$ ]] || erreur "usage : facture marquer ID"
+    f=$(doli GET "invoices/$1") || exit 1
+    [ "$(jq -r .status <<< "$f")" = 1 ] || [ "$(jq -r .status <<< "$f")" = 2 ] || erreur "la facture $1 n'est pas validée : rien à marquer"
+    ids=$(jq -r --arg m "$MARQUE" '(.note_private // "") | capture($m + "(?<ids>[0-9,]+)").ids // empty' <<< "$f")
+    [ -n "$ids" ] || erreur "la facture $1 ne cite aucun temps Kimai"
+    for t in ${ids//,/ }; do
+      kimai PATCH "timesheets/$t" '{"exported": true}' >/dev/null && echo "temps $t exporté"
+    done ;;
+  ""|-h|--help|aide) sed -n '2,/^[^#]/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//' ;;
+  *) erreur "commande inconnue : $cmd (facture aide)" ;;
+esac

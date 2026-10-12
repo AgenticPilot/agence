@@ -1,0 +1,24 @@
+# maquette
+
+## Ce que c'est
+
+Maquettes fil de fer d'un ticket dans [Penpot](../services/penpot.md), en ligne de commande. `maquette creer N` crée le fichier « #N <titre> » dans le projet Penpot du client du ticket (créé s'il manque) et le lie au ticket (champ « Maquette », par [ticket](ticket.md)). `maquette ecran` ajoute un plan de travail (360 x 640 par défaut), `maquette bloc` un rectangle nommé dans un écran, `maquette voir` liste écrans et blocs. Le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »). Le fichier d'un ticket se retrouve par son champ « Maquette ». `maquette aide` liste les commandes.
+
+## Installé comment
+
+Script maison, versionné dans [`outils/`](../../outils/), avec un lien symbolique dans `~/.local/bin` ; jetons dans `~/.config`, revenus avec sa sauvegarde. Le jeton d'accès se crée dans Penpot (réglages du compte, jetons d'accès, option `enable-access-tokens` du compose) et se range dans `~/.config/penpot/jeton`, droits 600.
+
+## Où sont les fichiers
+
+`~/.local/bin/maquette`, jeton `~/.config/penpot/jeton`. Penpot par défaut sur `http://127.0.0.1:9001` (variable `PENPOT_URL`), liens écrits avec le nom MagicDNS de la machine (`PENPOT_LIEN`), équipe « agence » (`PENPOT_EQUIPE`).
+
+## Le retirer
+
+Supprimer la commande, le jeton, et révoquer le jeton dans Penpot.
+
+## Liés
+
+- Écrit dans : [Penpot](../services/penpot.md), et le champ « Maquette » de [Teable](../services/teable.md) par [ticket](ticket.md)
+- Tourne avec : Python (dépôt installation, `logiciels/developpement/python.md`) (bibliothèque standard)
+
+[Retour à l'agence](../../README.md)

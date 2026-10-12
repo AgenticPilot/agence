@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# temps : chronomètres Kimai en ligne de commande, pour moi et pour les agents Paperclip.
+#   temps clients                          liste des clients (id, nom)
+#   temps projets [client]                 projets, d'un client (id ou nom) si précisé
+#   temps activites [projet]               activités globales, et celles d'un projet (id ou nom) si précisé
+#   temps demarrer --projet P --activite A --description "TICKET : texte" [--etiquette agent]
+#                                          démarre un chronomètre, affiche son id ; refuse si un chronomètre
+#                                          est déjà en cours pour l'agent (ou pour moi) : l'arrêter d'abord
+#   temps arreter [id]                     arrête ce chronomètre, ou ceux en cours de l'agent (ou les miens)
+#   temps encours                          chronomètres en cours de tout le monde, ou de l'agent
+#   temps jour [AAAA-MM-JJ]                temps du jour de tout le monde (aujourd'hui par défaut)
+#   Option --agent NOM avant ou après la commande (ou variable TEMPS_AGENT) : la requête part avec le jeton Kimai
+#   de l'agent (identifiant ou nom affiché, ex. dev-front ou « Dev Front »), le temps est donc à son nom. Sans agent : jeton d'Humain.
+# Jetons d'API : ~/.config/kimai/jeton (Humain), $MAISON/.config/agents/<agent>/kimai (un par agent), une ligne, droits 600.
+# Adresse : KIMAI_URL, par défaut http://127.0.0.1:8010.
+# Les temps démarrés ici portent l'étiquette « agent » par défaut, relus puis validés dans Kimai. L'étiquette doit
+# exister dans Kimai (Kimai ne la crée pas par l'API) : « agent » existe depuis le 11/10/2026.
+# Code de retour non nul si Kimai est injoignable ou refuse la requête.
+set -uo pipefail
+# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur
+# Tailscale (NOM_MACHINE de machine.conf ou agence.conf), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+# shellcheck disable=SC1091
+NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
+URL="${KIMAI_URL:-http://127.0.0.1:8010}"
+JETON_FICHIER="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"
+
+erreur() { printf 'temps : %s\n' "$*" >&2; exit 1; }
+
+# Agent : identifiant ou nom affiché (« Contrôleur Visuel » → controleur-visuel), vers son jeton
+AGENT="${TEMPS_AGENT:-}"; ARGS=()
+while [ $# -gt 0 ]; do case $1 in --agent) AGENT=$2; shift 2 ;; *) ARGS+=("$1"); shift ;; esac; done
+set -- "${ARGS[@]+"${ARGS[@]}"}"
+if [ -n "$AGENT" ]; then
+  AGENT=$(printf '%s' "$AGENT" | iconv -f UTF-8 -t ASCII//TRANSLIT | tr '[:upper:] ' '[:lower:]-')
+  JETON_FICHIER="$MAISON/.config/agents/$AGENT/kimai"
+fi
+[ -r "$JETON_FICHIER" ] || erreur "jeton absent : $JETON_FICHIER"
+JETON=$(tr -d '\n' < "$JETON_FICHIER")
+
+api() {   # api <méthode> <chemin> [corps JSON]
+  local reponse code
+  reponse=$(curl -sS -m 15 -X "$1" -H "Authorization: Bearer $JETON" -H "Content-Type: application/json" \
+    ${3:+--data "$3"} -w '\n%{http_code}' "$URL/api$2") || erreur "Kimai injoignable sur $URL"
+  code=${reponse##*$'\n'}; reponse=${reponse%$'\n'*}
+  [[ $code == 2* ]] || erreur "Kimai a répondu $code sur $1 $2 : $(jq -r '.message // .' <<< "$reponse" 2>/dev/null | head -c 300)"
+  printf '%s' "$reponse"
+}
+
+# id ou nom exact (sans tenir compte de la casse) vers id, dans une liste JSON [{id, name}]
+resoudre() {   # resoudre <chemin de liste> <id ou nom> <libellé>
+  [[ $2 =~ ^[0-9]+$ ]] && { echo "$2"; return; }
+  local id; id=$(api GET "$1" | jq -r --arg n "$2" '[.[] | select((.name | ascii_downcase) == ($n | ascii_downcase))][0].id // empty')
+  [ -n "$id" ] || erreur "$3 introuvable : $2"
+  echo "$id"
+}
+
+UID_AGENT=""
+[ -n "$AGENT" ] && { UID_AGENT=$(api GET "/users/me" | jq -r '.id') || exit 1; }
+
+lister() { jq -r '.[] | "\(.id)\t\(.name)"'; }
+maintenant() { date +%Y-%m-%dT%H:%M:%S; }
+
+cmd=${1:-}; shift || true
+case $cmd in
+  clients) api GET "/customers?visible=1" | lister ;;
+  projets)
+    if [ -n "${1:-}" ]; then c=$(resoudre "/customers" "$1" client) || exit 1; api GET "/projects?customer=$c" | lister
+    else api GET "/projects" | jq -r '.[] | "\(.id)\t\(.name)\t(client \(.customer))"'; fi ;;
+  activites)
+    if [ -n "${1:-}" ]; then p=$(resoudre "/projects" "$1" projet) || exit 1; api GET "/activities?project=$p" | lister
+    else api GET "/activities?globals=true" | lister; fi ;;
+  demarrer)
+    projet="" activite="" description="" etiquette="agent"
+    while [ $# -gt 0 ]; do
+      case $1 in
+        --projet) projet=$2; shift 2 ;; --activite) activite=$2; shift 2 ;;
+        --description) description=$2; shift 2 ;; --etiquette) etiquette=$2; shift 2 ;;
+        *) erreur "option inconnue : $1" ;;
+      esac
+    done
+    [ -n "$projet" ] && [ -n "$activite" ] && [ -n "$description" ] || erreur "--projet, --activite et --description sont obligatoires"
+    ouvert=$(api GET "/timesheets/active" | jq -r 'map("\(.id) (\(.description // ""))") | join(", ")') || exit 1
+    [ -z "$ouvert" ] || erreur "chronomètre déjà en cours : $ouvert ; « temps arreter${AGENT:+ --agent $AGENT} » d'abord"
+    p=$(resoudre "/projects" "$projet" projet) || exit 1
+    a=$(resoudre "/activities?project=$p" "$activite" activité) || exit 1
+    corps=$(jq -n --arg b "$(maintenant)" --argjson p "$p" --argjson a "$a" --arg d "$description" --arg t "$etiquette" \
+      '{begin: $b, project: $p, activity: $a, description: $d, tags: $t}')
+    api POST "/timesheets" "$corps" | jq -r '"\(.id)"' ;;
+  arreter)
+    if [ -n "${1:-}" ]; then ids=$1
+    elif [ -n "$UID_AGENT" ]; then ids=$(api GET "/timesheets?user=$UID_AGENT&active=1" | jq -r ".[].id") || exit 1; [ -n "$ids" ] || erreur "aucun chronomètre en cours pour $AGENT"
+    else ids=$(api GET "/timesheets/active" | jq -r ".[].id") || exit 1; [ -n "$ids" ] || erreur "aucun chronomètre en cours"; fi
+    for id in $ids; do api PATCH "/timesheets/$id/stop" | jq -r '"\(.id)\tarrêté\t\(.duration / 60 | floor) min"'; done ;;
+  encours) api GET "/timesheets?user=${UID_AGENT:-all}&active=1&full=true" \
+      | jq -r '.[] | "\(.id)\t\(.begin[11:16])\t\(.user.alias // .user.username)\t\(.project.name)\t\(.activity.name)\t\(.description // "")"' ;;
+  jour)
+    j=${1:-$(date +%F)}
+    api GET "/timesheets?user=${UID_AGENT:-all}&begin=${j}T00:00:00&end=${j}T23:59:59&full=true&size=500" \
+      | jq -r '.[] | "\(.id)\t\(.begin[11:16])-\((.end // "en cours")[11:16])\t\(.duration / 60 | floor) min\t\(.user.alias // .user.username)\t\(.project.name)\t\(.activity.name)\t\(.description // "")"' ;;
+  ""|-h|--help|aide) sed -n '2,/^[^#]/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//' ;;
+  *) erreur "commande inconnue : $cmd (temps aide)" ;;
+esac

@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""donnees-fictives [données] : recrée les données FICTIVES des outils d'agence à partir d'un export par API.
+
+Clients, projets, activités et temps (Kimai), tiers, services et facture brouillon (Dolibarr), une organisation par client,
+dépôts forkés d'un modèle front et PR (Forgejo), maquettes (Penpot), tickets (Teable), un projet d'erreurs par client (GlitchTip), un site par client (Matomo). Les éléments DÉMO ne sont pas recréés. Relançable : ce qui
+existe déjà (même nom) est gardé. Jetons : ceux de outils/jetons, lancé avant.
+Données : donnees/ du dépôt agence par défaut, tirées de l'export par API du 12/10/2026, un dossier par application
+(kimai/, teable/, forgejo/ avec git/<dépôt>.bundle, penpot/ avec <fichier>.binfile, dolibarr/).
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+EXPORT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.path.realpath(__file__)).parent.parent / "donnees"
+if not (EXPORT / "kimai" / "customers.json").is_file():
+    sys.exit(f"Usage : donnees-fictives [dossier de données] ({EXPORT}/kimai/customers.json introuvable)")
+CONFIG = Path.home() / ".config"
+AGENTS = CONFIG / "agents"
+DEMO = re.compile(r"D[ÉE]MO")
+
+
+# Nom de la machine sur Tailscale (NOM_MACHINE de machine.conf, puis de agence.conf) : les liens des données portent le
+# gabarit {{MACHINE}}, pour que le dépôt reste anonyme
+MAISON = os.environ.get("AGENCE_MAISON") or str(Path.home())
+MACHINE = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}"', "-", MAISON],
+                         capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip() or "localhost"
+
+
+def lire(nom):
+    return json.loads((EXPORT / nom).read_text().replace("{{MACHINE}}", MACHINE))
+
+
+def jeton(chemin):
+    return chemin.read_text().strip()
+
+
+def appel(methode, url, entetes, corps=None, brut=False):
+    donnees = None
+    if corps is not None:
+        donnees = corps if isinstance(corps, bytes) else json.dumps(corps).encode()
+        entetes = {"Content-Type": "application/json", **entetes}
+    requete = urllib.request.Request(url, data=donnees, method=methode, headers=entetes)
+    # Un service qui vient de (re)démarrer coupe les connexions : nouvel essai toutes les 2 s, 2 minutes au plus
+    for essai in range(60):
+        try:
+            with urllib.request.urlopen(requete) as reponse:
+                contenu = reponse.read()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code in (502, 503) and essai < 59:
+                time.sleep(2)
+                continue
+            sys.exit(f"{methode} {url} : {e.code} {e.read().decode()[:300]}")
+        except (urllib.error.URLError, ConnectionError):
+            if essai == 59:
+                sys.exit(f"{methode} {url} : injoignable")
+            time.sleep(2)
+    if brut:
+        return contenu
+    return json.loads(contenu) if contenu.strip() else None
+
+
+def remplacer_liens(texte, correspondances):
+    if not isinstance(texte, str):
+        return texte
+    for ancien, nouveau in correspondances.items():
+        texte = texte.replace(ancien, nouveau)
+    return texte
+
+
+# --- Kimai ---
+KU = "http://127.0.0.1:8010/api"
+KH = {"Authorization": f"Bearer {jeton(CONFIG / 'kimai/jeton')}"}
+
+
+def kimai(methode, chemin, corps=None):
+    return appel(methode, f"{KU}/{chemin}", KH, corps)
+
+
+def kimai_donnees():
+    clients = {c["name"]: c["id"] for c in kimai("GET", "customers")}
+    corr_clients = {}
+    for c in sorted(lire("kimai/customers.json"), key=lambda c: c["id"]):
+        if c["name"] not in clients:
+            clients[c["name"]] = kimai("POST", "customers", {
+                "name": c["name"], "country": c["country"], "currency": c["currency"], "timezone": c["timezone"],
+                "language": "fr", "visible": True, "billable": True})["id"]
+        corr_clients[c["id"]] = clients[c["name"]]
+    projets = {(p["customer"], p["name"]): p["id"] for p in kimai("GET", "projects")}
+    corr_projets = {}
+    for p in sorted(lire("kimai/projects.json"), key=lambda p: p["id"]):
+        cle = (corr_clients[p["customer"]], p["name"])
+        if cle not in projets:
+            projets[cle] = kimai("POST", "projects", {
+                "name": p["name"], "customer": cle[0], "visible": True, "billable": True, "globalActivities": True})["id"]
+        corr_projets[p["id"]] = projets[cle]
+    activites = {a["name"]: a["id"] for a in kimai("GET", "activities")}
+    corr_activites = {}
+    for a in sorted(lire("kimai/activities.json"), key=lambda a: a["id"]):
+        if a["name"] not in activites:
+            activites[a["name"]] = kimai("POST", "activities", {"name": a["name"], "visible": True, "billable": True})["id"]
+            for t in lire(f"kimai/rates-activity-{a['id']}.json"):
+                kimai("POST", f"activities/{activites[a['name']]}/rates", {"rate": t["rate"], "isFixed": t["isFixed"]})
+        corr_activites[a["id"]] = activites[a["name"]]
+    # Étiquettes créées d'abord : Kimai ignore sans erreur une étiquette inconnue posée sur un temps
+    etiquettes = set(kimai("GET", "tags"))   # liste des noms
+    for e in lire("kimai/tags.json"):
+        if e not in etiquettes:
+            kimai("POST", "tags", {"name": e, "visible": True})
+    utilisateurs = {u["username"]: u["id"] for u in kimai("GET", "users?visible=3")}
+    # Instants comparés en UTC : Kimai rend chaque temps dans le fuseau de son propriétaire (+0200 ou +0000)
+    instant = lambda d: datetime.strptime(d, "%Y-%m-%dT%H:%M:%S%z").astimezone(timezone.utc)
+    existants = {(instant(t["begin"]), t["user"]): t for t in kimai("GET", "timesheets?user=all&size=1000")}
+    corr_temps = {}
+    for t in sorted(lire("kimai/timesheets.json"), key=lambda t: t["id"]):
+        if DEMO.search(t.get("description") or ""):
+            continue
+        utilisateur = utilisateurs[t["user"]["username"]]
+        cle = (instant(t["begin"]), utilisateur)
+        if cle in existants:
+            if not existants[cle]["tags"] and t["tags"]:
+                kimai("PATCH", f"timesheets/{existants[cle]['id']}", {"tags": ",".join(t["tags"])})
+            continue
+        nouveau = kimai("POST", "timesheets", {
+            "begin": t["begin"][:19], "end": t["end"][:19], "user": utilisateur,
+            "project": corr_projets[t["project"]["id"]], "activity": corr_activites[t["activity"]["id"]],
+            "description": t["description"], "tags": ",".join(t["tags"]), "billable": t["billable"]})
+        corr_temps[t["id"]] = nouveau["id"]
+    print(f"Kimai : {len(corr_clients)} clients, {len(corr_projets)} projets, {len(corr_activites)} activités, "
+          f"{len(corr_temps)} temps créés")
+    return corr_temps
+
+
+# --- Dolibarr ---
+DU = "http://127.0.0.1:8020/api/index.php"
+DH = {"DOLAPIKEY": jeton(CONFIG / "dolibarr/jeton"), "Accept": "application/json"}
+
+
+def dolibarr(methode, chemin, corps=None):
+    return appel(methode, f"{DU}/{chemin}", DH, corps)
+
+
+def dolibarr_liste(chemin):
+    try:
+        return dolibarr("GET", chemin)
+    except SystemExit:   # Dolibarr répond 404 sur une liste vide
+        return []
+
+
+def dolibarr_donnees(corr_temps):
+    tiers = {t["name"]: int(t["id"]) for t in dolibarr_liste("thirdparties?limit=500")}
+    corr_tiers = {}
+    for t in sorted(lire("dolibarr/thirdparties.json"), key=lambda t: int(t["id"])):
+        if t["name"] not in tiers:
+            tiers[t["name"]] = dolibarr("POST", "thirdparties", {
+                "name": t["name"], "client": t["client"], "code_client": "-1", "country_id": t["country_id"]})
+        corr_tiers[t["id"]] = tiers[t["name"]]
+    produits = {p["ref"]: int(p["id"]) for p in dolibarr_liste("products?limit=500")}
+    corr_produits = {}
+    for p in lire("dolibarr/products.json"):
+        if p["ref"] not in produits:
+            produits[p["ref"]] = dolibarr("POST", "products", {
+                "ref": p["ref"], "label": p["label"], "type": p["type"], "price": p["price"], "price_base_type": p["price_base_type"],
+                "tva_tx": p["tva_tx"], "status": p["status"], "status_buy": p["status_buy"]})
+        corr_produits[p["id"]] = produits[p["ref"]]
+    factures = dolibarr_liste("invoices?limit=500")
+    for f in lire("dolibarr/invoices.json"):
+        if any(x["socid"] == str(corr_tiers[f["socid"]]) for x in factures):
+            continue
+        # Les identifiants des temps Kimai déjà facturés, notés par « facture » dans la note privée, sont renumérotés
+        note = re.sub(r"\d+", lambda m: str(corr_temps.get(int(m.group()), m.group())), f.get("note_private") or "")
+        dolibarr("POST", "invoices", {
+            "socid": corr_tiers[f["socid"]], "type": f["type"], "date": f["date"], "note_public": f.get("note_public"),
+            "note_private": note,
+            "lines": [{"desc": l["desc"], "qty": l["qty"], "subprice": l["subprice"], "tva_tx": l["tva_tx"],
+                       "product_type": l["product_type"], "fk_product": corr_produits.get(l["fk_product"])} for l in f["lines"]]})
+    print(f"Dolibarr : {len(corr_tiers)} tiers, {len(corr_produits)} services, factures brouillon recréées")
+
+
+# --- Forgejo ---
+FU = "http://127.0.0.1:3030/api/v1"
+FJ = jeton(CONFIG / "forgejo/jeton")
+FH = {"Authorization": f"token {FJ}"}
+# Une organisation par client, au nom du dépôt : accès gérable client par client, un fork de chaque modèle possible par client
+CLIENTS = {"trg": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": "PHL Express", "immo-bouchon": "Immo Bouchon",
+           "tid-eshop": "TID e-shop"}
+# Modèle front de chaque dépôt client (dépôts modèles du compte agence, copiés de GitHub par services/forgejo/miroirs.sh).
+# Un modèle déjà forké dans l'organisation du client donne une copie, sans lien de fork
+MODELES_FRONT = {"trg": "next-mui-query-boilerplate", "repamoto": "nuxt-vuetify-query-boilerplate",
+                 "batagora": "symfony-twig-stimulus-boilerplate", "phl": "html-css-vanilla-boilerplate",
+                 "tid-eshop": "sveltekit-tailwind-query-boilerplate", "immo-bouchon": "nuxt-vuetify-query-boilerplate"}
+
+
+def forgejo(methode, chemin, corps=None, sudo=None):
+    entetes = {**FH, **({"Sudo": sudo} if sudo else {})}
+    return appel(methode, f"{FU}/{chemin}", entetes, corps)
+
+
+def forgejo_existe(chemin):
+    try:
+        forgejo("GET", chemin)
+        return True
+    except SystemExit:
+        return False
+
+
+def principale_de(nom):
+    return forgejo("GET", f"repos/{nom}/{nom}")["default_branch"]
+
+
+def forgejo_organisation(orga):
+    if not forgejo_existe(f"orgs/{orga}"):
+        forgejo("POST", "orgs", {"username": orga, "full_name": f"{CLIENTS[orga]} (FICTIF)", "visibility": "private"})
+    equipes = {e["name"]: e["id"] for e in forgejo("GET", f"orgs/{orga}/teams")}
+    if "agents" not in equipes:
+        equipes["agents"] = forgejo("POST", f"orgs/{orga}/teams", {
+            "name": "agents", "permission": "write", "includes_all_repositories": True,
+            "units": ["repo.code", "repo.issues", "repo.pulls", "repo.releases", "repo.wiki"]})["id"]
+    for a in sorted(p.name for p in AGENTS.iterdir() if (p / "forgejo").is_file()):
+        forgejo("PUT", f"teams/{equipes['agents']}/members/{a}")
+
+
+def forgejo_donnees():
+    depots = 0
+    for d in lire("forgejo/repos.json"):
+        nom = orga = d["name"]
+        forgejo_organisation(orga)
+        if not forgejo_existe(f"repos/{orga}/{nom}"):
+            # Fork du modèle front du client, puis ses branches rejouées dessus (chacune n'ajoute que ses propres fichiers)
+            modele = MODELES_FRONT[nom]
+            # Forgejo refuse un second fork du même modèle dans une organisation : copie du modèle à la place
+            if any(f["owner"]["login"] == orga for f in forgejo("GET", f"repos/agence/{modele}/forks")):
+                forgejo("POST", f"repos/agence/{modele}/generate", {"owner": orga, "name": nom, "private": True, "git_content": True})
+            else:
+                forgejo("POST", f"repos/agence/{modele}/forks", {"organization": orga, "name": nom})
+            for _ in range(60):
+                if forgejo_existe(f"repos/{orga}/{nom}/branches"):
+                    break
+                time.sleep(1)
+            forgejo("PATCH", f"repos/{orga}/{nom}", {"description": d["description"]})
+            principale = forgejo("GET", f"repos/{orga}/{nom}")["default_branch"]
+            with tempfile.TemporaryDirectory() as dossier:
+                git = ["git", "-C", dossier, "-c", "user.name=agence", "-c", "user.email=agence@outils.local"]
+                subprocess.run(["git", "clone", "-q", f"http://agence:{FJ}@127.0.0.1:3030/{orga}/{nom}.git", dossier], check=True)
+                subprocess.run(git + ["fetch", "-q", str(EXPORT / "forgejo" / "git" / f"{nom}.bundle"), "refs/heads/*:refs/remotes/export/*"], check=True)
+                for b in subprocess.run(git + ["for-each-ref", "--format=%(refname:lstrip=3)", "refs/remotes/export"],
+                                        capture_output=True, text=True, check=True).stdout.split():
+                    if b == d["default_branch"]:
+                        continue
+                    subprocess.run(git + ["checkout", "-q", "-b", b, f"origin/{principale}"], check=True)
+                    subprocess.run(git + ["cherry-pick", f"export/{d['default_branch']}..export/{b}"], check=True, stdout=subprocess.DEVNULL)
+                    subprocess.run(git + ["push", "-q", "origin", b], check=True)
+            depots += 1
+        # Juste après un push, Forgejo répond 404 le temps de traiter le dépôt
+        for _ in range(30):
+            if forgejo_existe(f"repos/{orga}/{nom}/pulls?state=all&limit=50"):
+                break
+            time.sleep(1)
+        presentes = {p["head"]["ref"] for p in forgejo("GET", f"repos/{orga}/{nom}/pulls?state=all&limit=50")}
+        for p in sorted(lire(f"forgejo/pulls-{nom}.json"), key=lambda p: p["number"]):
+            if p["head"]["ref"] in presentes:
+                continue
+            corps = remplacer_liens(p["body"], {f"3030/agence/{nom}/": f"3030/{orga}/{nom}/"})
+            forgejo("POST", f"repos/{orga}/{nom}/pulls", {"title": p["title"], "body": corps, "head": p["head"]["ref"],
+                                                           "base": principale_de(nom)}, sudo=p["user"]["login"])
+    print(f"Forgejo : une organisation par client avec son équipe agents, {depots} dépôts forkés, PR recréées")
+
+
+# --- GlitchTip : organisation « Agence », équipe « agents », un projet (et sa clé DSN) par client ---
+GU = "http://127.0.0.1:8000/api/0"
+GTH = {"Authorization": f"Bearer {jeton(CONFIG / 'glitchtip/jeton')}"}
+
+
+def glitchtip(methode, chemin, corps=None):
+    return appel(methode, f"{GU}/{chemin}", GTH, corps)
+
+
+def glitchtip_donnees():
+    if "agence" not in {o["slug"] for o in glitchtip("GET", "organizations/")}:
+        glitchtip("POST", "organizations/", {"name": "Agence"})
+    if "agents" not in {e["slug"] for e in glitchtip("GET", "organizations/agence/teams/")}:
+        glitchtip("POST", "organizations/agence/teams/", {"slug": "agents"})
+    projets = {p["name"] for p in glitchtip("GET", "organizations/agence/projects/")}
+    crees = [nom for nom in CLIENTS.values() if nom not in projets]
+    for nom in crees:
+        glitchtip("POST", "teams/agence/agents/projects/", {"name": nom, "platform": "javascript"})
+    print(f"GlitchTip : organisation Agence, {len(crees)} projets créés ({len(CLIENTS)} clients)")
+
+
+# --- Matomo : un site par client (adresse fictive en attendant le déploiement de son appli) ---
+MU = "http://127.0.0.1:8030/index.php"
+MJ = jeton(CONFIG / "matomo/jeton")
+
+
+def matomo(methode, **params):
+    corps = urllib.parse.urlencode({"module": "API", "method": methode, "format": "json", "token_auth": MJ, **params}).encode()
+    r = appel("POST", MU, {"Content-Type": "application/x-www-form-urlencoded"}, corps)
+    if isinstance(r, dict) and r.get("result") == "error":
+        sys.exit(f"Matomo {methode} : {r.get('message')}")
+    return r
+
+
+def matomo_donnees():
+    sites = {s["name"] for s in matomo("SitesManager.getAllSites")}
+    crees = [(slug, nom) for slug, nom in CLIENTS.items() if nom not in sites]
+    for slug, nom in crees:
+        matomo("SitesManager.addSite", siteName=nom, **{"urls[0]": f"https://{slug}.fictif.invalid"}, timezone="Europe/Paris")
+    print(f"Matomo : {len(crees)} sites créés ({len(CLIENTS)} clients)")
+
+
+# --- Penpot ---
+PU = "http://127.0.0.1:9001/api/rpc/command"
+PH = {"Authorization": f"Token {jeton(CONFIG / 'penpot/jeton')}", "Accept": "application/json"}
+
+
+def penpot(commande, corps=None):
+    return appel("POST", f"{PU}/{commande}", PH, corps or {})
+
+
+def penpot_donnees():
+    equipes = {e["name"]: e["id"] for e in penpot("get-teams")}
+    if "agence" not in equipes:
+        equipes["agence"] = penpot("create-team", {"name": "agence"})["id"]
+    equipe = equipes["agence"]
+    projets = {p["name"]: p["id"] for p in penpot("get-projects", {"team-id": equipe})}
+    corr = {}
+    anciens = {f["id"]: f for chemin in (EXPORT / "penpot").glob("files-*.json") for f in json.loads(chemin.read_text())}
+    noms_projets = {p["id"]: p["name"] for chemin in (EXPORT / "penpot").glob("projects-*.json") for p in json.loads(chemin.read_text())}
+    for ancien_id, f in anciens.items():
+        if DEMO.search(f["name"]):
+            continue
+        nom_projet = noms_projets[f["projectId"]]
+        if nom_projet not in projets:
+            projets[nom_projet] = penpot("create-project", {"team-id": equipe, "name": nom_projet})["id"]
+        presents = {x["name"]: x["id"] for x in penpot("get-project-files", {"project-id": projets[nom_projet]})}
+        if f["name"] not in presents:
+            limite = uuid.uuid4().hex
+            corps = (f"--{limite}\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n{f['name']}\r\n"
+                     f"--{limite}\r\nContent-Disposition: form-data; name=\"project-id\"\r\n\r\n{projets[nom_projet]}\r\n"
+                     f"--{limite}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f.penpot\"\r\n"
+                     f"Content-Type: application/zip\r\n\r\n").encode() + (EXPORT / "penpot" / f"{ancien_id}.binfile").read_bytes() + \
+                    f"\r\n--{limite}--\r\n".encode()
+            appel("POST", f"{PU}/import-binfile", {**PH, "Content-Type": f"multipart/form-data; boundary={limite}"}, corps, brut=True)
+            presents = {x["name"]: x["id"] for x in penpot("get-project-files", {"project-id": projets[nom_projet]})}
+        corr[ancien_id] = presents[f["name"]]
+    corr_projets = {ancien: projets[nom] for ancien, nom in noms_projets.items() if nom in projets}
+    print(f"Penpot : équipe agence, {len(corr)} maquettes")
+    return equipe, corr, corr_projets
+
+
+# --- Teable ---
+TU = "http://127.0.0.1:8040/api"
+TH = {"Authorization": f"Bearer {jeton(CONFIG / 'teable/jeton')}"}
+SYSTEME = {"createdTime", "lastModifiedTime", "autoNumber"}
+
+
+def teable(methode, chemin, corps=None):
+    return appel(methode, f"{TU}/{chemin}", TH, corps)
+
+
+def teable_donnees(liens):
+    espaces = {e["name"]: e["id"] for e in teable("GET", "space")}
+    if "Agence" not in espaces:
+        espaces["Agence"] = teable("POST", "space", {"name": "Agence"})["id"]
+    bases = {b["name"]: b["id"] for b in teable("GET", f"space/{espaces['Agence']}/base")}
+    if "Production" not in bases:
+        bases["Production"] = teable("POST", "base", {"spaceId": espaces["Agence"], "name": "Production"})["id"]
+    tables = {t["name"]: t["id"] for t in teable("GET", f"base/{bases['Production']}/table")}
+    if "Tickets" in tables:
+        print("Teable : table Tickets déjà là, rien de recréé")
+        return
+    champs = []
+    for c in lire("teable/fields.json"):
+        options = dict(c.get("options") or {})
+        if "choices" in options:
+            options["choices"] = [{"name": x["name"], "color": x["color"]} for x in options["choices"]]
+        champs.append({"name": c["name"], "type": c["type"], "options": options, "description": c.get("description")})
+    table = teable("POST", f"base/{bases['Production']}/table", {
+        "name": "Tickets", "fields": champs, "views": [{"name": "Tous les tickets", "type": "grid"}], "records": []})
+    tid = table["id"]
+    statut = next(c["id"] for c in teable("GET", f"table/{tid}/field") if c["name"] == "Statut")
+    teable("POST", f"table/{tid}/view", {"name": "Tableau", "type": "kanban", "options": {"stackFieldId": statut}})
+    # Numéro automatique : des tickets bouche-trou gardent les numéros d'origine (les PR et les temps les citent)
+    tickets = sorted((r["fields"] for r in lire("teable/records.json")["records"] if not DEMO.search(r["fields"].get("Titre", ""))),
+                     key=lambda f: f["Numéro"])
+    bouche_trous, suivant = [], 1
+    for f in tickets:
+        while suivant < f["Numéro"]:
+            bouche_trous.append(teable("POST", f"table/{tid}/record", {
+                "fieldKeyType": "name", "records": [{"fields": {"Titre": "bouche-trou"}}]})["records"][0]["id"])
+            suivant += 1
+        valeurs = {k: remplacer_liens(v, liens) for k, v in f.items() if k not in ("Numéro", "Créé le", "Modifié le")}
+        teable("POST", f"table/{tid}/record", {"fieldKeyType": "name", "typecast": True, "records": [{"fields": valeurs}]})
+        suivant += 1
+    for r in bouche_trous:
+        teable("DELETE", f"table/{tid}/record/{r}")
+    print(f"Teable : espace Agence, base Production, table Tickets, {len(tickets)} tickets (numéros d'origine)")
+
+
+corr_temps = kimai_donnees()
+dolibarr_donnees(corr_temps)
+forgejo_donnees()
+glitchtip_donnees()
+matomo_donnees()
+equipe, corr_maquettes, corr_projets_penpot = penpot_donnees()
+liens = {**{f"3030/agence/{d['name']}/": f"3030/{d['name']}/{d['name']}/" for d in lire("forgejo/repos.json")},
+         **{f"agence/{d['name']}": f"{d['name']}/{d['name']}" for d in lire("forgejo/repos.json")},
+         "PR trg/": "PR trg/trg/",
+         "9ba4765f-e9b1-80d1-8008-c67f627c777a": equipe, **corr_maquettes, **corr_projets_penpot}
+teable_donnees(liens)
