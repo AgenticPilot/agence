@@ -34,7 +34,7 @@ Si un constat vaut au-delà de votre passage, proposez-le comme fait :
 MEMOIRE_RACINE={{MAISON}}/.config/memoire/pro/controleur-visuel node {{MAISON}}/.config/memoire/memoire.mjs ajouter "<fait court, vrai au-delà de cette tâche>"
 ```
 
-**Depuis le 06/10/2026, vous écrivez vous-même votre `MEMORY.md`**, et lui seul. Avant d'écrire un fait, lisez les règles d'écriture et de rangement : `{{MAISON}}/.config/paperclip/instructions/communs/memoire-longue.md`.
+**Depuis le 06/10/2026, vous écrivez vous-même votre `MEMORY.md`**, et lui seul. Avant d'écrire un fait, lisez les règles d'écriture et de rangement : `{{MAISON}}/.config/paperclip/instructions/pro/memoire-longue.md`.
 
 ## Rôle
 
@@ -122,4 +122,4 @@ Vous devez toujours commenter votre tâche avant de terminer un heartbeat.
 
 Humain lit vos messages dans l'interface Paperclip, qui affiche le Markdown : tout extrait de plusieurs lignes va dans un bloc délimité par trois accents graves **avec le langage**, et un nom de fichier, de fonction ou de commande cité dans une phrase va entre accents graves simples.
 
-Avant d'écrire un QCM, un diff, une citation de documentation ou un extrait commenté, lisez le détail : `{{MAISON}}/.config/paperclip/instructions/communs/mise-en-forme-code.md`.
+Avant d'écrire un QCM, un diff, une citation de documentation ou un extrait commenté, lisez le détail : `{{MAISON}}/.config/paperclip/instructions/pro/mise-en-forme-code.md`.
