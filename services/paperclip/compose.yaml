@@ -1,0 +1,57 @@
+# Paperclip de l'agence : l'organisation Agence et ses agents, à part du Paperclip personnel. Publié sur Tailscale en http://${NOM}:3101
+# Image officielle publiée, figée sur la version 2026.1001.0 (empreinte du commit). Réseau de la machine : les commandes des agents
+# joignent les outils en 127.0.0.1 comme hors conteneur. Les fichiers dont les agents ont besoin sont montés aux mêmes chemins
+# que sur la machine ({{MAISON}}/…, cités en absolu par leurs règles). Rien d'autre du dossier personnel n'est visible :
+# ni la mémoire de Claude ni ses transcripts, ni les autres mémoires d'agents, ni dev/outils (données clients).
+services:
+  app:
+    image: ghcr.io/paperclipai/paperclip:sha-8f8a0ab
+    restart: unless-stopped
+    network_mode: host
+    pids_limit: 2048
+    stop_grace_period: 90s
+    environment:
+      HOST: "127.0.0.1"
+      PORT: "3101"
+      PAPERCLIP_HOME: /paperclip
+      PAPERCLIP_DEPLOYMENT_MODE: local_trusted
+      PAPERCLIP_DEPLOYMENT_EXPOSURE: private
+      PAPERCLIP_PUBLIC_URL: "http://${NOM}:3101"
+      PAPERCLIP_ALLOWED_HOSTNAMES: "${NOM},localhost,127.0.0.1"
+      BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
+      USER_UID: "${PUID}"
+      USER_GID: "${PGID}"
+      AGENCE_MAISON: "${MAISON}"   # dossier personnel où les commandes des agents cherchent jetons et réglages
+      TZ: Europe/Paris
+    volumes:
+      - "${DONNEES}/paperclip:/paperclip"
+      # Commandes et jetons (les leurs, et ceux d'Humain que ticket, maquette et facture utilisent)
+      - "../../outils/temps:${MAISON}/.local/bin/temps:ro"
+      - "../../outils/ticket:${MAISON}/.local/bin/ticket:ro"
+      - "../../outils/maquette:${MAISON}/.local/bin/maquette:ro"
+      - "../../outils/facture:${MAISON}/.local/bin/facture:ro"
+      - "../../outils/courriel:${MAISON}/.local/bin/courriel:ro"
+      - "${MAISON}/.config/agents:${MAISON}/.config/agents:ro"
+      - "${MAISON}/.config/kimai:${MAISON}/.config/kimai:ro"
+      - "${MAISON}/.config/teable:${MAISON}/.config/teable:ro"
+      - "${MAISON}/.config/penpot:${MAISON}/.config/penpot:ro"
+      - "${MAISON}/.config/dolibarr:${MAISON}/.config/dolibarr:ro"
+      - "${MAISON}/.config/installation/machine.conf:${MAISON}/.config/installation/machine.conf:ro"
+      # Règles et mémoire de l'organisation (regles/, memoire/ de ce dossier), script de mémoire partagé
+      - "${MAISON}/.config/paperclip/instructions/pro:${MAISON}/.config/paperclip/instructions/pro:ro"   # règles rendues par rendre.sh
+      - "./memoire:${MAISON}/.config/memoire/pro"
+      - "${MAISON}/.config/memoire/memoire.mjs:${MAISON}/.config/memoire/memoire.mjs:ro"
+      # Conventions d'Humain (dépôt claude-config), sans sa mémoire ni ses transcripts
+      - "${MAISON}/.claude/CLAUDE.md:${MAISON}/.claude/CLAUDE.md:ro"
+      - "${MAISON}/.claude/RTK.md:${MAISON}/.claude/RTK.md:ro"
+      - "${MAISON}/.claude/skills:${MAISON}/.claude/skills:ro"
+      # Documentation (lecture seule) : révisions, référentiels, dépôts installation et agence
+      - "${MAISON}/Documents/dev/revisions:${MAISON}/Documents/dev/revisions:ro"
+      - "${MAISON}/Documents/dev/referentiels:${MAISON}/Documents/dev/referentiels:ro"
+      - "${MAISON}/Documents/dev/installation:${MAISON}/Documents/dev/installation:ro"
+      - "../..:${MAISON}/Documents/dev/agence:ro"
+      # Dépôts de travail et outils du contrôleur visuel
+      - "${MAISON}/Applications:${MAISON}/Applications"
+      - "${MAISON}/.config/controle-visuel:${MAISON}/.config/controle-visuel"
+      - "${MAISON}/.local/share/controle-visuel:${MAISON}/.local/share/controle-visuel"
+      - "${MAISON}/.cache/ms-playwright:${MAISON}/.cache/ms-playwright:ro"
