@@ -1,0 +1,14 @@
+# Réglages de l'agence, copiés dans ~/.config/agence/agence.conf au premier lancement d'install.sh.
+# Le machine.conf du dépôt installation, s'il existe, est lu avant : ce fichier a le dernier mot. Une ligne en
+# commentaire garde la valeur de machine.conf, ou la valeur par défaut indiquée.
+NOM_MACHINE=localhost                   # nom sur le réseau Tailscale (nom complet, ex. machine.reseau.ts.net), dans les adresses
+# DONNEES_SERVICES="$HOME/services"       # bases, réglages et secrets des services : un seul dossier à sauvegarder
+# COURRIEL=admin@outils.local             # adresse des comptes administrateur créés d'office (fictive, lue dans Mailpit)
+# INSCRIPTIONS=non                        # Penpot : non ferme les inscriptions (les comptes sont créés d'office)
+# Services lancés (par défaut : tous ceux de services/). Paperclip à part tant qu'un autre Paperclip porte l'organisation.
+# AGENCE_SERVICES="code-server dolibarr forgejo glitchtip kimai mailpit matomo mattermost penpot teable"
+# Agents : un compte et des jetons chacun dans Kimai, Forgejo et Mattermost (outils/jetons)
+# AGENTS_OUTILS="cadreur dev-front dev-back gardien controleur-visuel explorateur"
+# Forgejo : compte GitHub dont les dépôts modèles publics sont copiés, et dépôts à copier en miroir (privés : jeton requis)
+# GITHUB_COMPTE=
+# MIROIRS_GITHUB=""
