@@ -1,0 +1,18 @@
+# code-server : VS Code dans le navigateur, d'après l'image officielle codercom/code-server. Publié sur Tailscale en http://${NOM}:8070
+# Mot de passe : ADMIN_PASSWORD de secrets.env, généré à l'installation. Seuls les worktrees et ~/Applications sont montés, en écriture.
+services:
+  code-server:
+    image: codercom/code-server:4.141.0
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    user: "${PUID}:${PGID}"
+    ports: ["127.0.0.1:8070:8080"]
+    volumes:
+      - "${DONNEES}/code-server/config:/home/coder/.config"
+      - "${DONNEES}/code-server/local:/home/coder/.local"
+      - "${MAISON}/Travail/worktrees:/home/coder/worktrees"
+      - "${MAISON}/Applications:/home/coder/Applications"
+    environment:
+      TZ: "Europe/Paris"
+      PASSWORD: "${ADMIN_PASSWORD}"
+    command: ["--bind-addr", "0.0.0.0:8080", "--auth", "password", "--disable-telemetry", "/home/coder"]

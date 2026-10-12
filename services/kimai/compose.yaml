@@ -1,0 +1,36 @@
+# Kimai : temps par client et par projet, rapports, factures et API REST, alternative libre à Harvest. Publié sur Tailscale en http://${NOM}:8010
+# D'après la documentation officielle (kimai.org/documentation/docker-compose.html), version de l'image figée.
+# Compte « admin » créé au premier démarrage avec ADMINMAIL et ADMINPASS, puis jamais réécrit.
+# Mots de passe dans secrets.env (ADMIN_PASSWORD, APP_SECRET, DB_PASSWORD, DB_ROOT_PASSWORD), générés à l'installation.
+services:
+  app:
+    image: kimai/kimai2:2.69.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:8010:8001"]
+    volumes:
+      - "${DONNEES}/kimai/data:/opt/kimai/var/data"
+      - "${DONNEES}/kimai/plugins:/opt/kimai/var/plugins"
+    environment:
+      APP_SECRET: "${APP_SECRET}"
+      TRUSTED_HOSTS: "localhost|127.0.0.1|${NOM}"
+      ADMINMAIL: "${COURRIEL}"
+      ADMINPASS: "${ADMIN_PASSWORD}"
+      DATABASE_URL: "mysql://kimai:${DB_PASSWORD}@db/kimai?charset=utf8mb4&serverVersion=8.3.0"
+    depends_on:
+      db: {condition: service_healthy, restart: true}
+  db:
+    image: mysql:8.3
+    restart: unless-stopped
+    command: --default-storage-engine innodb
+    volumes: ["${DONNEES}/kimai/mysql:/var/lib/mysql"]
+    environment:
+      MYSQL_DATABASE: kimai
+      MYSQL_USER: kimai
+      MYSQL_PASSWORD: "${DB_PASSWORD}"
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD}"
+    healthcheck:
+      test: mysqladmin -p$$MYSQL_ROOT_PASSWORD ping -h localhost
+      interval: 20s
+      start_period: 10s
+      timeout: 10s
+      retries: 3

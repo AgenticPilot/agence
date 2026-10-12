@@ -1,0 +1,74 @@
+# Penpot : maquettes et prototypes, alternative libre à Figma. http://${NOM}:9001
+# Version allégée du fichier officiel : sans console d'administration, serveur MCP ni capteur d'e-mails ; télémétrie coupée.
+# Inscriptions : INSCRIPTIONS dans machine.conf (oui pour créer son compte, puis non). Secrets PENPOT_SECRET_KEY, DB_PASSWORD.
+# Les noms penpot-backend et penpot-exporter sont ceux qu'attend le frontend : ne pas les renommer.
+x-flags: &flags
+  PENPOT_FLAGS: "disable-email-verification disable-smtp disable-secure-session-cookies enable-login-with-password enable-access-tokens enable-prepl-server ${INSCRIPTION_PENPOT}"   # access-tokens : jetons d'API pour les scripts et les agents
+x-uri: &uri
+  PENPOT_PUBLIC_URI: "http://${NOM}:9001"
+x-taille: &taille
+  PENPOT_HTTP_SERVER_MAX_BODY_SIZE: 367001600
+  PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: 367001600
+x-cle: &cle
+  PENPOT_SECRET_KEY: "${PENPOT_SECRET_KEY}"
+x-base: &base
+  PENPOT_DATABASE_URI: postgresql://penpot-postgres/penpot
+  PENPOT_DATABASE_USERNAME: penpot
+  PENPOT_DATABASE_PASSWORD: "${DB_PASSWORD}"
+services:
+  penpot-frontend:
+    image: penpotapp/frontend:2.18
+    restart: unless-stopped
+    ports: ["127.0.0.1:9001:8080"]
+    volumes: ["${DONNEES}/penpot/assets:/opt/data/assets"]
+    depends_on: [penpot-backend, penpot-exporter]
+    environment:
+      <<: [*flags, *taille, *uri]
+  penpot-backend:
+    image: penpotapp/backend:2.18
+    restart: unless-stopped
+    volumes: ["${DONNEES}/penpot/assets:/opt/data/assets"]
+    depends_on:
+      penpot-postgres: {condition: service_healthy}
+      penpot-valkey: {condition: service_healthy}
+    environment:
+      <<: [*flags, *uri, *taille, *cle, *base]
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+      PENPOT_OBJECTS_STORAGE_BACKEND: fs
+      PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
+      PENPOT_TELEMETRY_ENABLED: "false"
+  penpot-exporter:
+    image: penpotapp/exporter:2.18
+    restart: unless-stopped
+    depends_on:
+      penpot-valkey: {condition: service_healthy}
+    environment:
+      <<: [*flags, *cle, *uri]
+      PENPOT_INTERNAL_URI: http://penpot-frontend:8080
+      PENPOT_REDIS_URI: redis://penpot-valkey/0
+  penpot-postgres:
+    image: postgres:15
+    restart: unless-stopped
+    stop_signal: SIGINT
+    environment:
+      POSTGRES_INITDB_ARGS: --data-checksums
+      POSTGRES_DB: penpot
+      POSTGRES_USER: penpot
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+    # PostgreSQL 15 : données dans …/data (PostgreSQL 18 utilise /var/lib/postgresql directement)
+    volumes: ["${DONNEES}/penpot/postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U penpot"]
+      interval: 2s
+      timeout: 10s
+      retries: 5
+  penpot-valkey:
+    image: valkey/valkey:8.1
+    restart: unless-stopped
+    environment:
+      VALKEY_EXTRA_FLAGS: --maxmemory 128mb --maxmemory-policy volatile-lfu
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep PONG"]
+      interval: 1s
+      timeout: 3s
+      retries: 5

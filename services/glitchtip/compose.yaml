@@ -1,0 +1,30 @@
+# GlitchTip : suivi des erreurs des applications, compatible avec les SDK Sentry. Publié sur Tailscale en http://${NOM}:8000
+# Version légère : un seul conteneur applicatif (all_in_one) et PostgreSQL, sans Valkey (PostgreSQL sert de file et de cache).
+# Le premier compte créé dans l'interface est l'administrateur ; les inscriptions se ferment ensuite d'elles-mêmes.
+# Secrets dans secrets.env (SECRET_KEY, DB_PASSWORD), générés à l'installation.
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: glitchtip
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+      POSTGRES_DB: glitchtip
+    volumes: ["${DONNEES}/glitchtip/postgres:/var/lib/postgresql"]
+  web:
+    image: glitchtip/glitchtip:6
+    restart: unless-stopped
+    depends_on: [postgres]
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["${DONNEES}/glitchtip/uploads:/code/uploads"]
+    environment:
+      SERVER_ROLE: all_in_one
+      DATABASE_URL: "postgres://glitchtip:${DB_PASSWORD}@postgres:5432/glitchtip"
+      VALKEY_URL: ""
+      SECRET_KEY: "${SECRET_KEY}"
+      GLITCHTIP_DOMAIN: "http://${NOM}:8000"
+      DEFAULT_FROM_EMAIL: "glitchtip@${NOM}.local"
+      EMAIL_URL: "consolemail://"
+      ENABLE_USER_REGISTRATION: "False"
+      ENABLE_ADMIN: "False"
+      GLITCHTIP_ENABLE_LOGS: "False"

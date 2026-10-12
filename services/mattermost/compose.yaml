@@ -1,0 +1,41 @@
+# Mattermost : messagerie d'équipe, alternative libre à Slack (édition Team). Publié sur Tailscale en http://${NOM}:8065
+# D'après le dépôt officiel mattermost/docker (docker-compose.yml, env.example), sans son nginx : Tailscale publie le port.
+# Le premier compte créé devient administrateur. Mot de passe de la base dans secrets.env (DB_PASSWORD), généré à l'installation.
+services:
+  app:
+    image: mattermost/mattermost-team-edition:11.7.12
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4G
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:8065:8065"]
+    volumes:
+      - "${DONNEES}/mattermost/config:/mattermost/config"
+      - "${DONNEES}/mattermost/data:/mattermost/data"
+      - "${DONNEES}/mattermost/logs:/mattermost/logs"
+      - "${DONNEES}/mattermost/plugins:/mattermost/plugins"
+      - "${DONNEES}/mattermost/client-plugins:/mattermost/client/plugins"
+      - "${DONNEES}/mattermost/bleve-indexes:/mattermost/bleve-indexes"
+    environment:
+      TZ: "Europe/Paris"
+      MM_SQLSETTINGS_DRIVERNAME: postgres
+      MM_SQLSETTINGS_DATASOURCE: "postgres://mattermost:${DB_PASSWORD}@db:5432/mattermost?sslmode=disable&connect_timeout=10"
+      MM_BLEVESETTINGS_INDEXDIR: /mattermost/bleve-indexes
+      MM_SERVICESETTINGS_SITEURL: "http://${NOM}:8065"
+      # Administration en ligne de commande (mmctl --local) par un socket interne au conteneur, jamais exposé
+      MM_SERVICESETTINGS_ENABLELOCALMODE: "true"
+      # Jetons d'API personnels : les agents lisent et postent avec le leur
+      MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
+    depends_on: [db]
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    volumes: ["${DONNEES}/mattermost/postgres:/var/lib/postgresql"]
+    environment:
+      TZ: "Europe/Paris"
+      POSTGRES_USER: mattermost
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+      POSTGRES_DB: mattermost

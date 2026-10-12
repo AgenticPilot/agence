@@ -1,0 +1,15 @@
+# Mailpit : boîte de réception locale pour les agents. Rien ne sort vers Internet : aucun relais n'est configuré
+# (MP_SMTP_RELAY_HOST absent). SMTP sur 127.0.0.1:1025, interface et API sur http://${NOM}:8025 (Tailscale).
+# Pas de secret : écoute sur la machine seulement, publiée sur le réseau privé Tailscale.
+services:
+  app:
+    image: axllent/mailpit:v1.31.5
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    volumes: ["${DONNEES}/mailpit:/data"]
+    environment:
+      TZ: "Europe/Paris"
+      MP_DATABASE: "/data/mailpit.db"
+      MP_MAX_MESSAGES: "5000"

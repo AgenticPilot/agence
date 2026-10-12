@@ -1,0 +1,3 @@
+# Copies de sauvegarde et verrou laissés par memoire.mjs à chaque écriture
+services/paperclip/memoire/**/*.bak-*
+services/paperclip/memoire/**/*.lock

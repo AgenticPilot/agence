@@ -1,0 +1,38 @@
+# Dolibarr : ERP et comptabilité (plan comptable, export FEC, devis, factures). Publié sur Tailscale en http://${NOM}:8020
+# D'après l'exemple officiel du dépôt Dolibarr/dolibarr-docker, version de l'image figée.
+# Compte « admin » créé au premier démarrage (DOLI_ADMIN_PASSWORD), puis jamais réécrit.
+# Mots de passe dans secrets.env (ADMIN_PASSWORD, DB_PASSWORD, DB_ROOT_PASSWORD, INSTANCE_ID), générés à l'installation.
+services:
+  app:
+    image: dolibarr/dolibarr:24.0.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:8020:80"]
+    volumes:
+      - "${DONNEES}/dolibarr/documents:/var/www/documents"
+      - "${DONNEES}/dolibarr/custom:/var/www/html/custom"
+    environment:
+      DOLI_DB_HOST: db
+      DOLI_DB_NAME: dolibarr
+      DOLI_DB_USER: dolibarr
+      DOLI_DB_PASSWORD: "${DB_PASSWORD}"
+      DOLI_URL_ROOT: "http://${NOM}:8020"
+      DOLI_ADMIN_LOGIN: "admin"
+      # Modules activés à la première installation : tiers, factures, produits et services vendus (l'API des services passe par les droits Produits), API
+      DOLI_ENABLE_MODULES: "Societe,Facture,Product,Service,Api"
+      DOLI_ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
+      DOLI_INSTANCE_UNIQUE_ID: "${INSTANCE_ID}"
+      DOLI_COMPANY_COUNTRYCODE: "FR"
+      DOLI_COMPANY_NAME: "Agence FICTIF"   # la société émettrice des factures, créée à la première installation
+      WWW_USER_ID: "${PUID}"
+      WWW_GROUP_ID: "${PGID}"
+      PHP_INI_DATE_TIMEZONE: "Europe/Paris"
+    depends_on: [db]
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    volumes: ["${DONNEES}/dolibarr/db:/var/lib/mysql"]
+    environment:
+      MARIADB_ROOT_PASSWORD: "${DB_ROOT_PASSWORD}"
+      MARIADB_DATABASE: dolibarr
+      MARIADB_USER: dolibarr
+      MARIADB_PASSWORD: "${DB_PASSWORD}"
