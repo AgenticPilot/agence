@@ -1,0 +1,353 @@
+[
+ {
+  "id": "fldC5M3C2Z1mRfrQa6O",
+  "name": "Titre",
+  "dbFieldName": "Titre",
+  "isPrimary": true,
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleLineText",
+  "options": {}
+ },
+ {
+  "id": "fldihUUPoyfvRbapbpv",
+  "name": "Numéro",
+  "dbFieldName": "Numero",
+  "unique": false,
+  "isComputed": true,
+  "cellValueType": "number",
+  "dbFieldType": "INTEGER",
+  "type": "autoNumber",
+  "options": {
+   "expression": "AUTO_NUMBER()"
+  }
+ },
+ {
+  "id": "fldrEyheIhHQy58YuWP",
+  "name": "Client",
+  "dbFieldName": "Client",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleSelect",
+  "options": {
+   "choices": [
+    {
+     "id": "chouMJonHKX",
+     "name": "PHL Express",
+     "color": "blueLight2"
+    },
+    {
+     "id": "chomWxgu5sM",
+     "name": "Batagora",
+     "color": "blueLight1"
+    },
+    {
+     "id": "choTGhsAFSh",
+     "name": "Repamoto",
+     "color": "blueBright"
+    },
+    {
+     "id": "cho3vbXP3Jk",
+     "name": "Immo Bouchon",
+     "color": "blue"
+    },
+    {
+     "id": "choy7dIzlDV",
+     "name": "RRC",
+     "color": "blueDark1"
+    },
+    {
+     "id": "chovF51UnUO",
+     "name": "TID e-shop",
+     "color": "cyanLight2"
+    },
+    {
+     "id": "choAgence",
+     "name": "Agence",
+     "color": "grayLight1"
+    }
+   ]
+  }
+ },
+ {
+  "id": "fld1NxepPaydw2AsH2Q",
+  "name": "Statut",
+  "dbFieldName": "Statut",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleSelect",
+  "options": {
+   "choices": [
+    {
+     "id": "choVSe0OWEv",
+     "name": "À faire",
+     "color": "blueLight2"
+    },
+    {
+     "id": "chogTtcTSof",
+     "name": "En cours",
+     "color": "blueLight1"
+    },
+    {
+     "id": "choiTpnlLeK",
+     "name": "En relecture",
+     "color": "blueBright"
+    },
+    {
+     "id": "chojhCOaaOx",
+     "name": "Fait",
+     "color": "blue"
+    }
+   ]
+  }
+ },
+ {
+  "id": "fldsIhw8kAZ2jNp3fRJ",
+  "name": "Priorité",
+  "dbFieldName": "Priorite",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleSelect",
+  "options": {
+   "choices": [
+    {
+     "id": "choLFTgoP5v",
+     "name": "Haute",
+     "color": "blueLight2"
+    },
+    {
+     "id": "choxHkvJw5P",
+     "name": "Normale",
+     "color": "blueLight1"
+    },
+    {
+     "id": "choSlDji6U9",
+     "name": "Basse",
+     "color": "blueBright"
+    }
+   ]
+  }
+ },
+ {
+  "id": "fldHt5c0mcUhFtufqyY",
+  "name": "Assigné à",
+  "dbFieldName": "Assigne_a",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleSelect",
+  "options": {
+   "choices": [
+    {
+     "id": "chozakmxYMC",
+     "name": "Humain",
+     "color": "blueLight2"
+    },
+    {
+     "id": "chodwqWgSM2",
+     "name": "Cadreur",
+     "color": "blueLight1"
+    },
+    {
+     "id": "chorSzgSthh",
+     "name": "Dev Front",
+     "color": "blueBright"
+    },
+    {
+     "id": "choyAd7tja3",
+     "name": "Dev Back",
+     "color": "blue"
+    },
+    {
+     "id": "choF3hi8Xoz",
+     "name": "Gardien",
+     "color": "blueDark1"
+    },
+    {
+     "id": "chornYLnUpQ",
+     "name": "Contrôleur Visuel",
+     "color": "cyanLight2"
+    },
+    {
+     "id": "choTGi6feLz",
+     "name": "Explorateur",
+     "color": "cyanLight1"
+    }
+   ]
+  }
+ },
+ {
+  "id": "fldXw5jrhg69y0OsAOP",
+  "name": "Description",
+  "dbFieldName": "Description",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "longText",
+  "options": {}
+ },
+ {
+  "id": "fldiAZEzQCA2Zib33rg",
+  "name": "Échéance",
+  "dbFieldName": "Echeance",
+  "unique": false,
+  "cellValueType": "dateTime",
+  "dbFieldType": "DATETIME",
+  "type": "date",
+  "options": {
+   "formatting": {
+    "date": "YYYY-MM-DD",
+    "time": "None",
+    "timeZone": "Europe/Paris"
+   }
+  }
+ },
+ {
+  "id": "fldlbZMUiQX07xQdWVd",
+  "name": "Temps estimé (h)",
+  "dbFieldName": "Temps_estime_h",
+  "unique": false,
+  "cellValueType": "number",
+  "dbFieldType": "REAL",
+  "type": "number",
+  "options": {
+   "formatting": {
+    "type": "decimal",
+    "precision": 2
+   }
+  }
+ },
+ {
+  "id": "fldAEHIOXemzViisHNQ",
+  "name": "Créé le",
+  "dbFieldName": "Cree_le",
+  "unique": false,
+  "isComputed": true,
+  "cellValueType": "dateTime",
+  "dbFieldType": "DATETIME",
+  "type": "createdTime",
+  "options": {
+   "expression": "CREATED_TIME()",
+   "formatting": {
+    "date": "YYYY-MM-DD",
+    "time": "None",
+    "timeZone": "Europe/Paris"
+   }
+  }
+ },
+ {
+  "id": "fldRZndaZgwJYtCGN2Z",
+  "name": "Modifié le",
+  "dbFieldName": "Modifie_le",
+  "unique": false,
+  "isComputed": true,
+  "cellValueType": "dateTime",
+  "dbFieldType": "DATETIME",
+  "type": "lastModifiedTime",
+  "options": {
+   "expression": "LAST_MODIFIED_TIME()",
+   "formatting": {
+    "date": "YYYY-MM-DD",
+    "time": "None",
+    "timeZone": "Europe/Paris"
+   }
+  }
+ },
+ {
+  "id": "fldZRPlaQtdtOMEn3AW",
+  "name": "PR",
+  "dbFieldName": "PR",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleLineText",
+  "options": {}
+ },
+ {
+  "id": "fld0LPcPL8tjAeW5PBW",
+  "name": "Temps passé (h)",
+  "dbFieldName": "Temps_passe_h",
+  "unique": false,
+  "cellValueType": "number",
+  "dbFieldType": "REAL",
+  "type": "number",
+  "options": {
+   "formatting": {
+    "type": "decimal",
+    "precision": 1
+   }
+  }
+ },
+ {
+  "id": "fldKMjhmjo8A5XXaRI9",
+  "name": "Temps Kimai",
+  "dbFieldName": "Temps_Kimai",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleLineText",
+  "options": {}
+ },
+ {
+  "id": "fld12Lc8tW1Gtnl2ZM9",
+  "name": "Spécifications",
+  "dbFieldName": "Specifications",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "longText",
+  "options": {}
+ },
+ {
+  "id": "fldYIEUoaxVG5vtUcsl",
+  "name": "Critères d'acceptation",
+  "dbFieldName": "Criteres_d_acceptation",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "longText",
+  "options": {}
+ },
+ {
+  "id": "fldKjQ43Riaw8MhePtn",
+  "name": "Hors périmètre",
+  "dbFieldName": "Hors_perimetre",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "longText",
+  "options": {}
+ },
+ {
+  "id": "fldhIbYSYrVPj81jA3n",
+  "name": "Maquette",
+  "dbFieldName": "Maquette",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "singleLineText",
+  "options": {}
+ },
+ {
+  "id": "fld3k8Fk46xGrMEghvm",
+  "name": "Mémoire",
+  "description": "Mémoire des agents propre au ticket : où on en est, pièges, décisions durables. Une ligne datée et signée par ajout (ticket memoire).",
+  "dbFieldName": "Memoire",
+  "unique": false,
+  "cellValueType": "string",
+  "dbFieldType": "TEXT",
+  "type": "longText",
+  "options": {}
+ },
+ {
+  "id": "fldCodeSource",
+  "name": "Code source",
+  "type": "singleLineText",
+  "options": {},
+  "description": "Lien vers le code à relire : dépôt ouvert dans code-server, ou comparaison de commits"
+ }
+]

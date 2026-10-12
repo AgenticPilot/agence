@@ -1,0 +1,35 @@
+[
+ {
+  "teamId": "9ba4765f-e9b1-80d1-8008-c67f627c777a",
+  "name": "RRC",
+  "modifiedAt": "2026-10-11T22:07:39.427682Z",
+  "isPinned": false,
+  "id": "4ec794e3-9d45-8113-8008-c6848f664c9e",
+  "count": 1,
+  "totalCount": 1,
+  "createdAt": "2026-10-11T22:07:38.392056Z",
+  "isDefault": false
+ },
+ {
+  "teamId": "9ba4765f-e9b1-80d1-8008-c67f627c777a",
+  "name": "Maquettes (FICTIF)",
+  "modifiedAt": "2026-10-11T21:50:13.192521Z",
+  "isPinned": false,
+  "id": "77727e4d-17af-81ab-8008-c68067ac482a",
+  "count": 3,
+  "totalCount": 3,
+  "createdAt": "2026-10-11T21:49:29.136446Z",
+  "isDefault": false
+ },
+ {
+  "teamId": "9ba4765f-e9b1-80d1-8008-c67f627c777a",
+  "name": "Drafts",
+  "modifiedAt": "2026-10-11T21:45:01.682843Z",
+  "isPinned": false,
+  "id": "9ba4765f-e9b1-80d1-8008-c67f627c81fb",
+  "count": 0,
+  "totalCount": 0,
+  "createdAt": "2026-10-11T21:45:01.682842Z",
+  "isDefault": true
+ }
+]
