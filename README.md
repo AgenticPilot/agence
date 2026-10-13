@@ -45,7 +45,7 @@ flowchart LR
 5. données fictives (`donnees-fictives`)
 6. organisation Paperclip « Agence », si le service `paperclip` fait partie de `AGENCE_SERVICES`
 
-`install.sh --verifier` valide les `compose.yaml`, `--arreter`, `--demarrer` et `--etat` agissent sur des services installés. Le module `agence` du dépôt installation clone ce dépôt et lance ce même script ; installation ne fait alors qu'afficher les outils (page d'accueil, navigateur « Agence », coffre KeePassXC) en lisant leurs `service.conf`.
+`install.sh` garde l'enchaînement ; ses fonctions sont dans `lib/` : `commun.sh` (messages, secrets, `docker compose`, `service.conf`, comptes) et `paperclip.sh` (règles rendues, import de l'organisation, réglages de l'instance). `install.sh --verifier` valide les `compose.yaml`, `--arreter`, `--demarrer` et `--etat` agissent sur des services installés. Le module `agence` du dépôt installation clone ce dépôt et lance ce même script ; installation ne fait alors qu'afficher les outils (page d'accueil, navigateur « Agence », coffre KeePassXC) en lisant leurs `service.conf`.
 
 Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y sont des gabarits (`{{MAISON}}`, `{{MACHINE}}`, `{{GITHUB}}`), remplacés à l'installation.
 
