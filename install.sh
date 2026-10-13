@@ -169,8 +169,8 @@ if [[ " ${SERVICES[*]} " == *" paperclip "* ]]; then
   fi
 fi
 
-# Avec le dépôt installation : page d'accueil, navigateur « Outils » et coffre-outils lisent les service.conf de ce dépôt
+# Avec le dépôt installation : page d'accueil, navigateur « Agence » et coffre-outils lisent les service.conf de ce dépôt
 if [ -f ~/.config/installation/machine.conf ] && ! grep -q "$ICI/services" ~/.config/installation/machine.conf; then
-  jaune "Dépôt installation présent : ajouter DOSSIERS_SERVICES=\"$ICI/services\" à ~/.config/installation/machine.conf pour la page d'accueil, le navigateur « Outils » et coffre-outils."
+  jaune "Dépôt installation présent : ajouter DOSSIERS_SERVICES=\"$ICI/services\" à ~/.config/installation/machine.conf pour la page d'accueil, le navigateur « Agence » et coffre-outils."
 fi
 jaune "À faire à la main : ranger les mots de passe et jetons dans KeePassXC (coffre-outils, dépôt installation)."

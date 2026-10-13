@@ -45,7 +45,7 @@ flowchart LR
 5. données fictives (`donnees-fictives`)
 6. organisation Paperclip « Agence », si le service `paperclip` fait partie de `AGENCE_SERVICES`
 
-`install.sh --verifier` valide les `compose.yaml`, `--arreter`, `--demarrer` et `--etat` agissent sur des services installés. Le module `agence` du dépôt installation clone ce dépôt et lance ce même script ; installation ne fait alors qu'afficher les outils (page d'accueil, navigateur « Outils », coffre KeePassXC) en lisant leurs `service.conf`.
+`install.sh --verifier` valide les `compose.yaml`, `--arreter`, `--demarrer` et `--etat` agissent sur des services installés. Le module `agence` du dépôt installation clone ce dépôt et lance ce même script ; installation ne fait alors qu'afficher les outils (page d'accueil, navigateur « Agence », coffre KeePassXC) en lisant leurs `service.conf`.
 
 Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y sont des gabarits (`{{MAISON}}`, `{{MACHINE}}`, `{{GITHUB}}`), remplacés à l'installation.
 
@@ -64,7 +64,7 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`code-server`](services/code-server/) | VS Code dans le navigateur | 8070 | [code-server](docs/services/code-server.md) |
 | [`matomo`](services/matomo/) | mesure d'audience des sites des clients, comme Google Analytics | 8030 | [Matomo](docs/services/matomo.md) |
 
-Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accueil, groupe, sous-groupe et rang, identifiant du compte, lu par `install.sh`, et par la page d'accueil, le navigateur « Outils » et `coffre-outils` du dépôt installation), `preparer.sh` (dossiers et secrets), au besoin `compte.sh` (compte et réglages de premier démarrage) et `apres.sh` (après chaque démarrage).
+Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accueil, groupe, sous-groupe et rang, identifiant du compte, lu par `install.sh`, et par la page d'accueil, le navigateur « Agence » et `coffre-outils` du dépôt installation), `preparer.sh` (dossiers et secrets), au besoin `compte.sh` (compte et réglages de premier démarrage) et `apres.sh` (après chaque démarrage).
 
 ## Commandes
 
