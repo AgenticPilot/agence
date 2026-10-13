@@ -153,7 +153,7 @@ if [[ " ${SERVICES[*]} " == *" paperclip "* ]]; then
       vert "Paperclip : organisation Agence déjà présente"
     else
       t=$(mktemp -d); bash "$ICI/services/paperclip/rendre.sh" "$ICI/services/paperclip" "$t"
-      rm -rf "$t/compose.yaml" "$t/service.conf" "$t/preparer.sh" "$t/rendre.sh" "$t/regles" "$t/memoire"
+      rm -rf "$t/compose.yaml" "$t/service.conf" "$t/preparer.sh" "$t/rendre.sh" "$t/regles" "$t/memoire" "$t/memoire.mjs"
       if paperclipai company import "$t" --api-base "$api" --target new --new-company-name Agence --include company,agents,projects --yes >/dev/null; then
         id=$(paperclipai company list --api-base "$api" --json | jq -r '.[] | select(.name == "Agence" and .status != "archived") | .id')
         for a in $(paperclipai agent list --api-base "$api" --company-id "$id" --json | jq -r '.[].id'); do paperclipai agent pause "$a" --api-base "$api" >/dev/null; done

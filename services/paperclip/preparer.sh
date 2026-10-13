@@ -6,4 +6,3 @@ mkdir -p "$D" "$D/masque" "$HOME/Documents/dev/revisions/"{istqb,rgesn} "$HOME/.
   "$HOME/Documents/dev/"{revisions,referentiels,installation} "$HOME/.local/bin" \
   "$HOME/.claude/skills/"{standards-front,review-pr,tests-e2e,exceptions-front,server-client-boundary,state-store,adr,git-workflow}
 touch "$HOME/.config/installation/machine.conf"
-[ -f "$HOME/.config/memoire/memoire.mjs" ] || { mkdir -p "$HOME/.config/memoire"; touch "$HOME/.config/memoire/memoire.mjs"; }
