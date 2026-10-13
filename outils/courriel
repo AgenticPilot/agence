@@ -15,6 +15,8 @@ import json
 import mimetypes
 import os
 import smtplib
+import base64
+import pwd
 import sys
 import urllib.error
 import urllib.parse
@@ -23,6 +25,13 @@ from email.message import EmailMessage
 from email.utils import make_msgid
 
 API = os.environ.get("MAILPIT_URL", "http://127.0.0.1:8025") + "/api/v1"
+# Compte de l'interface et de l'API (« admin:mot de passe », écrit par preparer.sh de Mailpit), lu dans le vrai dossier
+# personnel : les agents Paperclip tournent avec un HOME temporaire
+MAISON = os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir
+try:
+    ACCES = "Basic " + base64.b64encode(open(f"{MAISON}/.config/mailpit/acces").read().strip().encode()).decode()
+except OSError:
+    ACCES = None
 SMTP = (os.environ.get("MAILPIT_SMTP_HOTE", "127.0.0.1"), int(os.environ.get("MAILPIT_SMTP_PORT", "1025")))
 DOMAINE = "agents.local"
 
@@ -43,7 +52,7 @@ def adresse(nom):
 
 def api(methode, chemin, corps=None):
     req = urllib.request.Request(API + chemin, method=methode, data=json.dumps(corps).encode() if corps is not None else None,
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", **({"Authorization": ACCES} if ACCES else {})})
     try:
         with urllib.request.urlopen(req, timeout=15) as r:
             texte = r.read()

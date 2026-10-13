@@ -6,11 +6,11 @@ Boîte mail locale des agents Paperclip, dans [Mailpit](../services/mailpit.md) 
 
 ## Installé comment
 
-Script maison en Python, sans dépendance, versionné dans [`outils/`](../../outils/), avec un lien symbolique dans `~/.local/bin`. Pas de jeton : Mailpit n'écoute que sur la machine et sur le réseau privé Tailscale.
+Script maison en Python, sans dépendance, versionné dans [`outils/`](../../outils/), avec un lien symbolique dans `~/.local/bin`.
 
 ## Où sont les fichiers
 
-`~/.local/bin/courriel`. Mailpit par défaut sur `127.0.0.1` (SMTP 1025, API 8025), une autre machine par `MAILPIT_URL` et `MAILPIT_SMTP_HOTE`.
+`~/.local/bin/courriel`. Mailpit par défaut sur `127.0.0.1` (SMTP 1025, API 8025), une autre machine par `MAILPIT_URL` et `MAILPIT_SMTP_HOTE`. L'API demande le compte de Mailpit : `courriel` le lit dans `~/.config/mailpit/acces` (écrit à l'installation, droits 600, monté en lecture seule pour les agents).
 
 ## Le retirer
 

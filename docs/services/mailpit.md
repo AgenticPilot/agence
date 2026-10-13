@@ -13,7 +13,7 @@ Serveur de mail de test, libre (MIT) : il reçoit tout ce qu'on lui envoie en SM
 | La machine qui l'héberge | SMTP `127.0.0.1:1025`, interface `http://localhost:8025` |
 | Les autres appareils (Tailscale) | interface `http://<nom>:8025` |
 
-Pas de compte : l'interface n'est joignable que depuis la machine et le réseau privé Tailscale. Les agents écrivent à n'importe quelle adresse, par exemple `veilleur@agents.local`, et lisent les messages qui leur sont adressés par l'API ([documentation](https://mailpit.axllent.org/docs/api-v1/)).
+Compte de l'interface et de l'API : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/mailpit/secrets.env`, rangé dans KeePassXC par `coffre-outils` (et recopié dans `~/.config/mailpit/acces` pour la commande `courriel`). Le SMTP n'a pas de compte : il n'écoute que sur la machine. Les agents écrivent à n'importe quelle adresse, par exemple `veilleur@agents.local`, et lisent les messages qui leur sont adressés par l'API ([documentation](https://mailpit.axllent.org/docs/api-v1/)).
 
 ## Installé comment
 
