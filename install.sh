@@ -161,6 +161,10 @@ if [[ " ${SERVICES[*]} " == *" paperclip "* ]]; then
       else rouge "Paperclip : import de l'organisation impossible"; fi
       rm -rf "$t"
     fi
+    # Fonctions expérimentales de l'instance : discussion avec les agents, décisions, résumés, cartes d'état, espaces isolés
+    curl -fs -X PATCH -H 'Content-Type: application/json' -o /dev/null "$api/api/instance/settings/experimental" \
+      -d '{"enableAgentChat":true,"enableDecisions":true,"enableSummaries":true,"enableStatusCards":true,"enableIsolatedWorkspaces":true,"enableFirstTaskPlanProposal":true}' \
+      && vert "Paperclip : discussion, décisions, résumés et cartes d'état activés" || rouge "Paperclip : fonctions expérimentales non activées"
     jaune "Paperclip : connecter l'abonnement Claude dans les réglages de l'organisation Agence ($api), sinon aucun agent ne tourne."
   fi
 fi
