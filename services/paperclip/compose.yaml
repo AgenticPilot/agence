@@ -52,6 +52,9 @@ services:
       - "${MAISON}/.claude/skills/git-workflow:${MAISON}/.claude/skills/git-workflow:ro"
       # Documentation (lecture seule) : révisions, référentiels, dépôts installation et agence
       - "${MAISON}/Documents/dev/revisions:${MAISON}/Documents/dev/revisions:ro"
+      # Plans de certification (parcours personnel) masqués par un dossier vide
+      - "${DONNEES}/paperclip/masque:${MAISON}/Documents/dev/revisions/istqb:ro"
+      - "${DONNEES}/paperclip/masque:${MAISON}/Documents/dev/revisions/rgesn:ro"
       - "${MAISON}/Documents/dev/referentiels:${MAISON}/Documents/dev/referentiels:ro"
       - "${MAISON}/Documents/dev/installation:${MAISON}/Documents/dev/installation:ro"
       - "../..:${MAISON}/Documents/dev/agence:ro"
