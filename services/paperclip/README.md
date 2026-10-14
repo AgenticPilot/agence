@@ -28,7 +28,7 @@ Paquet exporté de Paperclip puis anonymisé : aucun client, aucun collègue, au
 bash ~/Documents/dev/installation/scripts/install.sh paperclip
 ```
 
-Le module importe l'organisation si elle n'existe pas encore, puis met ses agents en pause. Il faut ensuite connecter l'abonnement Claude dans les réglages de l'organisation pour faire tourner un agent.
+Le module importe l'organisation si elle n'existe pas encore, puis met ses agents en pause. Il lance ensuite [`connecter-claude`](../../docs/outils/connecter-claude.md), qui connecte l'abonnement Claude avec un jeton d'un an : sans lui, aucun agent ne tourne.
 
 Les grilles d'audit (accessibilité, sécurité, tests e2e) sont en annexe des instructions du Gardien et du Dev Front.
 

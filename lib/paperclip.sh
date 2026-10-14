@@ -35,6 +35,8 @@ organisation_paperclip() {
     curl -fs -X PATCH -H 'Content-Type: application/json' -o /dev/null "$api/api/instance/settings/experimental" \
       -d '{"enableAgentChat":true,"enableDecisions":true,"enableSummaries":true,"enableStatusCards":true,"enableIsolatedWorkspaces":true,"enableFirstTaskPlanProposal":true}' \
       && vert "Paperclip : discussion, décisions, résumés et cartes d'état activés" || rouge "Paperclip : fonctions expérimentales non activées"
-    jaune "Paperclip : connecter l'abonnement Claude dans les réglages de l'organisation Agence ($api), sinon aucun agent ne tourne."
+    # Abonnement Claude : deux connexions dans le navigateur, possibles seulement depuis un terminal
+    if [ -t 0 ]; then bash "$ICI/outils/connecter-claude"
+    else jaune "Paperclip : lancer connecter-claude dans un terminal, sinon aucun agent ne tourne."; fi
   fi
 }
