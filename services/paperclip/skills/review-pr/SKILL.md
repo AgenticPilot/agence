@@ -36,8 +36,9 @@ Le diff contredit-il une décision tranchée du projet (ADR, doc de conventions)
 numéro et titre. Ne jamais réinventer une décision déjà prise.
 
 ### 2. Architecture et placement
-Code métier placé dans une couche qui ne devrait pas le connaître · brique réutilisable qui
-importe un domaine métier · lib tierce utilisée en direct au lieu de son wrapper · import relatif
+Code métier placé dans une couche qui ne devrait pas le connaître · `shared/` qui importe un module
+ou une vue · module qui importe un autre module (c'est la vue qui compose) · `ui/` qui appelle
+`infrastructure/` alors que le module a une couche `application/` · lib tierce utilisée en direct au lieu de son wrapper · import relatif
 profond au lieu d'un alias · ordre d'imports · logique métier dans la couche de routage ou dans un
 composant de présentation.
 
@@ -48,7 +49,8 @@ sous-arbre et masque la cause réelle) · donnée non sérialisable passée à t
 route en rendu dynamique.
 
 ### 4. Contrat de données et typage
-`any` ou assertion `as` injustifiés · type d'API écrit à la main au lieu d'être généré · valeur
+`any` ou assertion `as` injustifiés · type d'API écrit à la main au lieu d'être généré · type
+généré ou client HTTP importé hors de `infrastructure/` d'un module · valeur
 littérale là où une constante ou un enum du projet existe · état non sérialisable stocké.
 
 ### 5. Tests

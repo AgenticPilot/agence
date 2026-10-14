@@ -1,6 +1,6 @@
 ---
 name: state-store
-description: État client partagé — un store par domaine, état 100 % sérialisable avec domain models reconstruits à la lecture, accès typé obligatoire, persistance (clé unique, liste blanche, attente de réhydratation), store source de vérité contre contexte de câblage, et pièges SSR (instance par requête, réhydratation manuelle, mismatch d'hydratation). À charger avant d'ajouter un store ou un état persisté, quand une garde statue à tort sur un état vide, ou devant un mismatch d'hydratation.
+description: État client partagé — un store par module, état 100 % sérialisable avec les valeurs du domaine dérivées à la lecture par des fonctions pures, accès typé obligatoire, persistance (clé unique, liste blanche, attente de réhydratation), store source de vérité contre contexte de câblage, et pièges SSR (instance par requête, réhydratation manuelle, mismatch d'hydratation). À charger avant d'ajouter un store ou un état persisté, quand une garde statue à tort sur un état vide, ou devant un mismatch d'hydratation.
 ---
 
 # État client partagé
@@ -8,10 +8,10 @@ description: État client partagé — un store par domaine, état 100 % sérial
 Vaut pour Redux Toolkit, Pinia, Zustand, les stores Svelte. Les exemples citent une lib pour être
 lisibles ; la règle est dans le texte.
 
-## Un domaine = un store
+## Un module = un store
 
-Chaque domaine qui a besoin d'état client expose **un** store, dans son propre dossier
-(`domains/<domaine>/.../store/`). Les stores sont assemblés en un point unique.
+Chaque module qui a besoin d'état client expose **un** store, dans son propre dossier
+(`modules/<module>/`, la couche n'est pas fixée). Les stores sont assemblés en un point unique.
 
 Un store expose ses **actions** et son état. Les **types de l'état** vivent à côté, avec l'état
 initial.
@@ -21,42 +21,39 @@ Nommage : actions **verbe + sujet** (`setUser`, `setCartItems`, `reset`) · dér
 
 ## Règle d'or : état 100 % sérialisable
 
-**Le store ne contient que des données brutes sérialisables. Aucune instance de classe dans
-l'état.** Les domain models (classes avec getters et méthodes) sont **reconstruits à la lecture**
-par des **dérivations mémoïsées**, jamais stockés.
+**Le store ne contient que des données brutes sérialisables. Aucune instance de classe, ni dans
+l'état, ni dans le domaine.** Les valeurs dérivées (prix, lien, remise) sont calculées à la lecture
+par les **fonctions pures** de `domain/`, dans des **dérivations mémoïsées**, jamais stockées.
 
 ```ts
 // Redux Toolkit
 state.user.user                      // RawUser | undefined — brut
 export const selectUser = createSelector(
     (s: RootState) => s.user.user,
-    raw => (raw ? new User(raw) : null)
+    raw => (raw ? toUser(raw) : null)   // fonction pure de domain/
 );
 ```
 
 ```ts
 // Pinia — même principe, la dérivation est un getter
 getters: {
-    user: state => (state.raw ? new User(state.raw) : null),
+    user: state => (state.raw ? toUser(state.raw) : null),
 }
 ```
 
 Pourquoi : un état sérialisable se persiste sans transformation fragile, passe les contrôles de
 sérialisabilité de la lib, et reste prévisible — **pas de getters perdus à la réhydratation**.
 
-Variante acceptable : garder les données brutes et exposer les dérivations (prix, lien, remise)
-comme **fonctions pures** du domaine, plutôt qu'une classe reconstruite.
-
 ## Accès typé obligatoire
 
 Toujours passer par les accesseurs typés du projet. **Jamais** les primitives brutes de la lib,
 **jamais** une lecture directe de l'état dans un composant.
 
-Hors composant (dans un service), lire via les dérivations, pas en fouillant l'état.
+Hors composant (dans `application/` ou un hook), lire via les dérivations, pas en fouillant l'état.
 
 ## Persistance
 
-- **Une clé unique par domaine**, préfixée par le projet (`monapp.user`, `monapp.cart`).
+- **Une clé unique par module**, préfixée par le projet (`monapp.user`, `monapp.cart`).
 - Le stockage vient **toujours** d'un module dédié **SSR-safe**, jamais d'un import direct du
   stockage web. Raison : le module de store est souvent exécuté au rendu serveur, où le stockage
   web n'existe pas — le module dédié renvoie un noop côté serveur et le vrai stockage côté

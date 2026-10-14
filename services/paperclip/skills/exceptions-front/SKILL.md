@@ -38,9 +38,9 @@ n'en a pas.
 
 ## Classes d'erreur
 
-Une classe par cas métier significatif, étendant `Error`, nommée `XxxError`, placée dans le
-`domain/Exception/` (ou `domain/errors/`) de la feature concernée. Les erreurs transverses vivent
-dans le socle.
+Une classe par cas métier significatif, étendant `Error`, nommée `XxxError`, placée dans le module
+concerné : erreur métier dans `domain/`, échec de chargement dans `application/` (ou `infrastructure/`
+quand le module n'a pas d'`application/`). Les erreurs transverses vivent dans `shared/`.
 
 ```ts
 export class ProductNotFoundError extends Error {
@@ -60,6 +60,9 @@ qui n'ajoute rien est du bruit.
 
 ## Pattern de référence
 
+La traduction d'un statut HTTP en classe d'erreur vit dans `infrastructure/` du module, la couche
+anti-corruption : seul endroit qui voit le client HTTP.
+
 ```ts
 try {
     return await apiClient.post('…', data);
@@ -77,10 +80,10 @@ try {
 
 | Surface | Mécanisme |
 |---|---|
-| Formulaire (mutation) | le hook de soumission catche → état d'erreur du formulaire **et** notification |
+| Formulaire (mutation) | le hook de soumission catche → état d'erreur du formulaire **et** notification ; les violations 422 (`propertyPath`, `message`) sont relayées sous leur champ |
 | Side-effect hors formulaire | `.catch` explicite + notification |
 | Dialog dédié | la vue mappe le message dans son propre état d'erreur |
-| Rendu serveur | l'échec de lecture devient un 404, ou remonte à la boundary d'erreur |
+| Rendu serveur | `application/` renvoie une union (`{ status: 'not-found' }`), la couche de routage lève le 404 ; un échec de chargement remonte à la boundary d'erreur |
 | 401 (transverse) | l'intercepteur HTTP redirige vers l'authentification |
 
 Soumissions **anonymes** (formulaire public) : les envoyer sans en-tête d'authentification et les

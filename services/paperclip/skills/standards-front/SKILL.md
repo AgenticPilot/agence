@@ -8,7 +8,7 @@ description: Standards front — architecture en modules et couches, composants,
 Déplacé du `CLAUDE.md` global le 10/10/2026 pour ne plus être chargé dans chaque session (agents Paperclip, tâches sans code front). Contenu inchangé.
 ## Architecture front
 
-**Portée : nouveaux projets uniquement.** Un projet existant garde son architecture, documentée ou constatée dans le code (par exemple `domains/` + `features/` + `core/`) : ne jamais y introduire `modules/`, `views/` ou `shared/`, ni mélanger les deux vocabulaires, même pour un nouveau dossier. Migrer un projet existant est une décision explicite, tracée en ADR.
+**Portée : nouveaux projets uniquement.** Un projet existant garde son architecture, documentée ou constatée dans le code (par exemple `domains/` + `features/` + `core/`) : ne jamais y introduire `modules/`, `views/` ou `shared/`, ni mélanger les deux vocabulaires, même pour un nouveau dossier. Migrer un projet existant est une décision explicite, tracée en ADR ou dans un document de décisions accepté auquel le dépôt renvoie.
 
 Un front est un seul contexte borné, consommateur d'une API. Il se découpe en **modules** par sous-domaine métier, et en **couches** à l'intérieur de chaque module (vocabulaire d'Evans et de Khononov).
 
@@ -92,7 +92,7 @@ Convention, cycle de vie et template → skill `adr`.
 ## État client
 
 - **Un module = un store.** Actions nommées verbe + sujet, dérivations `select<Sujet>`.
-- **État 100 % sérialisable** : aucune instance de classe stockée. Les domain models sont reconstruits **à la lecture** par des dérivations mémoïsées.
+- **État 100 % sérialisable** : aucune instance de classe stockée. Les valeurs dérivées sont calculées **à la lecture** par les fonctions pures du domaine, dans des dérivations mémoïsées, jamais par des instances de classe.
 - Accès uniquement via les accesseurs typés du projet — jamais les primitives brutes de la lib, jamais une lecture directe de l'état dans un composant.
 - Persistance (clé unique, liste blanche, attente de réhydratation) et pièges SSR → skill `state-store`.
 
@@ -106,7 +106,7 @@ Convention, cycle de vie et template → skill `adr`.
 - `interface` pour les objets publics, `type` pour unions/intersections/utilitaires.
 - Préférer les types union aux enums.
 - Les types d'API sont **générés automatiquement depuis le schéma OpenAPI** (`openapi-typescript`, jamais édités à la main), consommés via un client typé (`openapi-fetch`), et importés **uniquement** par la couche `infrastructure/` des modules, qui les traduit vers les types du domaine. Aucun type d'API écrit ou dupliqué à la main.
-- **Les types sont regroupés dans un `namespace` par module** (de façon générale), pour éviter les conflits et clarifier l'origine : `Product.Entity`, `Product.Id`, `Cart.Item`…
+- **Les types sont regroupés dans un `namespace` par module** (de façon générale), pour éviter les conflits et clarifier l'origine : `Catalog.Product`, `Catalog.ProductId`, `Blog.Article`…
 
 ---
 
@@ -133,7 +133,7 @@ export class ProductNotFoundError extends Error {
 
 - Alias `@/` obligatoire — jamais de chemin relatif de plus d'un niveau (`../../`).
 - Named exports uniquement (sauf pages/layouts Next.js).
-- Import depuis l'`index.ts` public d'une feature, jamais ses sous-dossiers.
+- Import depuis l'`index.ts` public d'un module, jamais ses sous-dossiers.
 - Ordre, un groupe par bloc séparé d'une ligne vide, trié automatiquement (`simple-import-sort` en erreur, corrigé par `eslint --fix`) :
   1. librairies tierces, framework compris (`react`, `next/*`, `vue`, `svelte`, `$app/*`, `@tanstack/*`) ;
   2. bibliothèque commune du projet (design system interne) ;
@@ -203,11 +203,11 @@ Audit statique du code et contraste (`contrast_checker.py`, `--suggest` pour cor
 ## Tests E2E
 
 Trois règles cardinales :
-- **Ciblage exclusif par attribut de test dédié** (kebab-case, préfixé par le domaine), posé sur l'élément interactif lui-même. Jamais par texte, classe CSS ou `id`.
+- **Ciblage exclusif par attribut de test dédié** (kebab-case, préfixé par le module), posé sur l'élément interactif lui-même. Jamais par texte, classe CSS ou `id`.
 - **Jamais d'attente en dur** (`sleep`, `wait(3)`) — attente sémantique sur un texte, un élément ou une URL.
 - **Rendu conditionnel testé en présence ET en absence** : deux scénarios distincts.
 
-Un fichier par dossier de page ou de domaine, portant son nom. Ne pas tester uniquement la page d'accueil.
+Un fichier par page ou par sujet, `<sujet>.e2e.ts`. Ne pas tester uniquement la page d'accueil.
 
 Conventions complètes (nommage par catégorie, socle par page, couverture desktop/mobile, actions réutilisables, fixtures) → skill `tests-e2e`.
 

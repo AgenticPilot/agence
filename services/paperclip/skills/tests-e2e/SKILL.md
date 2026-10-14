@@ -1,6 +1,6 @@
 ---
 name: tests-e2e
-description: Conventions de tests end-to-end — nommage des fichiers par catégorie, ciblage exclusif par attribut de test, attentes sémantiques au lieu d'attentes en dur, rendu conditionnel testé en présence ET en absence, couverture desktop et mobile, scénarios minces avec actions réutilisables, fixtures documentées. À charger avant d'écrire ou de corriger un test e2e, et quand une suite e2e est instable ou passe au vert sans rien vérifier.
+description: Conventions de tests end-to-end — un fichier par page ou par sujet, ciblage exclusif par attribut de test, attentes sémantiques au lieu d'attentes en dur, rendu conditionnel testé en présence ET en absence, couverture desktop et mobile, scénarios minces avec actions réutilisables, fixtures documentées. À charger avant d'écrire ou de corriger un test e2e, et quand une suite e2e est instable ou passe au vert sans rien vérifier.
 ---
 
 # Tests end-to-end
@@ -8,17 +8,16 @@ description: Conventions de tests end-to-end — nommage des fichiers par catég
 Agnostique du runner (Playwright, Cypress, CodeceptJS, Selenium). Les règles portent sur ce que
 le test garantit, pas sur l'outil.
 
-## Un fichier par route ou par domaine
+## Un fichier par page ou par sujet
 
-Toute nouvelle page ou feature a son fichier de test, nommé d'après le **dossier qu'il couvre**,
-avec sa **catégorie** :
+Toute nouvelle page ou tout nouveau module a son fichier de test, `<sujet>.e2e.ts`, nommé d'après
+**ce qu'il couvre**, sans suffixe de catégorie :
 
-| Catégorie | Convention | Couvre |
-|---|---|---|
-| Page | suffixe `_page` | une page de contenu |
-| Fiche | suffixe `_page_product` | une fiche de détail |
-| Tunnel | suffixe `_funnel` | un parcours multi-étapes |
-| Transverse | préfixe `transverse_` | header, footer, consentement, navigation |
+| Couvre | Exemples |
+|---|---|
+| une page ou un module | `accueil.e2e.ts`, `contact.e2e.ts`, `catalogue.e2e.ts`, `legal.e2e.ts` |
+| un parcours multi-étapes | nommé d'après le parcours, `commande.e2e.ts` |
+| un sujet transverse | `header.e2e.ts`, `navigation.e2e.ts`, `breadcrumb.e2e.ts`, `seo.e2e.ts` |
 
 **Ne pas tester uniquement la page d'accueil.** Une suite qui ne couvre que la home donne une
 fausse impression de couverture.
@@ -34,7 +33,7 @@ erreur) · les états conditionnels · l'affichage selon rôle ou permission qua
 ## Ciblage : attribut de test exclusivement
 
 - **Tout élément ciblé porte un attribut de test dédié.** L'ajouter dans le composant s'il manque.
-- Nommage : `kebab-case`, **préfixé par le domaine** (`contact-form-submit`, `car-stock-card-price`).
+- Nommage : `kebab-case`, **préfixé par le module** (`contact-form-submit`, `catalog-card-price`).
 - **Jamais de ciblage par texte, classe CSS, ou `id`.** Le texte change à la première relecture
   éditoriale, la classe au premier refacto de style, l'`id` peut être dupliqué ou généré.
 - L'attribut se pose sur **l'élément interactif lui-même** (le bouton, le lien, le champ), pas sur

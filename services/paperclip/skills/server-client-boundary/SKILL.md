@@ -13,12 +13,17 @@ est dans le texte, pas dans l'exemple.
 ## La couche de routage ne contient rien
 
 Un fichier par route, rien d'autre. **Aucune logique, aucun composant UI.** Chaque route délègue
-immédiatement à une **vue** du domaine correspondant.
+immédiatement à une **vue** : celle de `views/` (page qui compose plusieurs modules ou sans métier), ou
+celle d'un module, importée par son `index` public. Le routage n'importe que `views/`, l'`index` public
+des modules et `shared/`.
 
 ```
-Next App Router     app/contact/page.tsx        →  <ContactView />   dans domains/lead/contact/
-Nuxt                pages/contact.vue           →  <ContactView />   dans domains/lead/contact/
+Next App Router     app/contact/page.tsx        →  <ContactView />   de @/modules/contact
+Nuxt                pages/contact.vue           →  <ContactView />   de ~/modules/contact
 ```
+
+En SvelteKit, le code serveur d'un module s'exporte par son `index.server.ts`, importé par les
+fichiers `*.server.ts` du routage.
 
 Bénéfice : la vue est testable et déplaçable sans toucher au routeur, et une migration de routeur
 ne réécrit pas l'application.
@@ -45,13 +50,13 @@ Un module porteur de la bascule doit rester **appelable depuis le serveur** : se
 `Map`/`Set`/`Date` selon le framework — seulement des objets bruts.
 
 ```tsx
-// ✓ frontière réelle : props brutes, l'entité est construite côté client
+// ✓ frontière réelle : props brutes, les dérivations passent par les fonctions pures de domain/
 'use client';
-export const DealerView = ({rawDealer}: {rawDealer: RawDealer}) => …
+export const DealerView = ({dealer}: {dealer: Dealer}) => … dealerHref(dealer) …
 
 // ⚠️ annonce une porte d'entrée que ses props rendent inatteignable
 'use client';
-export const DealerView = ({dealer}: {dealer: DealerEntity}) => …
+export const DealerView = ({onSelect}: {onSelect: (id: string) => void}) => …
 ```
 
 ```vue

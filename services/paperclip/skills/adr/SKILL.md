@@ -20,6 +20,10 @@ Le template complet est dans [`reference.md`](./reference.md).
 - Format : Contexte · Décision · Alternatives envisagées · Conséquences · Statut.
 - Statuts : `Proposée` · `Acceptée` · `Remplacée par ADR-NNNN` · `Abandonnée`.
 - Une ligne dans l'index (`doc/adr/README.md`) à chaque ajout.
+- Décisions communes à plusieurs dépôts, tranchées dans un document partagé (par exemple une
+  proposition d'architecture acceptée, avec ses décisions numérotées) : chaque dépôt garde une ADR
+  courte qui l'adopte, renvoie au document et cite les numéros de décision qu'il applique. On ne
+  recopie pas le document.
 
 ## On ne réécrit pas une ADR acceptée
 
