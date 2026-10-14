@@ -55,7 +55,7 @@ Mauvais signe : « ce code pourrait servir un jour ». Bon signe : « ce code r�
 
 ## Les skills
 
-Une skill citée par vos consignes se charge avant la tâche concernée : Paperclip les installe chez chaque agent. Sont disponibles : `standards-front`, `review-pr`, `tests-e2e`, `exceptions-front`, `server-client-boundary`, `state-store`, `adr`, `git-workflow`. Une skill absente de cette liste ne se devine pas : dites qu'elle manque.
+Une skill citée par vos consignes se charge avant la tâche concernée : Paperclip les installe chez chaque agent. Sont disponibles : `standards-front`, `review-pr`, `tests-e2e`, `exceptions-front`, `server-client-boundary`, `state-store`, `adr`, `git-workflow`, `nouveau-client` (Cadreur). Une skill absente de cette liste ne se devine pas : dites qu'elle manque.
 
 ## Code front
 
