@@ -42,15 +42,6 @@ services:
       - "${MAISON}/.config/paperclip/instructions/pro:${MAISON}/.config/paperclip/instructions/pro:ro"   # règles rendues par rendre.sh
       - "./memoire:${MAISON}/.config/memoire/pro"
       - "./memoire.mjs:${MAISON}/.config/memoire/memoire.mjs:ro"   # script de mémoire de l'agence, au chemin cité par les règles
-      # Skills citées par les conventions (regles/conventions.md), une à une : rien d'autre de ~/.claude
-      - "${MAISON}/.claude/skills/standards-front:${MAISON}/.claude/skills/standards-front:ro"
-      - "${MAISON}/.claude/skills/review-pr:${MAISON}/.claude/skills/review-pr:ro"
-      - "${MAISON}/.claude/skills/tests-e2e:${MAISON}/.claude/skills/tests-e2e:ro"
-      - "${MAISON}/.claude/skills/exceptions-front:${MAISON}/.claude/skills/exceptions-front:ro"
-      - "${MAISON}/.claude/skills/server-client-boundary:${MAISON}/.claude/skills/server-client-boundary:ro"
-      - "${MAISON}/.claude/skills/state-store:${MAISON}/.claude/skills/state-store:ro"
-      - "${MAISON}/.claude/skills/adr:${MAISON}/.claude/skills/adr:ro"
-      - "${MAISON}/.claude/skills/git-workflow:${MAISON}/.claude/skills/git-workflow:ro"
       # Documentation (lecture seule) : révisions, référentiels, dépôts installation et agence
       - "${MAISON}/Documents/dev/revisions:${MAISON}/Documents/dev/revisions:ro"
       # Plans de certification (parcours personnel) masqués par un dossier vide

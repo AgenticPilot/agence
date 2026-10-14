@@ -11,6 +11,28 @@ regles_paperclip() {
   vert "Règles rendues dans $D, mémoire liée au dépôt"
 }
 
+# Skills de l'agence (services/paperclip/skills, source unique, que ~/.claude/skills peut lier) : copiées dans le dossier
+# de skills géré par Paperclip pour l'organisation, importées dans sa bibliothèque, puis données à chaque agent.
+# Relançable : une skill déjà importée est mise à jour, sans doublon.
+skills_paperclip() {
+  local api=$1 orga racine s cle cles=() a
+  orga=$(curl -fs "$api/companies" | jq -r '.[] | select(.name == "Agence" and .status != "archived") | .id')
+  [ -n "$orga" ] || return 0
+  racine="$DONNEES/paperclip/instances/default/skills/$orga"; mkdir -p "$racine"
+  for s in "$ICI"/services/paperclip/skills/*/; do
+    s=$(basename "$s"); rm -rf "${racine:?}/$s"; cp -r "$ICI/services/paperclip/skills/$s" "$racine/"
+    cle=$(curl -fs -X POST -H 'Content-Type: application/json' "$api/companies/$orga/skills/import" \
+      -d "{\"source\":\"/paperclip/instances/default/skills/$orga/$s\"}" | jq -r '.imported[0].key // empty')
+    if [ -n "$cle" ]; then cles+=("$cle"); else rouge "Paperclip : skill $s non importée"; fi
+  done
+  for a in $(curl -fs "$api/companies/$orga/agents" | jq -r '.[] | select(.status != "terminated") | .id'); do
+    jq -nc '{mode: "add", desiredSkills: $ARGS.positional}' --args "${cles[@]}" \
+      | curl -fs -o /dev/null -X POST -H 'Content-Type: application/json' --data @- "$api/agents/$a/skills/sync" \
+      || rouge "Paperclip : skills non données à l'agent $a"
+  done
+  vert "Paperclip : ${#cles[@]} skills de l'agence importées et données aux agents"
+}
+
 # 6. Organisation Paperclip « Agence », importée si absente dans le Paperclip de l'agence, agents en pause
 #    (CLI paperclipai de la machine, pointée sur le service paperclip)
 organisation_paperclip() {
@@ -35,6 +57,7 @@ organisation_paperclip() {
     curl -fs -X PATCH -H 'Content-Type: application/json' -o /dev/null "$api/api/instance/settings/experimental" \
       -d '{"enableAgentChat":true,"enableDecisions":true,"enableSummaries":true,"enableStatusCards":true,"enableIsolatedWorkspaces":true,"enableFirstTaskPlanProposal":true}' \
       && vert "Paperclip : discussion, décisions, résumés et cartes d'état activés" || rouge "Paperclip : fonctions expérimentales non activées"
+    skills_paperclip "$api/api"
     # Abonnement Claude : deux connexions dans le navigateur, possibles seulement depuis un terminal
     if [ -t 0 ]; then bash "$ICI/outils/connecter-claude"
     else jaune "Paperclip : lancer connecter-claude dans un terminal, sinon aucun agent ne tourne."; fi

@@ -3,6 +3,5 @@
 secrets paperclip BETTER_AUTH_SECRET:hex64
 mkdir -p "$D" "$D/masque" "$HOME/Documents/dev/revisions/"{istqb,rgesn} "$HOME/.config/agents" "$HOME/.config/"{kimai,teable,penpot,dolibarr,mailpit} "$HOME/.config/controle-visuel" "$HOME/.config/installation" \
   "$HOME/.local/share/controle-visuel" "$HOME/.cache/ms-playwright" "$HOME/Applications" \
-  "$HOME/Documents/dev/"{revisions,referentiels,installation} "$HOME/.local/bin" \
-  "$HOME/.claude/skills/"{standards-front,review-pr,tests-e2e,exceptions-front,server-client-boundary,state-store,adr,git-workflow}
+  "$HOME/Documents/dev/"{revisions,referentiels,installation} "$HOME/.local/bin"
 touch "$HOME/.config/installation/machine.conf"
