@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""client nouveau "<Nom>" --modele next|nuxt|sveltekit|symfony|vanilla [--slug s] [--url u] : crée un client de l'agence
+dans tous ses outils, d'un coup.
+
+Kimai (client en français et son projet), Dolibarr (tiers), Forgejo (organisation <slug>, équipe agents, dépôt <slug> forké
+du modèle front), Penpot (projet dans l'équipe agence), Teable (valeur « Client » des tickets), GlitchTip (projet d'erreurs),
+Matomo (site, adresse --url ou https://<slug>.invalid en attendant), Paperclip (projet du client, espace de travail = dépôt).
+Relançable : ce qui existe déjà (même nom) est gardé. Lancée par Humain, sur la machine : elle utilise les jetons
+d'administration des outils (outils/jetons), que les agents n'ont pas.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+import unicodedata
+from pathlib import Path
+
+sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
+ICI = Path(os.path.realpath(__file__)).parent.parent
+sys.path.insert(0, str(ICI / "lib"))
+from agence_api import (MACHINE, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe, forgejo_organisation,  # noqa: E402
+                        glitchtip, kimai, matomo, penpot, teable)
+
+MODELES = {"next": "next-mui-query-boilerplate", "nuxt": "nuxt-vuetify-query-boilerplate",
+           "sveltekit": "sveltekit-tailwind-query-boilerplate", "symfony": "symfony-twig-stimulus-boilerplate",
+           "vanilla": "html-css-vanilla-boilerplate"}
+PAPERCLIP = "http://127.0.0.1:" + subprocess.run(
+    ["bash", "-c", '. "$1"; echo "$PORT"', "-", str(ICI / "services/paperclip/service.conf")],
+    capture_output=True, text=True).stdout.strip() + "/api"
+
+
+def slug_de(nom):
+    ascii_ = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")
+
+
+def kimai_client(nom):
+    clients = {c["name"]: c["id"] for c in kimai("GET", "customers")}
+    if nom not in clients:
+        clients[nom] = kimai("POST", "customers", {"name": nom, "country": "FR", "currency": "EUR", "timezone": "Europe/Paris",
+                                                   "language": "fr", "visible": True, "billable": True})["id"]
+    if not any(p["customer"] == clients[nom] and p["name"] == nom for p in kimai("GET", "projects")):
+        kimai("POST", "projects", {"name": nom, "customer": clients[nom], "visible": True, "billable": True,
+                                   "globalActivities": True})
+    return f"http://{MACHINE}:8010/fr/admin/customer/{clients[nom]}/details"
+
+
+def dolibarr_tiers(nom):
+    if nom not in {t["name"] for t in dolibarr_liste("thirdparties?limit=500")}:
+        dolibarr("POST", "thirdparties", {"name": nom, "client": 1, "code_client": "-1", "country_id": 1})
+    return f"http://{MACHINE}:8020/societe/list.php"
+
+
+def forgejo_depot(nom, slug, modele):
+    forgejo_organisation(slug, nom)
+    if not forgejo_existe(f"repos/{slug}/{slug}"):
+        # Forgejo refuse un second fork du même modèle dans une organisation : copie du modèle à la place
+        if any(f["owner"]["login"] == slug for f in forgejo("GET", f"repos/agence/{modele}/forks")):
+            forgejo("POST", f"repos/agence/{modele}/generate", {"owner": slug, "name": slug, "private": True, "git_content": True})
+        else:
+            forgejo("POST", f"repos/agence/{modele}/forks", {"organization": slug, "name": slug})
+        for _ in range(60):
+            if forgejo_existe(f"repos/{slug}/{slug}/branches"):
+                break
+            time.sleep(1)
+    return f"http://{MACHINE}:3030/{slug}/{slug}"
+
+
+def penpot_projet(nom):
+    equipe = next(e["id"] for e in penpot("get-teams") if e["name"] == "agence")
+    # Un projet supprimé reste listé 7 jours (corbeille de Penpot, deletedAt renseigné) : il ne compte pas
+    if nom not in {p["name"] for p in penpot("get-projects", {"team-id": equipe}) if not p.get("deletedAt")}:
+        penpot("create-project", {"team-id": equipe, "name": nom})
+    return f"http://{MACHINE}:9001/#/dashboard/recent?team-id={equipe}"
+
+
+def teable_client(nom):
+    espace = next(e["id"] for e in teable("GET", "space") if e["name"] == "Agence")
+    base = next(b["id"] for b in teable("GET", f"space/{espace}/base") if b["name"] == "Production")
+    table = next(t["id"] for t in teable("GET", f"base/{base}/table") if t["name"] == "Tickets")
+    champ = next(c for c in teable("GET", f"table/{table}/field") if c["name"] == "Client")
+    choix = champ["options"]["choices"]
+    if nom not in {c["name"] for c in choix}:
+        teable("PUT", f"table/{table}/field/{champ['id']}/convert", {
+            "type": champ["type"], "options": {**champ["options"], "choices": [*choix, {"name": nom}]}})
+    return f"http://{MACHINE}:8040/base/{base}/{table}"
+
+
+def glitchtip_projet(nom):
+    if nom not in {p["name"] for p in glitchtip("GET", "organizations/agence/projects/")}:
+        glitchtip("POST", "teams/agence/agents/projects/", {"name": nom, "platform": "javascript"})
+    return f"http://{MACHINE}:8000/agence/projects"
+
+
+def matomo_site(nom, url):
+    if nom not in {s["name"] for s in matomo("SitesManager.getAllSites")}:
+        matomo("SitesManager.addSite", siteName=nom, **{"urls[0]": url}, timezone="Europe/Paris")
+    return f"http://{MACHINE}:8030/"
+
+
+def paperclip_projet(nom, depot):
+    orga = next(c["id"] for c in appel("GET", f"{PAPERCLIP}/companies", {}) if c["name"] == "Agence" and c["status"] != "archived")
+    projets = {p["name"]: p for p in appel("GET", f"{PAPERCLIP}/companies/{orga}/projects", {})}
+    if nom not in projets:
+        projets[nom] = appel("POST", f"{PAPERCLIP}/companies/{orga}/projects", {}, {
+            "name": nom, "description": f"Production du client {nom}. Dépôt : {depot}",
+            "workspace": {"name": nom, "sourceType": "git_repo", "repoUrl": f"{depot}.git", "isPrimary": True}})
+    return f"http://{MACHINE}:{PAPERCLIP.split(':')[2].split('/')[0]}/AGE/projects/{projets[nom]['urlKey']}"
+
+
+def nouveau(args):
+    nom, slug = args.nom.strip(), args.slug or slug_de(args.nom)
+    print(f"Client « {nom} » (identifiant {slug}, modèle {args.modele})")
+    depot = forgejo_depot(nom, slug, MODELES[args.modele])
+    for outil, lien in [("Forgejo", depot), ("Kimai", kimai_client(nom)), ("Dolibarr", dolibarr_tiers(nom)),
+                        ("Penpot", penpot_projet(nom)), ("Teable", teable_client(nom)), ("GlitchTip", glitchtip_projet(nom)),
+                        ("Matomo", matomo_site(nom, args.url or f"https://{slug}.invalid")),
+                        ("Paperclip", paperclip_projet(nom, depot))]:
+        print(f"  {outil:<10} {lien}")
+
+
+analyse = argparse.ArgumentParser(prog="client", description="Clients de l'agence dans tous ses outils.")
+commandes = analyse.add_subparsers(dest="commande", required=True)
+c = commandes.add_parser("nouveau", help="crée le client partout (relançable)")
+c.add_argument("nom", help="nom du client, tel qu'affiché dans les outils")
+c.add_argument("--modele", required=True, choices=sorted(MODELES), help="modèle front du dépôt")
+c.add_argument("--slug", help="identifiant (organisation et dépôt Forgejo) ; par défaut tiré du nom")
+c.add_argument("--url", help="adresse du site pour Matomo ; par défaut https://<slug>.invalid")
+c.set_defaults(action=nouveau)
+args = analyse.parse_args()
+args.action(args)

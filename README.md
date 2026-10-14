@@ -77,6 +77,7 @@ Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accuei
 | `courriel` | boîtes mail locales des agents, dans Mailpit | [courriel](docs/outils/courriel.md) |
 | `jetons` | comptes des agents et jetons d'API, créés d'office | [jetons](docs/outils/jetons.md) |
 | `donnees-fictives` | données de démonstration recréées depuis `donnees/` | [donnees-fictives](docs/outils/donnees-fictives.md) |
+| `client` | nouveau client créé dans tous les outils, d'un coup | [client](docs/outils/client.md) |
 | `connecter-claude` | abonnement Claude de Paperclip, avec un jeton d'un an | [connecter-claude](docs/outils/connecter-claude.md) |
 
 Aucun secret dans ce dépôt : mots de passe dans `~/services/<service>/secrets.env`, jetons dans `~/.config/<outil>/jeton` et `~/.config/agents/<agent>/`. Toutes les données sont FICTIVES.
