@@ -1,0 +1,9 @@
+# Storybook : le Storybook statique de boilerplates-ui (construit par preparer.sh dans ${DONNEES}/storybook/site), servi
+# par nginx en lecture seule. Publié sur Tailscale en http://${NOM}:6006.
+services:
+  app:
+    image: nginx:1.29.8-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6006:80"
+    volumes: ["${DONNEES}/storybook/site:/usr/share/nginx/html:ro"]

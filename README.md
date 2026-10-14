@@ -62,6 +62,7 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`glitchtip`](services/glitchtip/) | erreurs des applications, compatible Sentry | 8000 | [GlitchTip](docs/services/glitchtip.md) |
 | [`mailpit`](services/mailpit/) | boîte mail locale des agents, rien ne sort | 8025 | [Mailpit](docs/services/mailpit.md) |
 | [`code-server`](services/code-server/) | VS Code dans le navigateur | 8070 | [code-server](docs/services/code-server.md) |
+| [`storybook`](services/storybook/) | composants de boilerplates-ui, la bibliothèque commune des sites | 6006 | [Storybook](docs/services/storybook.md) |
 | [`matomo`](services/matomo/) | mesure d'audience des sites des clients, comme Google Analytics | 8030 | [Matomo](docs/services/matomo.md) |
 
 Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accueil, groupe, sous-groupe et rang, identifiant du compte, lu par `install.sh`, et par la page d'accueil, le navigateur « Agence » et `coffre-outils` du dépôt installation), `preparer.sh` (dossiers et secrets), au besoin `compte.sh` (compte et réglages de premier démarrage) et `apres.sh` (après chaque démarrage).
