@@ -38,10 +38,10 @@ services:
       - "${MAISON}/.config/dolibarr:${MAISON}/.config/dolibarr:ro"
       - "${MAISON}/.config/mailpit:${MAISON}/.config/mailpit:ro"
       - "${MAISON}/.config/installation/machine.conf:${MAISON}/.config/installation/machine.conf:ro"
-      # Règles et mémoire de l'organisation (regles/, memoire/ et memoire.mjs de ce dossier)
+      # Règles et mémoire de l'organisation (regles/ et memoire/ de ce dossier, memoire.mjs du dépôt paperclip-commun, cloné à côté)
       - "${MAISON}/.config/paperclip/instructions/pro:${MAISON}/.config/paperclip/instructions/pro:ro"   # règles rendues par rendre.sh
       - "./memoire:${MAISON}/.config/memoire/pro"
-      - "./memoire.mjs:${MAISON}/.config/memoire/memoire.mjs:ro"   # script de mémoire de l'agence, au chemin cité par les règles
+      - "../../../paperclip-commun/memoire.mjs:${MAISON}/.config/memoire/memoire.mjs:ro"   # script de mémoire de l'agence, au chemin cité par les règles
       # Documentation (lecture seule) : révisions, référentiels, dépôts installation et agence
       - "${MAISON}/Documents/dev/revisions:${MAISON}/Documents/dev/revisions:ro"
       # Plans de certification (parcours personnel) masqués par un dossier vide

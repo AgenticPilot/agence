@@ -13,7 +13,7 @@ Relançable : une connexion qui existe est gardée, et les agents sont reliés d
 
 ## Installé comment
 
-Script maison, versionné dans [`outils/`](../../outils/), avec un lien symbolique dans `~/.local/bin`. Lancé par `install.sh` après l'import de l'organisation, quand l'installation tourne dans un terminal ; sinon, à lancer à la main. Passe par `sudo docker exec` et l'API locale de Paperclip.
+Script maison : `outils/connecter-claude` est un relais vers le `connecter-claude` du dépôt `paperclip-commun` (cloné à côté de ce dépôt), partagé avec le Paperclip perso du dépôt installation ; lien symbolique dans `~/.local/bin`. Lancé par `install.sh` après l'import de l'organisation, quand l'installation tourne dans un terminal ; sinon, à lancer à la main. Passe par `sudo docker exec` et l'API locale de Paperclip.
 
 ## Le retirer
 
