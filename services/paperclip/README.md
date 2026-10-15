@@ -1,6 +1,6 @@
 # Agence
 
-L'organisation de travail : production de tickets front et back, relecture, contrôle visuel et exploration des dépôts.
+L'organisation de travail : production de tickets front et back, maquettes, relecture, contrôle visuel et exploration des dépôts.
 
 Paquet exporté de Paperclip puis anonymisé : aucun client, aucun collègue, aucun secret. Les agents sont importés en pause.
 
@@ -14,6 +14,7 @@ Paquet exporté de Paperclip puis anonymisé : aucun client, aucun collègue, au
 | [Dev Front](agents/dev-front/AGENTS.md) | Sacha · Développeur front-end | Cadreur |
 | [Explorateur](agents/explorateur/AGENTS.md) | Noam · Explorateur des dépôts | Cadreur |
 | [Gardien](agents/gardien/AGENTS.md) | Dominique · Gardien des conventions | Cadreur |
+| [Graphiste](agents/graphiste/AGENTS.md) | Alix · Maquettes Penpot | Cadreur |
 
 ## Projets
 

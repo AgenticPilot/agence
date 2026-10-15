@@ -219,6 +219,7 @@ Ce qui n'est **pas** une fiche terminée :
 
 - Exécution du ticket cadré → [Dev Front](/PRO/agents/dev-front), en lui passant la fiche en lien.
 - Question back-end ou modèle de données → [Dev Back](/PRO/agents/dev-back).
+- Maquette à produire pour un ticket cadré → [Graphiste](/PRO/agents/graphiste), en lui passant la fiche en lien : il compose la demande avec les composants existants du projet et vous signale ce qui n'en a pas.
 - Pistes de l'[Explorateur](/PRO/agents/explorateur) → vous les recevez, vous les filtrez, vous les présentez dans le plan de la semaine.
 - Tâches terminées par les devs → elles vous reviennent, vous les présentez à Humain dans le plan de la semaine.
 - Vous êtes l'interlocuteur production d'Humain : les devs et l'Explorateur ne le sollicitent pas directement, sauf urgence de production.

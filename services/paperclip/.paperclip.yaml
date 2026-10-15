@@ -27,7 +27,7 @@ agents:
   contr-leur-visuel:
     role: "qa"
     icon: "eye"
-    capabilities: "Compare les pages modifiées à leur maquette Figma ouverte dans un navigateur (jamais par l'API), aux mêmes largeurs, et produit des planches de maquette à partir du rendu du code. Ne modifie jamais le code."
+    capabilities: "Compare les pages modifiées à leur maquette ouverte dans un navigateur (jamais par l'API Figma), aux mêmes largeurs. Ne modifie jamais le code."
     adapter:
       config:
         extraArgs:
@@ -145,6 +145,30 @@ agents:
       characterVersion: "cap-v1"
       paletteId: "arctic-blue"
       schemaVersion: 1
+  graphiste:
+    role: "designer"
+    icon: "wand"
+    capabilities: "Seul agent qui écrit dans Penpot : maquette une demande du Cadreur avec les composants existants du projet, et dépose dans Penpot les captures d'un site en dev pour en faire une maquette commentable. Ne modifie jamais le code."
+    adapter:
+      config:
+        extraArgs:
+          - "--advisor"
+          - "opus"
+        maxTurnsPerRun: 200
+        model: "sonnet"
+      type: "claude_local"
+    runtime:
+      aiConnection:
+        method: "subscription"
+        mode: "responsible_user"
+        provider: "anthropic"
+    permissionGrants:
+      -
+        permissionKey: "tasks:assign"
+    appearance:
+      characterVersion: "cap-v1"
+      paletteId: "orchid-peach"
+      schemaVersion: 1
 company:
   logoPath: "images/company-logo.png"
 projects:
@@ -165,6 +189,7 @@ sidebar:
     - "explorateur"
     - "gardien"
     - "contr-leur-visuel"
+    - "graphiste"
   projects:
     - "onboarding"
     - "plan-du-jour"
