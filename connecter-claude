@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# connecter-claude : relie une organisation d'un Paperclip en conteneur à l'abonnement Claude, avec un jeton longue durée, sans rien
+# copier-coller. Deux connexions dans le navigateur :
+#   1. claude auth login : Paperclip ne crée une connexion d'abonnement qu'en lisant un compte connecté, qu'il vérifie
+#      par l'API de consommation d'Anthropic, refusée (403) à un jeton setup-token ;
+#   2. claude setup-token : jeton d'un an, qui remplace aussitôt le jeton de courte durée de la connexion.
+# Puis chaque agent est relié à la connexion et un essai à vide vérifie qu'un agent démarre.
+# Usage : connecter-claude <dossier du service> <organisation>          connexion, jeton, agents ; relançable : une connexion
+#                                                                       qui existe est gardée
+#         connecter-claude --jeton <dossier du service> <organisation>  renouvelle seulement le jeton (il expire au bout d'un an)
+# Le dossier du service porte le service.conf (PORT) ; le conteneur est <nom du dossier>-app-1 (projet docker compose du même nom),
+# ses données <DONNEES_SERVICES>/<nom du dossier>. Appelé par le dépôt agence (services/paperclip, Agence) et par le dépôt
+# installation (serveur/paperclip-perso, Perso).
+set -uo pipefail
+# shellcheck disable=SC1090
+[ -f ~/.config/installation/machine.conf ] && . ~/.config/installation/machine.conf
+# shellcheck disable=SC1090
+[ -f ~/.config/agence/agence.conf ] && . ~/.config/agence/agence.conf
+DONNEES="${DONNEES_SERVICES:-$HOME/services}"
+RENOUVELER=""; [ "${1:-}" = --jeton ] && { RENOUVELER=1; shift; }
+[ $# -eq 2 ] || { echo "Usage : connecter-claude [--jeton] <dossier du service> <organisation>"; exit 1; }
+SERVICE=$(cd "$1" && pwd) || exit 1; NOM_ORGA=$2; PROJET=$(basename "$SERVICE")
+# shellcheck source=/dev/null   # service.conf du service passé en argument, connu à l'exécution
+API="http://127.0.0.1:$(. "$SERVICE/service.conf"; echo "$PORT")/api"
+CONTENEUR=$PROJET-app-1
+J='Content-Type: application/json'
+
+vert()  { printf '\033[1;32m%s\033[0m\n' "$*"; }
+jaune() { printf '\033[1;33m%s\033[0m\n' "$*"; }
+rouge() { printf '\033[1;31m%s\033[0m\n' "$*"; }
+arret() { rouge "$*"; exit 1; }
+# claude dans le conteneur, sous mon compte : sa session est écrite dans <données>/<service>/.claude, lu par le serveur
+claude_conteneur() { sudo docker exec -it -u "$(id -u):$(id -g)" "$CONTENEUR" claude "$@"; }
+connexion() { curl -fs "$API/companies/$ORGA/ai-connections" | jq -c '[.connections[] | select(.provider == "anthropic" and .method == "subscription")][0] // empty'; }
+
+curl -fs -o /dev/null "$API/health" || arret "Paperclip ne répond pas sur $API : installer d'abord le service $PROJET."
+ORGA=$(curl -fs "$API/companies" | jq -r --arg n "$NOM_ORGA" '.[] | select(.name == $n and .status != "archived") | .id')
+[ -n "$ORGA" ] || arret "Organisation $NOM_ORGA absente de Paperclip : installer d'abord le service $PROJET."
+
+CONNEXION=$(connexion)
+if [ -z "$CONNEXION" ]; then
+  jaune "1/2 Connexion à ton compte Claude : suivre le lien affiché, puis coller le code donné par le navigateur."
+  claude_conteneur auth login || arret "Connexion à Claude interrompue."
+  curl -fs -o /dev/null -X POST -H "$J" "$API/companies/$ORGA/ai-connections/local" \
+    -d '{"provider":"anthropic","method":"subscription","name":"Anthropic","ownership":"shared","agentIds":[],"allAgents":true}' \
+    || arret "Paperclip refuse la connexion : relancer connecter-claude."
+  CONNEXION=$(connexion); RENOUVELER=1
+  vert "Connexion Anthropic créée dans Paperclip"
+elif [ -z "$RENOUVELER" ]; then
+  vert "Connexion Anthropic déjà présente (connecter-claude --jeton pour renouveler son jeton)"
+fi
+CID=$(jq -r .id <<< "$CONNEXION"); GRANT=$(jq -r .grantId <<< "$CONNEXION")
+
+if [ -n "$RENOUVELER" ]; then
+  jaune "2/2 Jeton longue durée : suivre le lien affiché, puis coller le code donné par le navigateur."
+  # Sortie enregistrée sur un terminal très large : le jeton tient sur une ligne, lu sans passer par le presse-papiers
+  sortie=$(mktemp); chmod 600 "$sortie"
+  script -qec "stty cols 1000; sudo docker exec -it -u $(id -u):$(id -g) $CONTENEUR claude setup-token" "$sortie"
+  T=$(grep -ao 'sk-ant-oat01-[A-Za-z0-9_-]*' "$sortie" | tail -1); rm -f "$sortie"
+  if [ ${#T} -lt 100 ]; then
+    read -rs -p "Jeton non lu à l'écran : coller la sortie de claude setup-token sur une ligne, puis Entrée : " T; echo
+    T=$(tr -d '[:space:]' <<< "$T" | grep -o 'sk-ant-oat01-[A-Za-z0-9_-]*')
+  fi
+  [ ${#T} -ge 100 ] || arret "Jeton introuvable ou incomplet : relancer connecter-claude --jeton."
+  SECRET=$(curl -fs "$API/companies/$ORGA/secrets" | jq -r --arg k "ai-$GRANT" '.[] | select(.key == $k) | .id')
+  printf '{"value":"%s"}' "$T" | curl -fs -o /dev/null -X POST -H "$J" --data @- "$API/secrets/$SECRET/rotate" \
+    || arret "Jeton non enregistré dans Paperclip."
+  unset T
+  # La session du navigateur ne sert plus : Paperclip garde le jeton dans son propre secret
+  rm -f "$DONNEES/$PROJET/.claude/.credentials.json"
+  vert "Jeton longue durée enregistré dans Paperclip (valable un an)"
+fi
+
+LIEN=$(jq -nc --arg c "$CID" --arg g "$GRANT" '{provider: "anthropic", method: "subscription", mode: "shared", connectionId: $c, grantId: $g}')
+n=0
+for a in $(curl -fs "$API/companies/$ORGA/agents" | jq -r '.[] | select(.adapterType == "claude_local" and .status != "terminated") | .id'); do
+  curl -fs "$API/agents/$a" | jq -c --argjson l "$LIEN" '{runtimeConfig: ((.runtimeConfig // {}) + {aiConnection: $l})}' \
+    | curl -fs -o /dev/null -m 120 -X PATCH -H "$J" --data @- "$API/agents/$a" && n=$((n + 1))
+done
+vert "$n agents reliés à la connexion"
+
+# Essai à vide sur un agent : Paperclip lance claude avec le jeton de la connexion, sans créer de tâche
+a=$(curl -fs "$API/companies/$ORGA/agents" | jq -r '[.[] | select(.adapterType == "claude_local" and .status != "terminated")][0].id // empty')
+[ -n "$a" ] || exit 0
+etat=$(curl -fs "$API/agents/$a" | jq -c --argjson l "$LIEN" --arg id "$a" '{agentId: $id, adapterConfig: .adapterConfig, aiConnection: $l}' \
+  | curl -fs -m 170 -X POST -H "$J" --data @- "$API/companies/$ORGA/adapters/claude_local/test-environment" | jq -r .status)
+if [ "$etat" = pass ]; then vert "Essai réussi : les agents démarrent avec l'abonnement Claude"
+else arret "Essai en échec ($etat) : voir Réglages > Connexions IA dans Paperclip ($API)."; fi
