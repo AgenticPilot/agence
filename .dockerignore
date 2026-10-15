@@ -1,0 +1,7 @@
+node_modules
+rendus
+candidats
+sauvegardes
+mesures.json
+__pycache__
+.git
