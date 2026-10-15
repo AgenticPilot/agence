@@ -25,7 +25,8 @@ services:
       TZ: Europe/Paris
     volumes:
       - "${DONNEES}/paperclip:/paperclip"
-      # Commandes et jetons (les leurs, et ceux d'Humain que ticket, maquette et facture utilisent)
+      # Commandes et jetons (les leurs, et ceux d'Humain que ticket et facture utilisent ; maquette prend le jeton Penpot de l'agent,
+      # lecteur sauf pour le graphiste : le jeton administrateur de Penpot n'est pas monté)
       - "../../outils/temps:${MAISON}/.local/bin/temps:ro"
       - "../../outils/ticket:${MAISON}/.local/bin/ticket:ro"
       - "../../outils/maquette:${MAISON}/.local/bin/maquette:ro"
@@ -34,7 +35,6 @@ services:
       - "${MAISON}/.config/agents:${MAISON}/.config/agents:ro"
       - "${MAISON}/.config/kimai:${MAISON}/.config/kimai:ro"
       - "${MAISON}/.config/teable:${MAISON}/.config/teable:ro"
-      - "${MAISON}/.config/penpot:${MAISON}/.config/penpot:ro"
       - "${MAISON}/.config/dolibarr:${MAISON}/.config/dolibarr:ro"
       - "${MAISON}/.config/mailpit:${MAISON}/.config/mailpit:ro"
       - "${MAISON}/.config/installation/machine.conf:${MAISON}/.config/installation/machine.conf:ro"
