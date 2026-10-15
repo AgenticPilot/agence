@@ -8,7 +8,14 @@
 #                                                       rouge (erreur), vert (succès), ou #RRGGBB
 #   maquette image N "Nom" FICHIER.png                  ajoute un écran à la taille de la capture, l'image en fond (maquette tirée du code)
 #   maquette voir N                                     liste les écrans et les blocs du fichier du ticket
-# Le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »).
+#   maquette composants [FILTRE]                        liste les composants des bibliothèques partagées de l'équipe (chemin/nom)
+#   maquette composant N "Écran" "Chemin/Nom" X Y [--texte T]
+#                                                       pose une copie liée du composant dans l'écran (X, Y relatifs à l'écran), relie le
+#                                                       fichier à sa bibliothèque ; --texte remplace le texte de son premier libellé
+#   maquette bibliotheque FICHIER.penpot                importe une bibliothèque (export .penpot) dans le projet « Bibliothèques » de l'équipe
+#                                                       et la partage ; refusé si une bibliothèque du même nom existe (la remplacer casserait
+#                                                       les copies liées des maquettes)
+# Hors composants, le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »).
 # Option --agent NOM, avant ou après la commande (ou variable MAQUETTE_AGENT) : jeton de l'agent, ~/.config/agents/<agent>/penpot.
 #   Seul le graphiste écrit ; les autres agents sont lecteurs (voir), Penpot refuse leurs écritures.
 # Jeton sans agent : ~/.config/penpot/jeton (une ligne, droits 600). Adresse API : PENPOT_URL, par défaut http://127.0.0.1:9001.
@@ -38,7 +45,8 @@ if "--agent" in sys.argv:
     AGENT = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
     del sys.argv[i:i + 2]
 JETON_FICHIER = f"{MAISON}/.config/agents/{AGENT}/penpot" if AGENT else os.environ.get("PENPOT_JETON", f"{MAISON}/.config/penpot/jeton")
-ECRITURES = {"create-project", "create-file", "update-file", "upload-file-media-object"}
+ECRITURES = {"create-project", "create-file", "update-file", "upload-file-media-object", "import-binfile", "link-file-to-library",
+             "set-file-shared"}
 TICKET = f"{MAISON}/.local/bin/ticket"
 RACINE = "00000000-0000-0000-0000-000000000000"
 COULEURS = {"gris": "#E5E7EB", "clair": "#F9FAFB", "bleu": "#BFDBFE", "noir": "#111827", "rouge": "#FECACA", "vert": "#BBF7D0"}
@@ -128,6 +136,86 @@ def envoyer_image(f, chemin):
     return rpc("upload-file-media-object", None, corps, f"multipart/form-data; boundary={limite}")
 
 
+def bibliotheques():
+    """Bibliothèques partagées de l'équipe, avec leurs composants : [(fichier, {chemin/nom: composant})]."""
+    resultat = []
+    for b in rpc("get-team-shared-files", {"teamId": EQUIPE}):
+        data = rpc("get-file", {"id": b["id"]})["data"]
+        comps = {f"{c['path']}/{c['name']}".strip("/"): c for c in data.get("components", {}).values() if not c.get("deleted")}
+        resultat.append(({"id": b["id"], "name": b["name"], "data": data}, comps))
+    return resultat
+
+
+def decaler(o, dx, dy):
+    """Déplace une forme copiée : position, cadre de sélection, sommets et tracé (coordonnées absolues dans Penpot)."""
+    o["x"], o["y"] = o["x"] + dx, o["y"] + dy
+    r = o["selrect"]
+    r.update({"x": r["x"] + dx, "y": r["y"] + dy, "x1": r["x1"] + dx, "x2": r["x2"] + dx, "y1": r["y1"] + dy, "y2": r["y2"] + dy})
+    o["points"] = [{"x": p["x"] + dx, "y": p["y"] + dy} for p in o["points"]]
+    for segment in (o.get("content") or []) if o["type"] == "path" else []:
+        prm = segment.get("params", {})
+        for k in prm:
+            prm[k] += dx if k.endswith("x") else dy
+    o.pop("positionData", None)   # positions de texte en cache, recalculées par Penpot
+
+
+def copie_composant(comp, biblio, x, y, parent, texte=None):
+    """Formes d'une copie liée : ids neufs, shapeRef vers chaque forme du principal, racine marquée copie du composant."""
+    objets = biblio["data"]["pagesIndex"][comp["mainInstancePage"]]["objects"]
+    ordre, file = [], [comp["mainInstanceId"]]
+    while file:
+        i = file.pop(0)
+        ordre.append(i)
+        file += objets[i].get("shapes", [])
+    ids = {i: str(uuid.uuid4()) for i in ordre}
+    racine = objets[comp["mainInstanceId"]]
+    dx, dy = x - racine["x"], y - racine["y"]
+    copies, texte_pose = [], texte is None
+    for i in ordre:
+        o = json.loads(json.dumps(objets[i]))
+        o.update({"id": ids[i], "shapeRef": i, "touched": [],
+                  "parentId": parent if i == comp["mainInstanceId"] else ids[o["parentId"]],
+                  "frameId": parent if i == comp["mainInstanceId"] else ids.get(o["frameId"], parent)})
+        if "shapes" in o:
+            o["shapes"] = [ids[e] for e in o["shapes"]]
+        for k in ("mainInstance", "componentRoot", "componentId", "componentFile"):
+            o.pop(k, None)
+        if i == comp["mainInstanceId"]:
+            o.update({"componentRoot": True, "componentId": comp["id"], "componentFile": biblio["id"]})
+        if not texte_pose and o["type"] == "text":
+            paragraphe = o["content"]["children"][0]["children"][0]
+            paragraphe["children"] = [{**paragraphe["children"][0], "text": texte}]
+            o["content"]["children"][0]["children"] = [paragraphe]
+            o["touched"] = ["text-content-group"]
+            elargir(o, texte, float(paragraphe["children"][0].get("fontSize", 16)), {c["id"]: c for c in copies})
+            texte_pose = True
+        copies.append(o)
+    for o in copies:
+        decaler(o, dx, dy)
+    return copies
+
+
+def elargir(t, texte, taille, parents):
+    """Texte plus long que sa boîte : la boîte s'élargit, et chaque cadre qui la contient aussi, marge de droite gardée.
+    Largeur estimée (0,56 em par caractère, police de la bibliothèque) : une maquette fil de fer, pas une mise en page au pixel."""
+    besoin = round(len(texte) * taille * 0.56) + 4
+    ecart = besoin - t["width"]
+    if ecart <= 0:
+        return
+    forme = t
+    while forme:
+        redimensionner(forme, forme["width"] + ecart)
+        forme = parents.get(forme["parentId"])
+
+
+def redimensionner(o, largeur):
+    x, y, h = o["x"], o["y"], o["height"]
+    o["width"] = largeur
+    o["selrect"].update({"width": largeur, "x2": x + largeur})
+    o["points"] = [{"x": x, "y": y}, {"x": x + largeur, "y": y}, {"x": x + largeur, "y": y + h}, {"x": x, "y": y + h}]
+    o["touched"] = sorted(set(o.get("touched", [])) | {"geometry-group"})
+
+
 def options(args, defauts):
     valeurs, reste = dict(defauts), []
     while args:
@@ -206,6 +294,65 @@ elif cmd == "image":
                                                        "name": m["name"], "keepAspectRatio": True}}]
     ajouter(f, page, ecran)
     print(f"écran « {args[1]} » ({m['width']} x {m['height']}) ajouté au ticket {args[0]}")
+
+elif cmd == "composants":
+    filtre = (args[0] if args else "").lower()
+    for biblio, comps in bibliotheques():
+        noms = sorted(n for n in comps if filtre in n.lower())
+        if noms:
+            print(f"{biblio['name']} ({len(noms)})")
+            for n in noms:
+                print(f"  {n}")
+
+elif cmd == "composant":
+    o, reste = options(args, {"texte": None})
+    if len(reste) != 5:
+        erreur('usage : maquette composant N "Écran" "Chemin/Nom" X Y [--texte T]')
+    n, nom_ecran, chemin, x, y = reste[0], reste[1], reste[2], entier(reste[3]), entier(reste[4])
+    trouve = [(b, c[chemin]) for b, c in bibliotheques() if chemin in c]
+    if not trouve:
+        erreur(f"composant introuvable : {chemin} (maquette composants pour la liste)")
+    biblio, comp = trouve[0]
+    f, page, objets = fichier_du_ticket(n)
+    e = next((e for e in ecrans(objets) if e["name"] == nom_ecran), None) \
+        or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
+    if biblio["id"] not in {b["id"] for b in rpc("get-file-libraries", {"fileId": f["id"]})}:
+        rpc("link-file-to-library", {"fileId": f["id"], "libraryId": biblio["id"]})
+    copies = copie_composant(comp, biblio, e["x"] + x, e["y"] + y, e["id"], o["texte"])
+    rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
+                        "changes": [{"type": "add-obj", "id": c["id"], "pageId": page, "frameId": c["frameId"], "parentId": c["parentId"],
+                                     "obj": c} for c in copies]})
+    print(f"composant « {chemin} » posé dans l'écran « {nom_ecran} » ({biblio['name']})")
+
+elif cmd == "bibliotheque":
+    if len(args) != 1:
+        erreur("usage : maquette bibliotheque FICHIER.penpot")
+    nom = os.path.basename(args[0]).removesuffix(".penpot")
+    if any(b["name"] == nom for b in rpc("get-team-shared-files", {"teamId": EQUIPE})):
+        erreur(f"bibliothèque déjà présente : {nom} (la remplacer casserait les copies liées des maquettes)")
+    try:
+        contenu = open(args[0], "rb").read()
+    except OSError:
+        erreur(f"fichier illisible : {args[0]}")
+    projet = next((p["id"] for p in rpc("get-projects", {"teamId": EQUIPE}) if p["name"] == "Bibliothèques"), None) \
+        or rpc("create-project", {"teamId": EQUIPE, "name": "Bibliothèques"})["id"]
+    limite = uuid.uuid4().hex
+    corps = b"".join(f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                     for k, v in {"name": nom, "project-id": projet}.items())
+    corps += (f'--{limite}\r\nContent-Disposition: form-data; name="file"; filename="{nom}.penpot"\r\n'
+              "Content-Type: application/octet-stream\r\n\r\n").encode() + contenu + f"\r\n--{limite}--\r\n".encode()
+    req = urllib.request.Request(f"{URL}/api/rpc/command/import-binfile", method="POST", data=corps, headers={
+        "Authorization": f"Token {JETON}", "Content-Type": f"multipart/form-data; boundary={limite}", "Accept": "text/event-stream"})
+    try:
+        flux = urllib.request.urlopen(req, timeout=300).read().decode(errors="replace")
+    except urllib.error.HTTPError as e:
+        erreur(f"Penpot a répondu {e.code} sur import-binfile : {e.read()[:300].decode(errors='replace')}")
+    if "event: error" in flux or "event: end" not in flux:
+        erreur(f"import refusé par Penpot : {flux[-300:]}")
+    importe = next((f for f in rpc("get-project-files", {"projectId": projet}) if f["name"] == nom), None) \
+        or erreur(f"import terminé mais fichier introuvable : {nom}")
+    rpc("set-file-shared", {"id": importe["id"], "isShared": True})
+    print(f"bibliothèque « {nom} » importée et partagée dans l'équipe")
 
 elif cmd == "voir":
     if len(args) != 1:

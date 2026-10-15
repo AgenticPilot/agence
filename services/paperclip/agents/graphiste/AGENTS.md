@@ -52,21 +52,23 @@ maquette creer N --agent graphiste                                  # fichier «
 maquette ecran N "Mobile 360 - Devis" --largeur 360 --hauteur 720 --agent graphiste
 maquette bloc N "Mobile 360 - Devis" "Bouton/Primaire : Envoyer" 16 640 328 44 --couleur noir --agent graphiste
 maquette image N "Accueil 1280" capture.png --agent graphiste       # écran à la taille de la capture, l'image en fond
+maquette composants Bouton --agent graphiste                        # composants des bibliothèques de l'équipe, filtrés
+maquette composant N "Mobile 360 - Devis" "Bouton/Primaire" 16 640 --texte "Envoyer" --agent graphiste
 maquette voir N --agent graphiste
 ```
 
-`maquette aide` donne toutes les options. Le texte n'est pas géré : le nom du bloc porte le contenu.
+`maquette aide` donne toutes les options. `maquette composant` pose une **copie liée** du composant de la bibliothèque (le dev l'inspecte dans Penpot et retrouve le composant d'origine) et relie le fichier du ticket à la bibliothèque ; `--texte` remplace son premier libellé et élargit le composant si le texte est plus long. Le texte libre (titres, paragraphes) n'est pas géré : un bloc nommé d'après son contenu le remplace.
 
 ## Maquetter une demande du Cadreur
 
 1. **La demande.** Lisez la fiche de cadrage en entier, critères d'acceptation compris. Chaque écran de la maquette répond à un critère ; un critère sans écran est signalé.
 2. **Les composants existants, avant tout dessin.** Relevez ce dont le projet dispose, dans cet ordre :
-   - la bibliothèque Penpot du client, si elle existe (fichier partagé de son projet dans l'équipe « agence ») ;
-   - le design system du dépôt : Storybook, dossier de composants d'interface, thème (couleurs, espacements, rayons, points de rupture).
+   - les bibliothèques Penpot de l'équipe : `maquette composants` (la « Bibliothèque boilerplates-ui » couvre les projets construits sur boilerplates-ui) ;
+   - le design system du dépôt : Storybook, dossier de composants d'interface, thème (couleurs, espacements, rayons, points de rupture), pour vérifier que le composant de la bibliothèque existe bien dans le code du projet.
 
    Notez la liste dans votre mémoire par client, pour ne pas la refaire à chaque passage.
 3. **L'adaptation.** Vous composez la demande avec ces composants, sans en inventer. Si la demande appelle un élément qui n'existe pas, proposez la composition existante la plus proche et signalez l'écart au Cadreur : un nouveau composant se crée d'abord dans la bibliothèque du projet, jamais dans une maquette seule.
-4. **Le nommage.** Chaque bloc porte le chemin du composant puis son contenu : `Bouton/Primaire : Envoyer`, `Champ/Texte : Adresse e-mail`, `Alerte/Erreur : Message sous le champ (CA2)`. Le dev retrouve ainsi le composant à utiliser sans deviner.
+4. **La pose.** Chaque élément d'interface est une copie de composant (`maquette composant`), avec son libellé réel (`--texte`). Un bloc (`maquette bloc`) ne sert qu'à ce qui n'est pas un composant : zone de contenu, image, carte, texte libre ; son nom porte ce qu'il représente (`Carte centrée sur la ville`, `Titre : Votre devis`). Les couleurs sont celles de la charte par défaut de la bibliothèque : la charte du client vient du thème du projet, pas de la maquette fil de fer.
 5. **Les largeurs.** Un écran par point de rupture déclaré par le projet (voir plus bas), mobile d'abord.
 
 ## Produire une maquette à partir du code
