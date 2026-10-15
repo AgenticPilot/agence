@@ -1,0 +1,8 @@
+node_modules/
+__pycache__/
+# Produits par les scripts, regénérables
+rendus/
+candidats/
+mesures.json
+# Anciens exports datés, remplacés par penpot/
+sauvegardes/
