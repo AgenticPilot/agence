@@ -3,7 +3,7 @@
 # répond encore est gardé, un compte qui existe n'est pas recréé.
 #   Humain (compte administrateur de chaque outil) : ~/.config/<outil>/jeton (kimai, teable, penpot, forgejo, dolibarr, mattermost,
 #   glitchtip, matomo)
-#   Agents (AGENTS_OUTILS de machine.conf) : comptes Kimai, Forgejo, Mattermost, jetons dans ~/.config/agents/<id>/<outil>
+#   Agents (AGENTS_OUTILS de machine.conf) : comptes Kimai, Forgejo, Mattermost, Penpot, jetons dans ~/.config/agents/<id>/<outil>
 # Lancé par install.sh après les services. Les jetons restent des fichiers (droits 600), lus par temps, ticket, maquette, facture.
 set -uo pipefail
 # shellcheck disable=SC1090
@@ -12,7 +12,7 @@ set -uo pipefail
 [ -f ~/.config/agence/agence.conf ] && . ~/.config/agence/agence.conf
 DONNEES="${DONNEES_SERVICES:-$HOME/services}"
 COURRIEL="${COURRIEL:-admin@outils.local}"
-read -r -a AGENTS <<< "${AGENTS_OUTILS:-cadreur dev-front dev-back gardien controleur-visuel explorateur}"
+read -r -a AGENTS <<< "${AGENTS_OUTILS:-cadreur dev-front dev-back gardien controleur-visuel explorateur graphiste}"
 J='Content-Type: application/json'
 
 vert()  { printf '\033[1;32m%s\033[0m\n' "$*"; }
@@ -121,8 +121,35 @@ if lancer penpot; then
   # Profil en français, écrans d'accueil et notes de version marqués comme vus (sinon demandés à la première connexion)
   pp() { curl -fs -o /dev/null -H "Authorization: Token $(head -1 ~/.config/penpot/jeton)" -H 'Accept: application/json' -H "$J" -d "$2" "http://127.0.0.1:9001/api/rpc/command/$1"; }
   version=$(sudo docker exec penpot-penpot-backend-1 cat /opt/penpot/backend/version.txt | cut -d. -f1,2)
-  pp update-profile '{"fullname":"Admin","lang":"fr"}' && pp update-profile-props "{\"props\":{\"onboardingViewed\":true,\"onboardingQuestionsAnswered\":true,\"nitrateOnboardingViewed\":true,\"workspaceVisited\":true,\"v2InfoShown\":true,\"releaseNotesViewed\":\"$version\"}}" \
-    || rouge "  profil Penpot : accueil non marqué comme vu"
+  vus="{\"props\":{\"onboardingViewed\":true,\"onboardingQuestionsAnswered\":true,\"nitrateOnboardingViewed\":true,\"workspaceVisited\":true,\"v2InfoShown\":true,\"releaseNotesViewed\":\"$version\"}}"
+  pp update-profile '{"fullname":"Admin","lang":"fr"}' && pp update-profile-props "$vus" || rouge "  profil Penpot : accueil non marqué comme vu"
+  # Agents : un compte chacun dans l'équipe « agence ». Le graphiste seul est éditeur ; les autres sont lecteurs (voir, inspecter
+  # les valeurs, commenter), ils ne modifient pas les maquettes. Mot de passe aléatoire posé à chaque nouveau jeton, jamais gardé.
+  psql_penpot() { sudo docker exec -i penpot-penpot-postgres-1 psql -U penpot -d penpot -tAq; }
+  penpot_cli() { sudo docker exec penpot-penpot-backend-1 ./manage.py "$@" >/dev/null 2>&1; }
+  pteste_agent() { curl -fs -H "Authorization: Token $1" -H 'Accept: application/json' -H "$J" -d '{}' http://127.0.0.1:9001/api/rpc/command/get-profile | grep -q "\"$2@agents.local\""; }
+  for a in "${AGENTS[@]}"; do
+    f=~/.config/agents/"$a"/penpot
+    if ! garder "$f" pteste_agent {} "$a"; then
+      p=$(gen)
+      penpot_cli create-profile -e "$a@agents.local" -n "$a" -p "$p" --skip-tutorial --skip-walkthrough || penpot_cli update-profile -e "$a@agents.local" -p "$p"
+      k=$(mktemp)
+      curl -fs -c "$k" -o /dev/null -H 'Accept: application/json' -H "$J" -d "{\"email\":\"$a@agents.local\",\"password\":\"$p\"}" http://127.0.0.1:9001/api/rpc/command/login-with-password \
+        && ecrire "$f" "$(curl -fs -b "$k" -H 'Accept: application/json' -H "$J" -d '{"name":"scripts"}' http://127.0.0.1:9001/api/rpc/command/create-access-token \
+             | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+      rm -f "$k"
+    fi
+    [ "$a" = graphiste ] && edite=true || edite=false
+    echo "insert into team_profile_rel (team_id, profile_id, is_owner, is_admin, can_edit)
+          select t.id, p.id, false, false, $edite from team t, profile p
+          where t.name = 'agence' and t.deleted_at is null and p.email = '$a@agents.local' and p.deleted_at is null
+          on conflict (team_id, profile_id) do update set is_owner = false, is_admin = false, can_edit = $edite;" | psql_penpot
+    curl -fs -o /dev/null -H "Authorization: Token $(head -1 "$f" 2>/dev/null)" -H 'Accept: application/json' -H "$J" -d '{"lang":"fr","fullname":"'"$a"'"}' \
+      http://127.0.0.1:9001/api/rpc/command/update-profile
+    curl -fs -o /dev/null -H "Authorization: Token $(head -1 "$f" 2>/dev/null)" -H 'Accept: application/json' -H "$J" -d "$vus" \
+      http://127.0.0.1:9001/api/rpc/command/update-profile-props
+    bilan "$a ($([ "$edite" = true ] && echo éditeur || echo lecteur))" "$f"
+  done
 fi
 
 # --- GlitchTip : jeton du compte administrateur, toutes les portées, créé par la console Django ---
