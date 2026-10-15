@@ -6,9 +6,12 @@
 #   maquette bloc N "Écran" "Nom" X Y L H [--couleur C] ajoute un rectangle nommé dans l'écran (X, Y relatifs à l'écran)
 #                                                       couleurs : gris (en-tête), clair (contenu, défaut), bleu (média), noir (bouton),
 #                                                       rouge (erreur), vert (succès), ou #RRGGBB
+#   maquette image N "Nom" FICHIER.png                  ajoute un écran à la taille de la capture, l'image en fond (maquette tirée du code)
 #   maquette voir N                                     liste les écrans et les blocs du fichier du ticket
 # Le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »).
-# Jeton : ~/.config/penpot/jeton (une ligne, droits 600). Adresse API : PENPOT_URL, par défaut http://127.0.0.1:9001.
+# Option --agent NOM, avant ou après la commande (ou variable MAQUETTE_AGENT) : jeton de l'agent, ~/.config/agents/<agent>/penpot.
+#   Seul le graphiste écrit ; les autres agents sont lecteurs (voir), Penpot refuse leurs écritures.
+# Jeton sans agent : ~/.config/penpot/jeton (une ligne, droits 600). Adresse API : PENPOT_URL, par défaut http://127.0.0.1:9001.
 # Adresse des liens : PENPOT_LIEN, par défaut le nom MagicDNS de la machine. Équipe : PENPOT_EQUIPE, par défaut l'équipe « agence », retrouvée par son nom.
 # Code de retour non nul si Penpot ou Teable est injoignable, ou si le ticket n'a pas de maquette.
 import json
@@ -29,7 +32,13 @@ NOM_MACHINE = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/m
                              capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip() or "localhost"
 LIEN = os.environ.get("PENPOT_LIEN", f"http://{NOM_MACHINE}:9001")
 EQUIPE = os.environ.get("PENPOT_EQUIPE")
-JETON_FICHIER = os.environ.get("PENPOT_JETON", f"{MAISON}/.config/penpot/jeton")
+AGENT = os.environ.get("MAQUETTE_AGENT", "")
+if "--agent" in sys.argv:
+    i = sys.argv.index("--agent")
+    AGENT = sys.argv[i + 1] if i + 1 < len(sys.argv) else ""
+    del sys.argv[i:i + 2]
+JETON_FICHIER = f"{MAISON}/.config/agents/{AGENT}/penpot" if AGENT else os.environ.get("PENPOT_JETON", f"{MAISON}/.config/penpot/jeton")
+ECRITURES = {"create-project", "create-file", "update-file", "upload-file-media-object"}
 TICKET = f"{MAISON}/.local/bin/ticket"
 RACINE = "00000000-0000-0000-0000-000000000000"
 COULEURS = {"gris": "#E5E7EB", "clair": "#F9FAFB", "bleu": "#BFDBFE", "noir": "#111827", "rouge": "#FECACA", "vert": "#BBF7D0"}
@@ -47,13 +56,16 @@ except OSError:
     erreur(f"jeton absent : {JETON_FICHIER}")
 
 
-def rpc(commande, corps):
-    req = urllib.request.Request(f"{URL}/api/rpc/command/{commande}", method="POST", data=json.dumps(corps).encode(), headers={
-        "Authorization": f"Token {JETON}", "Content-Type": "application/json", "Accept": "application/json"})
+def rpc(commande, corps, donnees=None, type_contenu="application/json"):
+    req = urllib.request.Request(f"{URL}/api/rpc/command/{commande}", method="POST", data=donnees or json.dumps(corps).encode(), headers={
+        "Authorization": f"Token {JETON}", "Content-Type": type_contenu, "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
+        with urllib.request.urlopen(req, timeout=60) as r:
             return json.load(r)
     except urllib.error.HTTPError as e:
+        # Penpot répond « not found » à un compte lecteur qui tente d'écrire
+        if e.code in (403, 404) and commande in ECRITURES and AGENT != "graphiste":
+            erreur(f"écriture refusée par Penpot : {AGENT or 'ce compte'} est lecteur, les maquettes sont faites par le graphiste")
         erreur(f"Penpot a répondu {e.code} sur {commande} : {e.read()[:300].decode(errors='replace')}")
     except urllib.error.URLError:
         erreur(f"Penpot injoignable sur {URL}")
@@ -97,6 +109,23 @@ def ajouter(f, page, obj):
     rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
                         "changes": [{"type": "add-obj", "id": obj["id"], "pageId": page, "frameId": obj["frameId"],
                                      "parentId": obj["parentId"], "obj": obj}]})
+
+
+def envoyer_image(f, chemin):
+    """Image PNG déposée dans le fichier (média local) ; renvoie le média créé par Penpot."""
+    try:
+        contenu = open(chemin, "rb").read()
+    except OSError:
+        erreur(f"image illisible : {chemin}")
+    if contenu[:8] != b"\x89PNG\r\n\x1a\n":
+        erreur(f"PNG attendu : {chemin}")
+    limite = uuid.uuid4().hex
+    nom = os.path.basename(chemin)
+    corps = b"".join(f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+                     for k, v in {"file-id": f["id"], "is-local": "true", "name": nom}.items())
+    corps += (f'--{limite}\r\nContent-Disposition: form-data; name="content"; filename="{nom}"\r\n'
+              f"Content-Type: image/png\r\n\r\n").encode() + contenu + f"\r\n--{limite}--\r\n".encode()
+    return rpc("upload-file-media-object", None, corps, f"multipart/form-data; boundary={limite}")
 
 
 def options(args, defauts):
@@ -163,6 +192,20 @@ elif cmd == "bloc":
         or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
     ajouter(f, page, forme(str(uuid.uuid4()), "rect", nom, e["x"] + x, e["y"] + y, w, h, e["id"], couleur))
     print(f"bloc « {nom} » ajouté à l'écran « {nom_ecran} »")
+
+elif cmd == "image":
+    if len(args) != 3:
+        erreur('usage : maquette image N "Nom" FICHIER.png')
+    f, page, objets = fichier_du_ticket(args[0])
+    if any(e["name"] == args[1] for e in ecrans(objets)):
+        erreur(f"écran déjà présent : {args[1]}")
+    m = envoyer_image(f, args[2])
+    x = max((e["x"] + e["width"] + ECART for e in ecrans(objets)), default=0)
+    ecran = forme(str(uuid.uuid4()), "frame", args[1], x, 0, m["width"], m["height"], RACINE, "#FFFFFF")
+    ecran["fills"] = [{"fillOpacity": 1, "fillImage": {"id": m["id"], "width": m["width"], "height": m["height"], "mtype": m["mtype"],
+                                                       "name": m["name"], "keepAspectRatio": True}}]
+    ajouter(f, page, ecran)
+    print(f"écran « {args[1]} » ({m['width']} x {m['height']}) ajouté au ticket {args[0]}")
 
 elif cmd == "voir":
     if len(args) != 1:

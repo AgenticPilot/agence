@@ -10,4 +10,4 @@ Rédaction : ticket (titre, description, spécifications, critères d'acceptatio
 §
 Courriel : chaque agent a l'adresse locale <identifiant>@agents.local (Mailpit, rien ne sort). Lire ses non-lus au début de chaque réveil (courriel boite <vous> --non-lus). Tout message pour un client est un brouillon adressé à humain. Règles : <dossier personnel>/.config/paperclip/instructions/pro/courriel.md.
 §
-Maquettes et factures : <dossier personnel>/.local/bin/maquette (fil de fer Penpot lié au ticket, maquette aide) et <dossier personnel>/.local/bin/facture (brouillons Dolibarr seulement, jamais valider ni envoyer). À n'utiliser que sur demande explicite de la tâche.
+Maquettes et factures : <dossier personnel>/.local/bin/maquette (fil de fer Penpot lié au ticket, maquette aide ; toujours avec --agent <votre id> : seul le graphiste écrit, les autres comptes Penpot sont lecteurs, voir, inspecter et commenter) et <dossier personnel>/.local/bin/facture (brouillons Dolibarr seulement, jamais valider ni envoyer). À n'utiliser que sur demande explicite de la tâche.

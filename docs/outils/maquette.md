@@ -2,7 +2,9 @@
 
 ## Ce que c'est
 
-Maquettes fil de fer d'un ticket dans [Penpot](../services/penpot.md), en ligne de commande. `maquette creer N` crée le fichier « #N <titre> » dans le projet Penpot du client du ticket (créé s'il manque) et le lie au ticket (champ « Maquette », par [ticket](ticket.md)). `maquette ecran` ajoute un plan de travail (360 x 640 par défaut), `maquette bloc` un rectangle nommé dans un écran, `maquette voir` liste écrans et blocs. Le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »). Le fichier d'un ticket se retrouve par son champ « Maquette ». `maquette aide` liste les commandes.
+Maquettes fil de fer d'un ticket dans [Penpot](../services/penpot.md), en ligne de commande. `maquette creer N` crée le fichier « #N <titre> » dans le projet Penpot du client du ticket (créé s'il manque) et le lie au ticket (champ « Maquette », par [ticket](ticket.md)). `maquette ecran` ajoute un plan de travail (360 x 640 par défaut), `maquette bloc` un rectangle nommé dans un écran, `maquette image` un écran à la taille d'une capture PNG (maquette tirée du code), `maquette voir` liste écrans et blocs. Le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »). Le fichier d'un ticket se retrouve par son champ « Maquette ». `maquette aide` liste les commandes.
+
+Les agents passent `--agent <id>` (ou `MAQUETTE_AGENT`) : la commande prend alors leur jeton, `~/.config/agents/<id>/penpot`. Seul le graphiste est éditeur dans l'équipe « agence » ; les autres agents sont lecteurs (voir, inspecter les valeurs, commenter), Penpot refuse leurs écritures et la commande le dit. Le jeton administrateur n'est pas monté dans le conteneur Paperclip.
 
 ## Installé comment
 
@@ -10,7 +12,7 @@ Script maison, versionné dans [`outils/`](../../outils/), avec un lien symboliq
 
 ## Où sont les fichiers
 
-`~/.local/bin/maquette`, jeton `~/.config/penpot/jeton`. Penpot par défaut sur `http://127.0.0.1:9001` (variable `PENPOT_URL`), liens écrits avec le nom MagicDNS de la machine (`PENPOT_LIEN`), équipe « agence » (`PENPOT_EQUIPE`).
+`~/.local/bin/maquette`, jeton `~/.config/penpot/jeton` (le mien), `~/.config/agents/<id>/penpot` (agents, créés par [jetons](jetons.md)). Penpot par défaut sur `http://127.0.0.1:9001` (variable `PENPOT_URL`), liens écrits avec le nom MagicDNS de la machine (`PENPOT_LIEN`), équipe « agence » (`PENPOT_EQUIPE`).
 
 ## Le retirer
 
