@@ -13,6 +13,7 @@ from PIL import Image, ImageFont
 
 PENPOT = os.environ.get("PENPOT_URL", "http://127.0.0.1:9001")
 EQUIPE = "agence"
+PROJET = "Sites clients"   # les maquettes des sites ensemble : une grille dans le tableau de bord
 RACINE = "00000000-0000-0000-0000-000000000000"
 ICI = os.path.dirname(os.path.abspath(__file__))
 POLICE = "sourcesanspro"
@@ -240,9 +241,8 @@ def penpot(nom_fichier, pages, charte="defaut", miniature=None):
     valeurs = chartes.valeurs(charte)
     id_bibli = bibliotheque.fichier()
     equipe = next(t["id"] for t in rpc("get-teams", {}) if t["name"] == EQUIPE)
-    # Un projet par client, au nom de son fichier (celui que crée `client nouveau` dans le dépôt agence)
-    projet = next((p["id"] for p in rpc("get-projects", {"teamId": equipe}) if p["name"] == nom_fichier and not p.get("deletedAt")), None) \
-        or rpc("create-project", {"teamId": equipe, "name": nom_fichier})["id"]
+    projet = next((p["id"] for p in rpc("get-projects", {"teamId": equipe}) if p["name"] == PROJET and not p.get("deletedAt")), None) \
+        or rpc("create-project", {"teamId": equipe, "name": PROJET})["id"]
     for f in rpc("get-project-files", {"projectId": projet}):
         if f["name"] == nom_fichier:
             rpc("delete-file", {"id": f["id"]})

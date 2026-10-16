@@ -38,7 +38,7 @@ sauvegarder: ## Exporte chaque fichier Penpot du projet dans penpot/ (versionné
 	$(PYTHON) sauvegarder.py
 
 start: ## Affiche l'adresse de Penpot
-	@echo "$${PENPOT_URL:-http://127.0.0.1:9001}  (équipe agence, un projet par client)"
+	@echo "$${PENPOT_URL:-http://127.0.0.1:9001}  (équipe agence, projet « Sites clients »)"
 
 lint: ## Vérifie la syntaxe Python et JavaScript
 	$(PYTHON) -m py_compile *.py sites/*.py

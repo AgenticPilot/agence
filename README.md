@@ -19,11 +19,11 @@ Maquettes Penpot des sites de démonstration (sites fictifs et portfolio), décr
 | `capture.cjs`, `capture_ui.cjs` | Capture du rendu réel d'un écran Penpot, et de l'interface. |
 | `chercher_images.py`, `retenir.py` | Recherche de photos libres (Openverse, StockSnap CC0 par défaut), téléchargement sans métadonnées avec crédit dans `images/<site>/credits.json`. |
 | `images/`, `polices/` | Photos retenues ; polices Source Sans Pro copiées du conteneur Penpot (licence OFL). |
-| `penpot/` | Export `.penpot` de la bibliothèque et de la maquette de chaque client, images incluses, réécrit par `make sauvegarder` (`Portfolio.penpot` : dernier export, le portfolio n'est plus envoyé dans Penpot). L'historique git date les exports. |
+| `penpot/` | Export `.penpot` de la bibliothèque et des maquettes du projet « Sites clients », images incluses, réécrit par `make sauvegarder` (`Portfolio.penpot` : dernier export, le portfolio n'est plus envoyé dans Penpot). L'historique git date les exports. |
 
 ## Prérequis
 
-- Penpot local sur `http://127.0.0.1:9001` (variable `PENPOT_URL`), avec un jeton d'accès dans `~/.config/penpot/jeton` (une ligne, droits 600). Tout va dans l'équipe « agence » : la bibliothèque dans le projet « Bibliothèques », chaque maquette dans le projet de son client (créé par `client nouveau` du dépôt agence, ou par la génération s'il manque). Le portfolio cite de vrais clients : il n'est jamais envoyé dans ce Penpot (`PENPOT = False`), seulement en aperçu HTML, en attendant un Penpot perso.
+- Penpot local sur `http://127.0.0.1:9001` (variable `PENPOT_URL`), avec un jeton d'accès dans `~/.config/penpot/jeton` (une ligne, droits 600). Tout va dans l'équipe « agence » : la bibliothèque dans le projet « Bibliothèques », les maquettes des sites ensemble dans le projet « Sites clients » (une grille dans le tableau de bord). Les projets au nom des clients ne contiennent que les maquettes de tickets des agents. Le portfolio cite de vrais clients : il n'est jamais envoyé dans ce Penpot (`PENPOT = False`), seulement en aperçu HTML, en attendant un Penpot perso.
 - boilerplates-ui cloné dans `~/Applications/boilerplates-ui` (variable `BOILERPLATES_UI`) : tokens générés et sprite d'icônes.
 - Python 3 et Pillow (`sudo apt install python3-pil`), Node 20 ou plus, Google Chrome ou Chromium (variable `CHROME`), ou Docker.
 

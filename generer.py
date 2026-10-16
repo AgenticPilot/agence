@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # generer.py SITE [--penpot] : aperçu HTML + captures dans rendus/SITE/ ; avec --penpot, pousse le fichier
-# dans Penpot (équipe agence, projet du client) et capture le rendu réel de chaque écran.
+# dans Penpot (équipe agence, projet « Sites clients ») et capture le rendu réel de chaque écran.
 import importlib
 import os
 import subprocess
