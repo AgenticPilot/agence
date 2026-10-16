@@ -4,6 +4,8 @@ from composants import bouton, contenu, facettes, fil, grille, img, marge, mobil
 from maquette import Ecran
 
 NOM = "Portfolio"
+# Cite de vrais clients : jamais dans le Penpot de l'agence (Penpot perso, pas encore installé)
+PENPOT = False
 CHARTE = "portfolio"
 TURQUOISE, CORAIL, SABLE, TEXTE = "#0FA3B1", "#FF6B5B", "#FFF8EE", "#13212B"
 TURQUOISE_FONCE, DOUX, TRAIT = "#0A7480", "#4A5863", "#E8DFD0"

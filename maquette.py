@@ -12,8 +12,7 @@ import icones
 from PIL import Image, ImageFont
 
 PENPOT = os.environ.get("PENPOT_URL", "http://127.0.0.1:9001")
-EQUIPE = "Default"
-PROJET = "Sites clients"
+EQUIPE = "agence"
 RACINE = "00000000-0000-0000-0000-000000000000"
 ICI = os.path.dirname(os.path.abspath(__file__))
 POLICE = "sourcesanspro"
@@ -173,6 +172,20 @@ def rpc(commande, corps):
         raise SystemExit(f"Penpot {e.code} sur {commande} : {e.read()[:500].decode(errors='replace')}")
 
 
+def transit(commande, corps):
+    """rpc avec un corps déjà encodé en transit : nécessaire quand une valeur doit arriver typée (uuid, rectangle, point, matrice),
+    par exemple l'opération « set » d'un mod-obj, que le JSON simple laisse en chaîne et que Penpot refuse."""
+    global JETON
+    JETON = JETON or open(os.path.expanduser("~/.config/penpot/jeton")).read().strip()
+    req = urllib.request.Request(f"{PENPOT}/api/rpc/command/{commande}", method="POST", data=json.dumps(corps).encode(), headers={
+        "Authorization": f"Token {JETON}", "Content-Type": "application/transit+json", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"Penpot {e.code} sur {commande} : {e.read()[:500].decode(errors='replace')}")
+
+
 def envoyer_image(fichier, chemin):
     limite = uuid.uuid4().hex
     mtype = "image/png" if chemin.endswith(".png") else "image/jpeg"
@@ -227,8 +240,9 @@ def penpot(nom_fichier, pages, charte="defaut", miniature=None):
     valeurs = chartes.valeurs(charte)
     id_bibli = bibliotheque.fichier()
     equipe = next(t["id"] for t in rpc("get-teams", {}) if t["name"] == EQUIPE)
-    projet = next((p["id"] for p in rpc("get-projects", {"teamId": equipe}) if p["name"] == PROJET), None) \
-        or rpc("create-project", {"teamId": equipe, "name": PROJET})["id"]
+    # Un projet par client, au nom de son fichier (celui que crée `client nouveau` dans le dépôt agence)
+    projet = next((p["id"] for p in rpc("get-projects", {"teamId": equipe}) if p["name"] == nom_fichier and not p.get("deletedAt")), None) \
+        or rpc("create-project", {"teamId": equipe, "name": nom_fichier})["id"]
     for f in rpc("get-project-files", {"projectId": projet}):
         if f["name"] == nom_fichier:
             rpc("delete-file", {"id": f["id"]})

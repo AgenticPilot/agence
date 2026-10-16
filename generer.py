@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # generer.py SITE [--penpot] : aperçu HTML + captures dans rendus/SITE/ ; avec --penpot, pousse le fichier
-# dans Penpot (équipe Default, projet « Sites clients ») et capture le rendu réel de chaque écran.
+# dans Penpot (équipe agence, projet du client) et capture le rendu réel de chaque écran.
 import importlib
 import os
 import subprocess
@@ -27,6 +27,8 @@ for _ in range(3):  # textes pas encore mesurés : mesure exacte puis recalcul (
 dossier = os.path.join(ICI, "rendus", site)
 os.makedirs(dossier, exist_ok=True)
 
+if "--penpot" in sys.argv and not getattr(module, "PENPOT", True):
+    sys.exit(f"{module.NOM} : pas de Penpot pour ce site (voir PENPOT dans sites/{site}.py), aperçu HTML seulement")
 if "--penpot" in sys.argv:
     adresse = penpot(module.NOM, pages, getattr(module, "CHARTE", "defaut"), getattr(module, "MINIATURE", None))
     print(adresse)

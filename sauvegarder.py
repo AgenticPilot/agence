@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# sauvegarder.py : exporte chaque fichier du projet Penpot « Sites clients » (maquettes et bibliothèque) au format .penpot,
+# sauvegarder.py : exporte la bibliothèque et la maquette de chaque client (équipe Penpot agence) au format .penpot,
 # images incluses, dans penpot/<fichier>.penpot (versionné : l'historique git date les exports). Réimport : Penpot > Importer,
 # la bibliothèque d'abord.
 import json
@@ -25,11 +25,13 @@ def exporter(fid, chemin):
 
 
 rpc("get-profile", {})
-equipe = next(t["id"] for t in rpc("get-teams", {}) if t["name"] == "Default")
-projet = next(p["id"] for p in rpc("get-projects", {"teamId": equipe}) if p["name"] == "Sites clients")
+equipe = next(t["id"] for t in rpc("get-teams", {}) if t["name"] == maquette.EQUIPE)
 dossier = os.path.join(ICI, "penpot")
 os.makedirs(dossier, exist_ok=True)
-for f in sorted(rpc("get-project-files", {"projectId": projet}), key=lambda f: f["name"]):
+# La bibliothèque, et dans chaque projet client le fichier qui porte son nom (pas les maquettes de tickets des agents)
+fichiers = [f for p in rpc("get-projects", {"teamId": equipe}) if not p.get("deletedAt") for f in rpc("get-project-files", {"projectId": p["id"]})
+            if f["name"] == p["name"] or (p["name"] == "Bibliothèques" and f["name"] == "Bibliothèque boilerplates-ui")]
+for f in sorted(fichiers, key=lambda f: f["name"]):
     chemin = os.path.join(dossier, f"{f['name']}.penpot")
     exporter(f["id"], chemin)
     print(f"{chemin}  {os.path.getsize(chemin) // 1024} Ko")

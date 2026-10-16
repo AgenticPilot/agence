@@ -6,7 +6,7 @@ CHROME ?= $(firstword $(wildcard /usr/bin/google-chrome /usr/bin/chromium))
 export CHROME
 
 .DEFAULT_GOAL := help
-.PHONY: help install dev apercu penpot bibliotheque build sauvegarder start lint typecheck clean docker-build docker-run docker-shell
+.PHONY: help install dev apercu penpot bibliotheque synchroniser build sauvegarder start lint typecheck clean docker-build docker-run docker-shell
 
 help: ## Liste les commandes
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-14s %s\n", $$1, $$2}'
@@ -24,18 +24,21 @@ apercu: ## Aperçu HTML et captures d'un site dans rendus/SITE (SITE=…)
 penpot: ## Pousse un site dans Penpot et capture son rendu réel (SITE=…)
 	$(PYTHON) generer.py $(SITE) --penpot
 
-bibliotheque: ## Recrée la bibliothèque Penpot (casse les liens : relancer ensuite make build)
-	$(PYTHON) bibliotheque.py
+bibliotheque: ## Met à jour la bibliothèque Penpot en place (composants changés dans le code ; FORCER=1 écrase les retouches)
+	$(PYTHON) bibliotheque.py $(if $(FORCER),--forcer)
 
-build: ## Pousse les 8 sites dans Penpot puis exporte les fichiers .penpot
-	@for s in $(SITES); do echo "== $$s"; $(PYTHON) generer.py $$s --penpot || exit 1; done
+synchroniser: ## Accepte « Mettre à jour » dans chaque maquette dont un composant de la bibliothèque a changé
+	$(PYTHON) synchroniser.py
+
+build: ## Pousse les sites de l'agence dans Penpot (pas le portfolio) puis exporte les fichiers .penpot
+	@for s in $(filter-out portfolio,$(SITES)); do echo "== $$s"; $(PYTHON) generer.py $$s --penpot || exit 1; done
 	$(MAKE) sauvegarder
 
 sauvegarder: ## Exporte chaque fichier Penpot du projet dans penpot/ (versionné)
 	$(PYTHON) sauvegarder.py
 
 start: ## Affiche l'adresse de Penpot
-	@echo "$${PENPOT_URL:-http://127.0.0.1:9001}  (équipe Default, projet « Sites clients »)"
+	@echo "$${PENPOT_URL:-http://127.0.0.1:9001}  (équipe agence, un projet par client)"
 
 lint: ## Vérifie la syntaxe Python et JavaScript
 	$(PYTHON) -m py_compile *.py sites/*.py
