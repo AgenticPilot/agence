@@ -12,7 +12,7 @@ Pendant ce mois d'essai, chaque ticket qui vous est donné est **répliqué dans
      --priorite <Haute|Normale|Basse> --description "<le besoin en deux ou trois phrases, et la tâche Paperclip d'origine>"
    ```
 
-   Votre nom est celui de la liste « Assigné à » : Cadreur, Dev Front, Dev Back, Gardien, Contrôleur Visuel, Explorateur. `ticket creer` affiche le numéro du ticket Teable : notez-le. Le client doit exister dans la liste (Batagora, Immo Bouchon, PHL Express, Repamoto, RRC, TID e-shop : clients fictifs ; Agence pour le travail interne) : vous n'en ajoutez jamais. S'il manque, dites-le dans votre compte rendu au lieu de créer le ticket. La description ne contient ni secret, ni identifiant, ni donnée personnelle.
+   Votre nom est celui de la liste « Assigné à » : Cadreur, Dev Front, Dev Back, Gardien, Contrôleur Visuel, Explorateur. `ticket creer` affiche le numéro du ticket Teable : notez-le. Le client doit exister dans la liste (Batagora, Immo Bouchon, PHL fast, Repamoto, RRC, TID e-shop : clients fictifs ; Agence pour le travail interne) : vous n'en ajoutez jamais. S'il manque, dites-le dans votre compte rendu au lieu de créer le ticket. La description ne contient ni secret, ni identifiant, ni donnée personnelle.
 
 ## Pendant le travail
 

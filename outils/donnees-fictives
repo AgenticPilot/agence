@@ -130,7 +130,7 @@ def dolibarr_donnees(corr_temps):
 
 # --- Forgejo ---
 # Clients fictifs : organisation Forgejo au nom du dépôt
-CLIENTS = {"trg": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": "PHL Express", "immo-bouchon": "Immo Bouchon",
+CLIENTS = {"trg": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": "PHL fast", "immo-bouchon": "Immo Bouchon",
            "tid-eshop": "TID e-shop", "circuit-center": "Circuit Center", "oraki": "Oraki",
            "cosidam": "Cosidam", "radio-tuira": "Radio Tuira", "quai-des-jantes": "Quai des Jantes", "jantes-gommes": "Jantes & Gommes"}
 # Modèle front de chaque dépôt client (dépôts modèles du compte agence, copiés de GitHub par services/forgejo/miroirs.sh).

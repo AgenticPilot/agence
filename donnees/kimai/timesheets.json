@@ -964,7 +964,7 @@
    "customer": {
     "color-safe": "#FFDC00",
     "id": 1,
-    "name": "PHL Express",
+    "name": "PHL fast",
     "number": "0002",
     "comment": null,
     "visible": true,
@@ -981,7 +981,7 @@
     "metaFields": [],
     "color": null
    },
-   "name": "PHL Express",
+   "name": "PHL fast",
    "orderNumber": null,
    "orderDate": null,
    "start": null,
@@ -1887,7 +1887,7 @@
    "customer": {
     "color-safe": "#FFDC00",
     "id": 1,
-    "name": "PHL Express",
+    "name": "PHL fast",
     "number": "0002",
     "comment": null,
     "visible": true,
@@ -1904,7 +1904,7 @@
     "metaFields": [],
     "color": null
    },
-   "name": "PHL Express",
+   "name": "PHL fast",
    "orderNumber": null,
    "orderDate": null,
    "start": null,
@@ -2139,7 +2139,7 @@
    "customer": {
     "color-safe": "#FFDC00",
     "id": 1,
-    "name": "PHL Express",
+    "name": "PHL fast",
     "number": "0002",
     "comment": null,
     "visible": true,
@@ -2156,7 +2156,7 @@
     "metaFields": [],
     "color": null
    },
-   "name": "PHL Express",
+   "name": "PHL fast",
    "orderNumber": null,
    "orderDate": null,
    "start": null,

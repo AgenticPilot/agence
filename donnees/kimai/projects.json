@@ -46,11 +46,11 @@
   "color": null
  },
  {
-  "parentTitle": "PHL Express",
+  "parentTitle": "PHL fast",
   "customer": 1,
   "color-safe": "#FFDC00",
   "id": 1,
-  "name": "PHL Express",
+  "name": "PHL fast",
   "orderNumber": null,
   "orderDate": null,
   "start": null,

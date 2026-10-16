@@ -29,7 +29,7 @@
    "fields": {
     "Titre": "DÉMO : second ticket d'essai",
     "Numéro": 2,
-    "Client": "PHL Express",
+    "Client": "PHL fast",
     "Statut": "En cours",
     "Priorité": "Normale",
     "Assigné à": "Humain",
@@ -80,7 +80,7 @@
    "fields": {
     "Titre": "FICTIF : Audit RGAA de la page de suivi des colis",
     "Numéro": 4,
-    "Client": "PHL Express",
+    "Client": "PHL fast",
     "Statut": "Fait",
     "Priorité": "Normale",
     "Assigné à": "Gardien",
