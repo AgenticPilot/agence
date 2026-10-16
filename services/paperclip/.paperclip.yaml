@@ -171,15 +171,6 @@ agents:
       schemaVersion: 1
 company:
   logoPath: "images/company-logo.png"
-projects:
-  onboarding:
-    status: "in_progress"
-  plan-du-jour:
-    status: "in_progress"
-  production:
-    status: "backlog"
-  tickets-miroir:
-    status: "backlog"
 schemaVersion: 7
 sidebar:
   agents:
@@ -190,8 +181,3 @@ sidebar:
     - "gardien"
     - "contr-leur-visuel"
     - "graphiste"
-  projects:
-    - "onboarding"
-    - "plan-du-jour"
-    - "production"
-    - "tickets-miroir"

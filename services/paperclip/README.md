@@ -18,10 +18,7 @@ Paquet exporté de Paperclip puis anonymisé : aucun client, aucun collègue, au
 
 ## Projets
 
-- [Onboarding](projects/onboarding/PROJECT.md)
-- [Plan du jour](projects/plan-du-jour/PROJECT.md) : Un plan par jour ouvré, produit par la routine « Plan du jour — tickets » à 10 h 00. Chaque tâche porte le plan de sa journée : première action, les 7 h découpées en créneaux, les relances, le hors-timesheet, la proposition de timesheet de la veille, et ce que l’agent ne sait pas.
-- [Production](projects/production/PROJECT.md) : Cadrage et exécution des tickets front.
-- [Tickets — miroir](projects/tickets-miroir/PROJECT.md) : Tableau kanban en lecture : une carte par ticket ouvert dans l'outil de tickets et affecté à l'humain, synchronisée chaque matin par la routine « Plan du jour ».
+Un projet par client, créé par [`client nouveau`](../../docs/outils/client.md) ou par [`donnees-fictives`](../../docs/outils/donnees-fictives.md) : son espace de travail est le dépôt Forgejo du client.
 
 ## L'importer
 
