@@ -193,35 +193,6 @@
    "lastModifiedBy": "usrsNjS6X8MB6yQljpQ"
   },
   {
-   "id": "recrxmhlQgroFnmixR9",
-   "fields": {
-    "Titre": "FICTIF : Cadrer la refonte de la fiche d'un bien",
-    "Numéro": 8,
-    "Client": "Immo Bouchon",
-    "Statut": "Fait",
-    "Priorité": "Normale",
-    "Assigné à": "Cadreur",
-    "Description": "La fiche d'un bien est la page la plus vue et la moins convertie. Le client veut la refondre, sans savoir encore jusqu'où aller.",
-    "Échéance": "2026-10-06T22:00:00.000Z",
-    "Temps estimé (h)": 4,
-    "Créé le": "2026-10-11T21:30:22.974Z",
-    "Modifié le": "2026-10-12T08:21:22.140Z",
-    "PR": "http://{{MACHINE}}:3030/agence/immo-bouchon/pulls/1",
-    "Temps passé (h)": 4.5,
-    "Temps Kimai": "http://{{MACHINE}}:8010/fr/team/timesheet/?searchTerm=%238%20",
-    "Spécifications": "- Fiche de cadrage : besoin compris, questions au client, hypothèses, impacts, risques.\n- Découpage en lots avec estimation par pas de 15 minutes.\n- Critères d'acceptation de chaque lot.",
-    "Critères d'acceptation": "CA1. Étant donné la fiche de cadrage, quand on la lit, alors chaque lot a une estimation et ses critères d'acceptation.\nCA2. Étant donné une question au client, quand on la lit, alors la conséquence de chaque réponse possible est écrite.",
-    "Hors périmètre": "La maquette elle-même, faite par le studio après validation du cadrage.",
-    "Mémoire": "12/10/2026 Cadreur : Décision client : la galerie reste en carrousel, la grille est refusée (réunion du 06/10).\n12/10/2026 Cadreur : Hors périmètre confirmé : la carte du quartier, reportée à un ticket séparé."
-   },
-   "name": "FICTIF : Cadrer la refonte de la fiche d'un bien",
-   "autoNumber": 8,
-   "createdTime": "2026-10-11T21:30:22.974Z",
-   "lastModifiedTime": "2026-10-12T08:21:22.140Z",
-   "createdBy": "usrsNjS6X8MB6yQljpQ",
-   "lastModifiedBy": "usrsNjS6X8MB6yQljpQ"
-  },
-  {
    "id": "recneiWtSgPNWZsbHZ4",
    "fields": {
     "Titre": "FICTIF : Cartographier le module panier avant refonte",
