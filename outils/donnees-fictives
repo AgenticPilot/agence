@@ -2,7 +2,7 @@
 """donnees-fictives [données] : recrée les données FICTIVES des outils d'agence à partir d'un export par API.
 
 Clients, projets, activités et temps (Kimai), tiers, services et facture brouillon (Dolibarr), une organisation par client,
-dépôts forkés d'un modèle front et PR (Forgejo), maquettes (Penpot), tickets (Teable), un projet d'erreurs par client (GlitchTip), un site par client (Matomo). Les éléments DÉMO ne sont pas recréés. Relançable : ce qui
+dépôts forkés d'un modèle front et PR (Forgejo), maquettes (Penpot), tickets (Teable), un projet d'erreurs par client (GlitchTip), un site par client (Matomo), un projet par client (Paperclip). Les éléments DÉMO ne sont pas recréés. Relançable : ce qui
 existe déjà (même nom) est gardé. Jetons : ceux de outils/jetons, lancé avant.
 Données : donnees/ du dépôt agence par défaut, tirées de l'export par API du 12/10/2026, un dossier par application
 (kimai/, teable/, forgejo/ avec git/<dépôt>.bundle, penpot/ avec <fichier>.binfile et sites-clients.penpot, dolibarr/).
@@ -21,7 +21,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent / "lib"))
 from agence_api import (FJ, MACHINE, PH, PU, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
-                        forgejo_organisation, glitchtip, kimai, matomo, penpot, principale_de, teable)
+                        forgejo_organisation, glitchtip, kimai, matomo, paperclip_projet, penpot, principale_de, teable)
 
 EXPORT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.path.realpath(__file__)).parent.parent / "donnees"
 if not (EXPORT / "kimai" / "customers.json").is_file():
@@ -208,6 +208,13 @@ def matomo_donnees():
     print(f"Matomo : {len(crees)} sites créés ({len(CLIENTS)} clients)")
 
 
+# --- Paperclip : un projet par client, espace de travail = son dépôt Forgejo ---
+def paperclip_donnees():
+    for slug, nom in CLIENTS.items():
+        paperclip_projet(nom, f"http://{MACHINE}:3030/{slug}/{slug}")
+    print(f"Paperclip : organisation Agence, un projet par client ({len(CLIENTS)} clients)")
+
+
 # --- Penpot ---
 def penpot_donnees():
     equipes = {e["name"]: e["id"] for e in penpot("get-teams")}
@@ -312,6 +319,7 @@ dolibarr_donnees(corr_temps)
 forgejo_donnees()
 glitchtip_donnees()
 matomo_donnees()
+paperclip_donnees()
 equipe, corr_maquettes, corr_projets_penpot = penpot_donnees()
 liens = {**{f"3030/agence/{d['name']}/": f"3030/{d['name']}/{d['name']}/" for d in lire("forgejo/repos.json")},
          **{f"agence/{d['name']}": f"{d['name']}/{d['name']}" for d in lire("forgejo/repos.json")},
