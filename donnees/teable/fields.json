@@ -74,6 +74,26 @@
      "color": "cyan"
     },
     {
+     "id": "choCosidam",
+     "name": "Cosidam",
+     "color": "tealLight1"
+    },
+    {
+     "id": "choRadioTuira",
+     "name": "Radio Tuira",
+     "color": "orange"
+    },
+    {
+     "id": "choQuaiDesJantes",
+     "name": "Quai des Jantes",
+     "color": "redLight1"
+    },
+    {
+     "id": "choJantesGommes",
+     "name": "Jantes & Gommes",
+     "color": "yellow"
+    },
+    {
      "id": "choAgence",
      "name": "Agence",
      "color": "grayLight1"

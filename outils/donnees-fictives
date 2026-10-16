@@ -131,13 +131,16 @@ def dolibarr_donnees(corr_temps):
 # --- Forgejo ---
 # Clients fictifs : organisation Forgejo au nom du dépôt
 CLIENTS = {"trg": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": "PHL Express", "immo-bouchon": "Immo Bouchon",
-           "tid-eshop": "TID e-shop", "circuit-center": "Circuit Center", "oraki": "Oraki"}
+           "tid-eshop": "TID e-shop", "circuit-center": "Circuit Center", "oraki": "Oraki",
+           "cosidam": "Cosidam", "radio-tuira": "Radio Tuira", "quai-des-jantes": "Quai des Jantes", "jantes-gommes": "Jantes & Gommes"}
 # Modèle front de chaque dépôt client (dépôts modèles du compte agence, copiés de GitHub par services/forgejo/miroirs.sh).
 # Un modèle déjà forké dans l'organisation du client donne une copie, sans lien de fork
 MODELES_FRONT = {"trg": "next-mui-query-boilerplate", "repamoto": "nuxt-vuetify-query-boilerplate",
                  "batagora": "symfony-twig-stimulus-boilerplate", "phl": "html-css-vanilla-boilerplate",
                  "tid-eshop": "sveltekit-tailwind-query-boilerplate", "immo-bouchon": "nuxt-vuetify-query-boilerplate",
-                 "circuit-center": "next-mui-query-boilerplate", "oraki": "next-mui-query-boilerplate"}
+                 "circuit-center": "next-mui-query-boilerplate", "oraki": "next-mui-query-boilerplate",
+                 "cosidam": "symfony-twig-stimulus-boilerplate", "radio-tuira": "next-mui-query-boilerplate",
+                 "quai-des-jantes": "nuxt-vuetify-query-boilerplate", "jantes-gommes": "sveltekit-tailwind-query-boilerplate"}
 
 
 def forgejo_donnees():
