@@ -15,7 +15,7 @@ Suivi des erreurs des applications, libre (MIT) et **compatible avec les SDK Sen
 
 Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/glitchtip/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Les inscriptions sont fermées.
 
-Organisation « Agence », équipe « agents » et un projet par client (RRC, Repamoto, Batagora, PHL fast, Immo Bouchon, TID e-shop), créés par `donnees-fictives` : la clé DSN de chaque projet (*Paramètres* du projet, *Clés client*) branche l'appli du client. Jeton d'API du compte administrateur : `~/.config/glitchtip/jeton`, créé par `jetons`.
+Organisation « Agence », équipe « agents » et un projet par client (RRC, Repamoto, Batagora, PHL fast, TID e-shop, Circuit Center, Oraki, Cosidam, Radio Tuira, Quai des Jantes, Jantes & Gommes, Wering), créés par `donnees-fictives` : la clé DSN de chaque projet (*Paramètres* du projet, *Clés client*) branche l'appli du client. Jeton d'API du compte administrateur : `~/.config/glitchtip/jeton`, créé par `jetons`.
 
 ## Brancher une application
 
