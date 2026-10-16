@@ -394,14 +394,31 @@ def copie(composant, x, y, parent, cadre, fichier_bibli, v, medias=None, nom=Non
         o["shapeRef"] = id_p
         p = ref_principal[id_p]
         touches = {"fill-group", "stroke-group"}
-        if o.get("content") != p.get("content"):
-            touches.add("text-content-group")
+        if o.get("content") != p.get("content") and o["type"] == "text":
+            # Groupes de Penpot 2.18 (app.common.types.component, logic.libraries) : content-group, précisé par le texte et/ou le style
+            touches.add("content-group")
+            if _textes(o["content"]) != _textes(p["content"]):
+                touches.add("text-content-text")
+            if _sans_textes(o["content"]) != _sans_textes(p["content"]):
+                touches.add("text-content-attribute")
         if (o["width"], o["height"]) != (p["width"], p["height"]):
             touches.add("geometry-group")
         o["touched"] = sorted(touches)
     objs[0].update({"name": nom or composant.split("/")[-1], "componentRoot": True, "componentId": id_composant(composant),
                     "componentFile": fichier_bibli})
+    if nom and nom != composant.split("/")[-1]:
+        objs[0]["touched"] = sorted(set(objs[0]["touched"]) | {"name-group"})
     return objs
+
+
+def _textes(contenu):
+    """Textes d'un contenu de texte Penpot, dans l'ordre."""
+    return [contenu["text"]] if "text" in contenu else [t for c in contenu.get("children", []) for t in _textes(c)]
+
+
+def _sans_textes(contenu):
+    """Le même contenu sans ses textes : la mise en forme seule."""
+    return {k: ([_sans_textes(c) for c in v] if k == "children" else v) for k, v in contenu.items() if k != "text"}
 
 
 def _rattacher_jetons(o, p, v):
