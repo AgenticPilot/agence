@@ -1,18 +1,18 @@
-"""PHL Express : envoi de colis express en ligne pour particuliers et professionnels (fictif)."""
+"""PHL fast : envoi de colis express en ligne pour particuliers et professionnels (fictif)."""
 from bibli import taille
 from composants import GRIS, bouton, champ, contenu, entete, fil, grille, img, marge, mobile, newsletter, pied, titre_section
 from maquette import Ecran, police
 
-NOM = "PHL Express"
+NOM = "PHL fast"
 CHARTE = "phl"
 BLEU, CITRON, NUIT = "#1A3DB8", "#C6F432", "#0E1F5C"
-T = {"nom": "PHL Express", "logo": BLEU, "primaire": BLEU, "accent": CITRON, "sur_accent": NUIT, "pied": NUIT,
+T = {"nom": "PHL fast", "logo": BLEU, "primaire": BLEU, "accent": CITRON, "sur_accent": NUIT, "pied": NUIT,
      "bandeau": "Livraison express partout en France · Enlèvement à domicile offert dès 3 colis"}
 LIENS = ["Envoyer un colis", "Suivre un colis", "Professionnels", "Tarifs", "Aide"]
 ACTIONS = ("Mon compte",)
 PIED = [("Envoyer", ["Colis express", "Palette et gros volume", "International", "Tarifs"]),
         ("Professionnels", ["Ouvrir un compte pro", "Intégration e-commerce", "Enlèvements réguliers", "Facturation"]),
-        ("PHL Express", ["Qui sommes-nous", "Nos agences", "Recrutement", "Contact"])]
+        ("PHL fast", ["Qui sommes-nous", "Nos agences", "Recrutement", "Contact"])]
 
 
 def accueil(e):
@@ -114,7 +114,7 @@ def accueil(e):
         h = e.texte(meta, x, y + 216, l, 14, 600, BLEU)
         e.texte(titre, x, y + 226 + h, l, 20, 700, GRIS["texte"])
     grille(e, 3, 3, carte_article, 300)
-    newsletter(e, T, "Les bons plans PHL Express", "Codes promo et nouveautés, une fois par mois.")
+    newsletter(e, T, "Les bons plans PHL fast", "Codes promo et nouveautés, une fois par mois.")
     pied(e, T, PIED)
 
 
@@ -228,7 +228,7 @@ def tunnel(e):
 
 POINTS = [("PHL Point Aix Centre", "Consigne 24h/24", "8 cours Sextius, 13100 Aix-en-Provence", "350 m", "Ouvert 24h/24", True),
           ("Tabac-presse Le Mirabeau", "Commerçant", "41 cours Mirabeau, 13100 Aix-en-Provence", "600 m", "Ouvert jusqu'à 19 h 30", True),
-          ("Agence PHL Express Aix", "Agence", "15 avenue des Belges, 13100 Aix-en-Provence", "900 m", "Ouvert jusqu'à 18 h", True),
+          ("Agence PHL fast Aix", "Agence", "15 avenue des Belges, 13100 Aix-en-Provence", "900 m", "Ouvert jusqu'à 18 h", True),
           ("Épicerie du Pigonnet", "Commerçant", "112 avenue du Pigonnet, 13090 Aix-en-Provence", "1,8 km", "Fermé, ouvre à 14 h", False),
           ("PHL Point Jas de Bouffan", "Consigne 24h/24", "Centre commercial, 13090 Aix-en-Provence", "2,6 km", "Ouvert 24h/24", True),
           ("Librairie des Milles", "Commerçant", "3 place de l'Église, 13290 Les Milles", "5,1 km", "Ouvert jusqu'à 19 h", True)]
@@ -370,7 +370,7 @@ def suivi(e):
     y0 = e.y
     e.texte("Historique", m, e.y, lf, 24, 800, GRIS["texte"])
     e.y += 52
-    etapes = [("Mardi 14 oct. · 7 h 42", "En cours de livraison", "Agence PHL Express Lyon Gerland", "actuel"),
+    etapes = [("Mardi 14 oct. · 7 h 42", "En cours de livraison", "Agence PHL fast Lyon Gerland", "actuel"),
               ("Mardi 14 oct. · 5 h 10", "Arrivé à l'agence de livraison", "Lyon Gerland (69)", "fait"),
               ("Lundi 13 oct. · 22 h 35", "En transit", "Plateforme de tri de Saint-Priest (69)", "fait"),
               ("Lundi 13 oct. · 16 h 05", "Colis enlevé", "Aix-en-Provence (13)", "fait"),

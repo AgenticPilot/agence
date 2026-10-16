@@ -32,7 +32,7 @@ Maquettes Penpot des sites de démonstration (sites fictifs et portfolio), décr
 ```sh
 make install                 # Playwright et icônes Lucide
 make apercu SITE=phl         # aperçu HTML + captures dans rendus/phl, sans toucher à Penpot
-make penpot SITE=phl         # pousse PHL Express dans Penpot et capture le rendu réel
+make penpot SITE=phl         # pousse PHL fast dans Penpot et capture le rendu réel
 make build                   # les sites de l'agence (pas le portfolio), puis l'export dans penpot/
 make bibliotheque            # met à jour la bibliothèque en place (FORCER=1 écrase les retouches faites à la main)
 make synchroniser            # accepte « Mettre à jour » dans les maquettes concernées
