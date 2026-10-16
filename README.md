@@ -31,7 +31,7 @@ Maquettes Penpot des sites de démonstration (sites fictifs et portfolio), décr
 ```sh
 make install                 # Playwright et icônes Lucide
 make apercu SITE=phl         # aperçu HTML + captures dans rendus/phl, sans toucher à Penpot
-make penpot SITE=phl         # pousse PHL fast dans Penpot et capture le rendu réel
+make penpot SITE=phl         # pousse PHL Express dans Penpot et capture le rendu réel
 make build                   # les 8 sites, puis l'export dans penpot/
 make bibliotheque            # recrée la bibliothèque (voir les pièges), puis make build
 make help                    # toutes les commandes

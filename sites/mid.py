@@ -1,30 +1,30 @@
-"""Mid e-shop : plateforme B2B de commande en ligne pour les professionnels du bâtiment (fictif)."""
+"""TID e-shop : plateforme B2B de commande en ligne pour les professionnels du bâtiment (fictif)."""
 from composants import (GRIS, bouton, champ, contenu, entete, fil, grille, img, marge, mobile, pagination, pied,
                         points_carrousel, titre_section)
 from bibli import taille
 from maquette import Ecran
 
-NOM = "Mid e-shop"
+NOM = "TID e-shop"
 CHARTE = "mid"
 MINIATURE = ("Accueil connecté", "Desktop")
 VERT, SABLE, ANTHRACITE = "#0F6E4F", "#F3E9D2", "#2B2F33"
 VERT_CLAIR = "#E1F0E9"
-T = {"nom": "Mid e-shop", "logo": VERT, "primaire": VERT, "accent": SABLE, "sur_accent": ANTHRACITE, "voile": VERT, "pied": ANTHRACITE,
+T = {"nom": "TID e-shop", "logo": VERT, "primaire": VERT, "accent": SABLE, "sur_accent": ANTHRACITE, "voile": VERT, "pied": ANTHRACITE,
      "bandeau": "Espace professionnel · Livraison sur chantier dès le lendemain · Franco de port dès 450 € HT"}
 LIENS = ["Catalogue", "Commandes   ", "Devis", "Factures"]
 ACTIONS = ("Martin D.", "Panier (4)")
 PIED = [("Commander", ["Catalogue", "Commande rapide", "Listes d'achat", "Devis"]),
         ("Mon compte", ["Mes commandes", "Mes factures", "Adresses de chantier", "Utilisateurs du compte"]),
         ("Aide", ["Contacter mon commercial", "Livraison et retrait", "Retours", "Conditions générales de vente"])]
-PRODUITS = [("perceuse", "MID-EL-18204", "Perceuse-visseuse 18 V, 2 batteries", "À l'unité", "En stock (20)", "204,18 € HT", True),
-            ("vis", "MID-QV-55050", "Vis bois tête fraisée 5 × 50 mm", "Boîte de 200", "En stock (340)", "11,40 € HT", True),
-            ("tube", "MID-PL-10040", "Tube PVC évacuation Ø 100, 4 m", "À l'unité", "En stock (62)", "9,85 € HT", True),
-            ("cles", "MID-OM-30312", "Lot clés à molette et pince-étau", "Lot de 3", "En stock (18)", "38,90 € HT", True),
-            ("douilles", "MID-OM-94120", "Coffret douilles 1/4 et 1/2, 94 pièces", "Coffret", "Sur commande, 5 jours", "72,50 € HT", False),
-            ("marteau", "MID-OM-60022", "Marteau 600 g et 2 tournevis", "Lot", "En stock (27)", "19,90 € HT", True),
-            ("epi", "MID-EP-10003", "Kit EPI chantier : casque, gants, lunettes", "Kit", "En stock (45)", "27,60 € HT", True),
-            ("casier", "MID-QV-12000", "Assortiment de vis en casier, 1 200 pièces", "Casier", "Stock faible (3)", "34,20 € HT", True),
-            ("outillage", "MID-OM-24010", "Kit outillage de base, 24 pièces", "Coffret", "En stock (11)", "46,80 € HT", True)]
+PRODUITS = [("perceuse", "TID-EL-18204", "Perceuse-visseuse 18 V, 2 batteries", "À l'unité", "En stock (20)", "204,18 € HT", True),
+            ("vis", "TID-QV-55050", "Vis bois tête fraisée 5 × 50 mm", "Boîte de 200", "En stock (340)", "11,40 € HT", True),
+            ("tube", "TID-PL-10040", "Tube PVC évacuation Ø 100, 4 m", "À l'unité", "En stock (62)", "9,85 € HT", True),
+            ("cles", "TID-OM-30312", "Lot clés à molette et pince-étau", "Lot de 3", "En stock (18)", "38,90 € HT", True),
+            ("douilles", "TID-OM-94120", "Coffret douilles 1/4 et 1/2, 94 pièces", "Coffret", "Sur commande, 5 jours", "72,50 € HT", False),
+            ("marteau", "TID-OM-60022", "Marteau 600 g et 2 tournevis", "Lot", "En stock (27)", "19,90 € HT", True),
+            ("epi", "TID-EP-10003", "Kit EPI chantier : casque, gants, lunettes", "Kit", "En stock (45)", "27,60 € HT", True),
+            ("casier", "TID-QV-12000", "Assortiment de vis en casier, 1 200 pièces", "Casier", "Stock faible (3)", "34,20 € HT", True),
+            ("outillage", "TID-OM-24010", "Kit outillage de base, 24 pièces", "Coffret", "En stock (11)", "46,80 € HT", True)]
 STATUTS = {"En préparation": "Avertissement", "Expédiée": "Info", "Livrée": "Succès", "Facturée": "Neutre"}
 COMMANDES = [("CMD-2026-10502", "12/10/2026", "Villa Puyricard", "412,80 €", "En préparation"),
              ("CMD-2026-10482", "09/10/2026", "Chantier Les Restanques", "1 284,50 €", "Expédiée"),
@@ -122,7 +122,7 @@ def connexion(e):
         e.y += 120
     y = e.y
     y += e.texte("Connexion à votre espace", x, y, l, 28 if mobile(e) else 34, 800, GRIS["texte"]) + 12
-    y += e.texte("Accès réservé aux clients professionnels titulaires d'un compte Mid.", x, y, l, 16, 400, GRIS["doux"]) + 32
+    y += e.texte("Accès réservé aux clients professionnels titulaires d'un compte TID.", x, y, l, 16, 400, GRIS["doux"]) + 32
     y += champ(e, "Adresse e-mail", x, y, l, "martin.duroc@exemple.fr") + 20
     y += champ(e, "Mot de passe", x, y, l, "••••••••••••") + 8
     e.instance("Case à cocher/Non cochée", x, y, nom="Case rester connecté", libelle="Rester connecté")
@@ -358,7 +358,7 @@ def fiche(e):
     x = m if mobile(e) else m + 680
     l = contenu(e) if mobile(e) else contenu(e) - 680
     y = e.y + hg + hv + 36 if mobile(e) else e.y
-    y += e.texte("Réf. MID-EL-18204 · Électroportatif", x, y, l, 14, 600, GRIS["doux"]) + 8
+    y += e.texte("Réf. TID-EL-18204 · Électroportatif", x, y, l, 14, 600, GRIS["doux"]) + 8
     y += e.texte("Perceuse-visseuse 18 V, 2 batteries 4 Ah et chargeur", x, y, l, 26 if mobile(e) else 30, 800, GRIS["texte"]) + 8
     y += e.texte("Mandrin autoserrant 13 mm, deux vitesses, livrée en coffret.", x, y, l, 16, 400, GRIS["doux"]) + 24
     e.texte("Prix public : 249,00 € HT", x, y, l, 15, 400, GRIS["doux"])
