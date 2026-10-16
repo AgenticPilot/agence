@@ -256,11 +256,15 @@ def penpot_sites_clients(equipe, projets):
     de même nom. Rien n'est importé si la bibliothèque est déjà là : la réimporter la doublerait."""
     if "Bibliothèques" not in projets:
         projets["Bibliothèques"] = penpot("create-project", {"team-id": equipe, "name": "Bibliothèques"})["id"]
-    if any(x["name"] == BIBLIOTHEQUE for x in penpot("get-project-files", {"project-id": projets["Bibliothèques"]})):
+    avant = penpot("get-project-files", {"project-id": projets["Bibliothèques"]})
+    if any(x["name"] == BIBLIOTHEQUE for x in avant):
         return 0
     penpot_importer(EXPORT / "penpot" / "sites-clients.penpot", "sites-clients", projets["Bibliothèques"])
     maquettes = 0
+    # Seuls les fichiers de l'archive bougent : une autre bibliothèque déjà rangée là reste à sa place
     for x in penpot("get-project-files", {"project-id": projets["Bibliothèques"]}):
+        if x["id"] in {f["id"] for f in avant}:
+            continue
         if x["name"] == BIBLIOTHEQUE:
             penpot("set-file-shared", {"id": x["id"], "is-shared": True})
             continue
