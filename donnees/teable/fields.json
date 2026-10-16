@@ -94,6 +94,11 @@
      "color": "yellow"
     },
     {
+     "id": "choWering",
+     "name": "Wering",
+     "color": "pinkLight1"
+    },
+    {
      "id": "choAgence",
      "name": "Agence",
      "color": "grayLight1"
