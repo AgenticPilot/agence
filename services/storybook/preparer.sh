@@ -7,7 +7,7 @@ if [ -z "$GH" ]; then
 elif [ "$(cat "$D/site/.version" 2>/dev/null)" != "$version" ]; then
   t=$(mktemp -d)
   if git clone -q --depth 1 --branch "$version" "https://github.com/$GH/boilerplates-ui.git" "$t" \
-    && sudo docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$t:/app" -w /app node:24.14.1-alpine \
+    && docker_ run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$t:/app" -w /app node:24.14.1-alpine \
          sh -c 'yarn install --frozen-lockfile --silent && yarn storybook:build >/dev/null'; then
     # Contenu remplacé dans le même dossier : nginx garde son montage, sans redémarrage
     mkdir -p "$D/site" && find "$D/site" -mindepth 1 -delete && cp -r "$t/apps/storybook/storybook-static/." "$D/site/" \

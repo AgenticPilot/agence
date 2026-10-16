@@ -23,9 +23,11 @@ secrets() {   # secrets <service> <VARIABLE[:hexN]>...
     case $v in *:hex*) echo "$nom=$(hex "${v##*:hex}")" >> "$f" ;; *) echo "$nom=$(gen)" >> "$f" ;; esac
   done
 }
+# Docker sans sudo quand le compte a accès au démon (groupe docker) : install.sh tourne alors aussi sans terminal ; sudo sinon
+docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo docker "$@"; fi; }
 compose() {   # compose <service> <arguments de docker compose>...
   local s=$1; shift
-  sudo docker compose -p "$s" -f "$ICI/services/$s/compose.yaml" --env-file "$COMMUN" --env-file "$DONNEES/$s/secrets.env" "$@"
+  docker_ compose -p "$s" -f "$ICI/services/$s/compose.yaml" --env-file "$COMMUN" --env-file "$DONNEES/$s/secrets.env" "$@"
 }
 conf() { ( set +u; . "$ICI/services/$1/service.conf" 2>/dev/null; eval "printf '%s' \"\${$2:-}\"" ); }   # conf <service> <VARIABLE>
 
