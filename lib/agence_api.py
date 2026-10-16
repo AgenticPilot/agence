@@ -153,3 +153,19 @@ TH = {"Authorization": f"Bearer {jeton(CONFIG / 'teable/jeton')}"}
 
 def teable(methode, chemin, corps=None):
     return appel(methode, f"{TU}/{chemin}", TH, corps)
+
+
+# --- Paperclip : un projet par client dans l'organisation « Agence », espace de travail = dépôt Forgejo du client ---
+PAPERCLIP = "http://127.0.0.1:" + subprocess.run(
+    ["bash", "-c", '. "$1"; echo "$PORT"', "-", str(Path(os.path.realpath(__file__)).parent.parent / "services/paperclip/service.conf")],
+    capture_output=True, text=True).stdout.strip() + "/api"
+
+
+def paperclip_projet(nom, depot):
+    orga = next(c["id"] for c in appel("GET", f"{PAPERCLIP}/companies", {}) if c["name"] == "Agence" and c["status"] != "archived")
+    projets = {p["name"]: p for p in appel("GET", f"{PAPERCLIP}/companies/{orga}/projects", {})}
+    if nom not in projets:
+        projets[nom] = appel("POST", f"{PAPERCLIP}/companies/{orga}/projects", {}, {
+            "name": nom, "description": f"Production du client {nom}. Dépôt : {depot}",
+            "workspace": {"name": nom, "sourceType": "git_repo", "repoUrl": f"{depot}.git", "isPrimary": True}})
+    return f"http://{MACHINE}:{PAPERCLIP.split(':')[2].split('/')[0]}/AGE/projects/{projets[nom]['urlKey']}"
