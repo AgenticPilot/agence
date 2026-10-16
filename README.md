@@ -37,7 +37,7 @@ make bibliotheque            # recrée la bibliothèque (voir les pièges), puis
 make help                    # toutes les commandes
 ```
 
-Sites : `rrc`, `circuit_center`, `batagora`, `repamoto`, `phl`, `mid`, `portfolio`, `oraki`.
+Sites : `rrc`, `circuit_center`, `batagora`, `repamoto`, `phl`, `mid`, `portfolio`, `oraki`, `cosidam`, `radio_tuira`, `quai_des_jantes`, `jantes_gommes`.
 
 Avec Docker, mêmes commandes : `make docker-build`, puis `make docker-run CMD="penpot SITE=phl"`. Le conteneur utilise le réseau de l'hôte (Penpot local), monte le jeton en lecture seule et boilerplates-ui depuis `BOILERPLATES_UI`.
 

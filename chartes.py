@@ -56,6 +56,10 @@ CHARTES = {
     "phl": declinaisons("#1A3DB8", "#C6F432"),
     "mid": declinaisons("#0F6E4F", "#F3E9D2"),
     "portfolio": declinaisons("#0A7480", "#FF6B5B"),
+    "cosidam": declinaisons("#0E5E6F", "#FF8A3D"),
+    "radio-tuira": declinaisons("#B8461B", "#1C1917"),
+    "quai-des-jantes": declinaisons("#1F2937", "#E11D48"),
+    "jantes-gommes": declinaisons("#0F172A", "#FACC15"),
 }
 
 
