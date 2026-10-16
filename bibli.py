@@ -101,7 +101,7 @@ def champ(libelle="Libellé", valeur="", aide=None, erreur=None, l=320, multilig
     h_saisie = 88 if multiligne else 44
     saisie = N("cadre", "Saisie", 0, y, l, h_saisie, fond="color.surface", trait="color.error" if erreur else "color.border",
                epaisseur=2 if erreur else 1, rayon="radius.md",
-               enfants=[texte("Valeur", 12, 11, [seg(valeur or " ", 16, 400, "color.text-muted" if indicatif else "color.text")], l=l - 24 - (32 if liste else 0))])
+               enfants=[texte("Valeur", 12, 11 if multiligne else 14, [seg(valeur or " ", 16, 400, "color.text-muted" if indicatif else "color.text")], l=l - 24 - (32 if liste else 0))])
     if liste:
         saisie.enfants.append(icone("chevron-down", l - 32, (h_saisie - 20) / 2))
     enfants.append(saisie)
