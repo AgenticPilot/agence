@@ -28,6 +28,7 @@ if not (EXPORT / "kimai" / "customers.json").is_file():
     sys.exit(f"Usage : donnees-fictives [dossier de données] ({EXPORT}/kimai/customers.json introuvable)")
 DEMO = re.compile(r"D[ÉE]MO")
 BIBLIOTHEQUE = "Bibliothèque boilerplates-ui"
+SITES = "Sites clients"
 
 
 def lire(nom):
@@ -255,8 +256,8 @@ def penpot_importer(chemin, nom, projet):
 
 def penpot_sites_clients(equipe, projets):
     """Une seule archive (sites-clients.penpot) porte la bibliothèque et les maquettes des sites : importées ensemble, les copies
-    restent liées à la bibliothèque (importée seule, une maquette perd ses liens). Chaque maquette va dans le projet du client
-    de même nom. Rien n'est importé si la bibliothèque est déjà là : la réimporter la doublerait."""
+    restent liées à la bibliothèque (importée seule, une maquette perd ses liens). Les maquettes vont ensemble dans le projet
+    « Sites clients » (une grille dans le tableau de bord). Rien n'est importé si la bibliothèque est déjà là : la réimporter la doublerait."""
     if "Bibliothèques" not in projets:
         projets["Bibliothèques"] = penpot("create-project", {"team-id": equipe, "name": "Bibliothèques"})["id"]
     avant = penpot("get-project-files", {"project-id": projets["Bibliothèques"]})
@@ -271,9 +272,9 @@ def penpot_sites_clients(equipe, projets):
         if x["name"] == BIBLIOTHEQUE:
             penpot("set-file-shared", {"id": x["id"], "is-shared": True})
             continue
-        if x["name"] not in projets:
-            projets[x["name"]] = penpot("create-project", {"team-id": equipe, "name": x["name"]})["id"]
-        penpot("move-files", {"ids": [x["id"]], "project-id": projets[x["name"]]})
+        if SITES not in projets:
+            projets[SITES] = penpot("create-project", {"team-id": equipe, "name": SITES})["id"]
+        penpot("move-files", {"ids": [x["id"]], "project-id": projets[SITES]})
         maquettes += 1
     return maquettes
 

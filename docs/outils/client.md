@@ -9,7 +9,7 @@ Crée un client de l'agence dans tous ses outils, d'un coup : `client nouveau "<
 | Kimai | le client (en français, facturable) et son projet, au nom du client |
 | Dolibarr | le tiers (client, France). Pas de devis ni de facture |
 | Forgejo | l'organisation `<slug>` (privée), son équipe `agents` avec les agents, et le dépôt `<slug>` forké du modèle front |
-| Penpot | un projet au nom du client, dans l'équipe `agence` |
+| Penpot | rien : le projet du client est créé par [maquette](maquette.md) à sa première maquette de ticket ; la maquette du site est dans le projet « Sites clients » |
 | Teable | la valeur « Client » des tickets, sans toucher aux tickets existants |
 | GlitchTip | un projet d'erreurs, dans l'organisation Agence |
 | Matomo | un site, à l'adresse `--url` (sinon `https://<slug>.invalid`, à corriger au déploiement) |

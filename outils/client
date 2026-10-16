@@ -3,7 +3,7 @@
 dans tous ses outils, d'un coup.
 
 Kimai (client en français et son projet), Dolibarr (tiers), Forgejo (organisation <slug>, équipe agents, dépôt <slug> forké
-du modèle front), Penpot (projet dans l'équipe agence), Teable (valeur « Client » des tickets), GlitchTip (projet d'erreurs),
+du modèle front), Teable (valeur « Client » des tickets), GlitchTip (projet d'erreurs),
 Matomo (site, adresse --url ou https://<slug>.invalid en attendant), Paperclip (projet du client, espace de travail = dépôt).
 Relançable : ce qui existe déjà (même nom) est gardé. Lancée par Humain, sur la machine : elle utilise les jetons
 d'administration des outils (outils/jetons), que les agents n'ont pas.
@@ -20,7 +20,7 @@ sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
 from agence_api import (MACHINE, dolibarr, dolibarr_liste, forgejo, forgejo_existe, forgejo_organisation,  # noqa: E402
-                        glitchtip, kimai, matomo, paperclip_projet, penpot, teable)
+                        glitchtip, kimai, matomo, paperclip_projet, teable)
 
 MODELES = {"next": "next-mui-query-boilerplate", "nuxt": "nuxt-vuetify-query-boilerplate",
            "sveltekit": "sveltekit-tailwind-query-boilerplate", "symfony": "symfony-twig-stimulus-boilerplate",
@@ -64,14 +64,6 @@ def forgejo_depot(nom, slug, modele):
     return f"http://{MACHINE}:3030/{slug}/{slug}"
 
 
-def penpot_projet(nom):
-    equipe = next(e["id"] for e in penpot("get-teams") if e["name"] == "agence")
-    # Un projet supprimé reste listé 7 jours (corbeille de Penpot, deletedAt renseigné) : il ne compte pas
-    if nom not in {p["name"] for p in penpot("get-projects", {"team-id": equipe}) if not p.get("deletedAt")}:
-        penpot("create-project", {"team-id": equipe, "name": nom})
-    return f"http://{MACHINE}:9001/#/dashboard/recent?team-id={equipe}"
-
-
 def teable_client(nom):
     espace = next(e["id"] for e in teable("GET", "space") if e["name"] == "Agence")
     base = next(b["id"] for b in teable("GET", f"space/{espace}/base") if b["name"] == "Production")
@@ -101,7 +93,7 @@ def nouveau(args):
     print(f"Client « {nom} » (identifiant {slug}, modèle {args.modele})")
     depot = forgejo_depot(nom, slug, MODELES[args.modele])
     for outil, lien in [("Forgejo", depot), ("Kimai", kimai_client(nom)), ("Dolibarr", dolibarr_tiers(nom)),
-                        ("Penpot", penpot_projet(nom)), ("Teable", teable_client(nom)), ("GlitchTip", glitchtip_projet(nom)),
+                        ("Teable", teable_client(nom)), ("GlitchTip", glitchtip_projet(nom)),
                         ("Matomo", matomo_site(nom, args.url or f"https://{slug}.invalid")),
                         ("Paperclip", paperclip_projet(nom, depot))]:
         print(f"  {outil:<10} {lien}")
