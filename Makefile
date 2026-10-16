@@ -1,5 +1,5 @@
 # Maquettes Penpot des sites de démonstration. `make` ou `make help` liste les commandes.
-SITES := rrc circuit_center batagora repamoto phl mid portfolio oraki cosidam radio_tuira quai_des_jantes jantes_gommes
+SITES := rrc circuit_center batagora repamoto phl mid portfolio oraki cosidam radio_tuira quai_des_jantes jantes_gommes wering
 SITE ?= rrc
 PYTHON ?= python3
 CHROME ?= $(firstword $(wildcard /usr/bin/google-chrome /usr/bin/chromium))

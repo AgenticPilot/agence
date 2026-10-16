@@ -60,6 +60,7 @@ CHARTES = {
     "radio-tuira": declinaisons("#B8461B", "#1C1917"),
     "quai-des-jantes": declinaisons("#1F2937", "#E11D48"),
     "jantes-gommes": declinaisons("#0F172A", "#FACC15"),
+    "wering": declinaisons("#A23B72", "#FBEFF3"),
 }
 
 

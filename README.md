@@ -39,7 +39,7 @@ make synchroniser            # accepte « Mettre à jour » dans les maquettes c
 make help                    # toutes les commandes
 ```
 
-Sites : `rrc`, `circuit_center`, `batagora`, `repamoto`, `phl`, `mid`, `portfolio`, `oraki`, `cosidam`, `radio_tuira`, `quai_des_jantes`, `jantes_gommes`.
+Sites : `rrc`, `circuit_center`, `batagora`, `repamoto`, `phl`, `mid`, `portfolio`, `oraki`, `cosidam`, `radio_tuira`, `quai_des_jantes`, `jantes_gommes`, `wering`.
 
 Avec Docker, mêmes commandes : `make docker-build`, puis `make docker-run CMD="penpot SITE=phl"`. Le conteneur utilise le réseau de l'hôte (Penpot local), monte le jeton en lecture seule et boilerplates-ui depuis `BOILERPLATES_UI`.
 
