@@ -7,6 +7,10 @@ du modèle front), Teable (valeur « Client » des tickets), GlitchTip (projet d
 Matomo (site, adresse --url ou https://<slug>.invalid en attendant), Paperclip (projet du client, espace de travail = dépôt).
 Relançable : ce qui existe déjà (même nom) est gardé. Lancée par Humain, sur la machine : elle utilise les jetons
 d'administration des outils (outils/jetons), que les agents n'ont pas.
+
+client marque-pages ["<Nom>"|--tous] : écrit ou remet à jour marque-pages/<Nom>.tsv, les liens du client dans ses outils (dossier
+« Clients » du navigateur Agence). Seuls les liens connus sont réécrits ; ceux ajoutés à la main (site, admin…) sont gardés. À relancer
+avec --tous après une réinstallation : les identifiants des outils changent. `client nouveau` l'appelle.
 """
 import argparse
 import os
@@ -19,8 +23,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
-from agence_api import (MACHINE, dolibarr, dolibarr_liste, forgejo, forgejo_existe, forgejo_organisation,  # noqa: E402
-                        glitchtip, kimai, matomo, paperclip_projet, teable)
+from agence_api import (MACHINE, PAPERCLIP, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
+                        forgejo_organisation, glitchtip, kimai, matomo, paperclip_projet, penpot, teable)
 
 MODELES = {"next": "next-mui-query-boilerplate", "nuxt": "nuxt-vuetify-query-boilerplate",
            "sveltekit": "sveltekit-tailwind-query-boilerplate", "symfony": "symfony-twig-stimulus-boilerplate",
@@ -97,6 +101,80 @@ def nouveau(args):
                         ("Matomo", matomo_site(nom, args.url or f"https://{slug}.invalid")),
                         ("Paperclip", paperclip_projet(nom, depot))]:
         print(f"  {outil:<10} {lien}")
+    print(f"  Marque-pages {marque_pages(nom)}")
+
+
+MARQUE_PAGES = ICI / "marque-pages"
+EN_TETE = """# Liens du client dans ses outils : dossier « Clients » du navigateur Agence (installation/scripts/navigateur.sh).
+# Une ligne par lien, libellé, tabulation, adresse ; {{MACHINE}} est remplacé par le nom de la machine.
+# Les liens des outils sont réécrits par `client marque-pages` ; ajouter les autres à la main (site, recette, admin…), ils sont gardés.
+"""
+# Liens propres au client, proposés en commentaire tant qu'ils ne sont pas renseignés : décommenter la ligne et mettre l'adresse
+MODELES = ["Site", "Recette", "Admin du site", "Espace de ticketing du client"]
+
+
+def liens_outils(nom):
+    """Liens du client que les outils permettent de retrouver par son nom : [(libellé, adresse)]."""
+    hote = f"http://{MACHINE}"
+    liens = []
+    orga = next(c["id"] for c in appel("GET", f"{PAPERCLIP}/companies", {}) if c["name"] == "Agence" and c["status"] != "archived")
+    projet = next((p for p in appel("GET", f"{PAPERCLIP}/companies/{orga}/projects", {}) if p["name"] == nom), None)
+    if projet:
+        depot = next((w["repoUrl"] for w in projet.get("workspaces", []) if w.get("repoUrl")), None)
+        if depot:
+            liens.append(("Dépôt (Forgejo)", depot.removesuffix(".git")))
+    equipe = next(e["id"] for e in penpot("get-teams") if e["name"] == "agence")
+    sites = next((p["id"] for p in penpot("get-projects", {"team-id": equipe}) if p["name"] == "Sites clients" and not p.get("deletedAt")), None)
+    fichier = next((f for f in penpot("get-project-files", {"project-id": sites}) if f["name"] == nom), None) if sites else None
+    if fichier:
+        page = penpot("get-file", {"id": fichier["id"]})["data"]["pages"][0]
+        liens.append(("Maquette (Penpot)", f"{hote}:9001/#/workspace?team-id={equipe}&file-id={fichier['id']}&page-id={page}"))
+    espace = next(e["id"] for e in teable("GET", "space") if e["name"] == "Agence")
+    base = next(b["id"] for b in teable("GET", f"space/{espace}/base") if b["name"] == "Production")
+    table = next(t["id"] for t in teable("GET", f"base/{base}/table") if t["name"] == "Tickets")
+    liens.append(("Tickets (Teable)", f"{hote}:8040/base/{base}/{table}"))
+    client = next((c["id"] for c in kimai("GET", "customers") if c["name"] == nom), None)
+    if client:
+        liens.append(("Temps (Kimai)", f"{hote}:8010/fr/admin/customer/{client}/details"))
+    tiers = next((t["id"] for t in dolibarr_liste("thirdparties?limit=500") if t["name"] == nom), None)
+    if tiers:
+        liens.append(("Facturation (Dolibarr)", f"{hote}:8020/societe/card.php?socid={tiers}"))
+    erreurs = next((p["id"] for p in glitchtip("GET", "organizations/agence/projects/") if p["name"] == nom), None)
+    if erreurs:
+        liens.append(("Erreurs (GlitchTip)", f"{hote}:8000/agence/issues?project={erreurs}"))
+    site = next((s["idsite"] for s in matomo("SitesManager.getAllSites") if s["name"] == nom), None)
+    if site:
+        liens.append(("Statistiques (Matomo)", f"{hote}:8030/index.php?module=CoreHome&action=index&idSite={site}&period=day&date=yesterday"))
+    if projet:
+        liens.append(("Agents (Paperclip)", f"{PAPERCLIP.removesuffix('/api').replace('127.0.0.1', MACHINE)}/AGE/projects/{projet['urlKey']}"))
+    return [(libelle, adresse.replace(MACHINE, "{{MACHINE}}")) for libelle, adresse in liens]
+
+
+def marque_pages(nom):
+    chemin = MARQUE_PAGES / f"{nom}.tsv"
+    outils = liens_outils(nom)
+    connus = {libelle for libelle, _ in outils}
+    gardes = []
+    if chemin.exists():
+        for ligne in chemin.read_text().splitlines():
+            if ligne and not ligne.startswith("#") and ligne.split("\t", 1)[0] not in connus:
+                gardes.append(ligne)
+    renseignes = {g.split("\t", 1)[0] for g in gardes}
+    modeles = "".join(f"# {m}\thttps://…\n" for m in MODELES if m not in renseignes)
+    MARQUE_PAGES.mkdir(exist_ok=True)
+    chemin.write_text(EN_TETE + "".join(f"{l}\t{a}\n" for l, a in outils) + "".join(f"{g}\n" for g in gardes) + modeles)
+    return chemin
+
+
+def marque_pages_commande(args):
+    if args.tous:
+        noms = sorted(c["name"] for c in kimai("GET", "customers") if c["name"] != "Agence")
+    elif args.nom:
+        noms = [args.nom.strip()]
+    else:
+        analyse.error("marque-pages : un nom de client ou --tous")
+    for nom in noms:
+        print(marque_pages(nom))
 
 
 analyse = argparse.ArgumentParser(prog="client", description="Clients de l'agence dans tous ses outils.")
@@ -107,5 +185,9 @@ c.add_argument("--modele", required=True, choices=sorted(MODELES), help="modèle
 c.add_argument("--slug", help="identifiant (organisation et dépôt Forgejo) ; par défaut tiré du nom")
 c.add_argument("--url", help="adresse du site pour Matomo ; par défaut https://<slug>.invalid")
 c.set_defaults(action=nouveau)
+m = commandes.add_parser("marque-pages", help="écrit ou remet à jour marque-pages/<Nom>.tsv (liens du client)")
+m.add_argument("nom", nargs="?", help="nom du client")
+m.add_argument("--tous", action="store_true", help="tous les clients de Kimai (sauf Agence)")
+m.set_defaults(action=marque_pages_commande)
 args = analyse.parse_args()
 args.action(args)

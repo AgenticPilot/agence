@@ -19,6 +19,12 @@ Le `slug` est tiré du nom (minuscules, sans accents, tirets) ; `--slug` le fixe
 
 Humain la lance sur la machine : elle utilise les jetons d'administration des outils (`~/.config/<outil>/jeton`), que les agents n'ont pas. Le Cadreur prépare la ligne exacte (skill `nouveau-client`).
 
+### Marque-pages du client
+
+`client nouveau` écrit aussi [`marque-pages/<Nom>.tsv`](../../marque-pages/) : les liens du client dans ses outils (dépôt, maquette, tickets, temps, facturation, erreurs, statistiques, projet Paperclip), une ligne par lien, libellé, tabulation, adresse. Le navigateur « Agence » (`scripts/navigateur.sh` du dépôt installation) en fait un dossier « Clients », un sous-dossier par client, à son lancement suivant. Les autres liens (site, recette, admin…) s'ajoutent à la main dans le fichier. La page d'accueil (Homepage) en fait le sous-groupe « Sites clients » d'Agence, avec `marque-pages/<Nom>.svg` comme pictogramme du client s'il existe (favicon ou logo du site, sinon une pastille aux initiales).
+
+`client marque-pages "<Nom>"` (ou `--tous`) réécrit les liens des outils et garde les lignes ajoutées à la main. Les identifiants des outils changent à une réinstallation : relancer `client marque-pages --tous` après [donnees-fictives](donnees-fictives.md).
+
 ## Installé comment
 
 Script maison, versionné dans [`outils/`](../../outils/), avec un lien symbolique dans `~/.local/bin`. Ses appels d'API sont dans `lib/agence_api.py`, partagés avec [donnees-fictives](donnees-fictives.md).
