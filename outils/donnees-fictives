@@ -5,7 +5,7 @@ Clients, projets, activités et temps (Kimai), tiers, services et facture brouil
 dépôts forkés d'un modèle front et PR (Forgejo), maquettes (Penpot), tickets (Teable), un projet d'erreurs par client (GlitchTip), un site par client (Matomo). Les éléments DÉMO ne sont pas recréés. Relançable : ce qui
 existe déjà (même nom) est gardé. Jetons : ceux de outils/jetons, lancé avant.
 Données : donnees/ du dépôt agence par défaut, tirées de l'export par API du 12/10/2026, un dossier par application
-(kimai/, teable/, forgejo/ avec git/<dépôt>.bundle, penpot/ avec <fichier>.binfile, dolibarr/).
+(kimai/, teable/, forgejo/ avec git/<dépôt>.bundle, penpot/ avec <fichier>.binfile et sites-clients.penpot, dolibarr/).
 """
 import json
 import os
@@ -27,6 +27,7 @@ EXPORT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.path.realpath(__fil
 if not (EXPORT / "kimai" / "customers.json").is_file():
     sys.exit(f"Usage : donnees-fictives [dossier de données] ({EXPORT}/kimai/customers.json introuvable)")
 DEMO = re.compile(r"D[ÉE]MO")
+BIBLIOTHEQUE = "Bibliothèque boilerplates-ui"
 
 
 def lire(nom):
@@ -224,18 +225,42 @@ def penpot_donnees():
             projets[nom_projet] = penpot("create-project", {"team-id": equipe, "name": nom_projet})["id"]
         presents = {x["name"]: x["id"] for x in penpot("get-project-files", {"project-id": projets[nom_projet]})}
         if f["name"] not in presents:
-            limite = uuid.uuid4().hex
-            corps = (f"--{limite}\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n{f['name']}\r\n"
-                     f"--{limite}\r\nContent-Disposition: form-data; name=\"project-id\"\r\n\r\n{projets[nom_projet]}\r\n"
-                     f"--{limite}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f.penpot\"\r\n"
-                     f"Content-Type: application/zip\r\n\r\n").encode() + (EXPORT / "penpot" / f"{ancien_id}.binfile").read_bytes() + \
-                    f"\r\n--{limite}--\r\n".encode()
-            appel("POST", f"{PU}/import-binfile", {**PH, "Content-Type": f"multipart/form-data; boundary={limite}"}, corps, brut=True)
+            penpot_importer(EXPORT / "penpot" / f"{ancien_id}.binfile", f["name"], projets[nom_projet])
             presents = {x["name"]: x["id"] for x in penpot("get-project-files", {"project-id": projets[nom_projet]})}
         corr[ancien_id] = presents[f["name"]]
     corr_projets = {ancien: projets[nom] for ancien, nom in noms_projets.items() if nom in projets}
-    print(f"Penpot : équipe agence, {len(corr)} maquettes")
+    print(f"Penpot : équipe agence, {len(corr)} maquettes, {penpot_sites_clients(equipe, projets)} maquettes de sites clients importées")
     return equipe, corr, corr_projets
+
+
+def penpot_importer(chemin, nom, projet):
+    limite = uuid.uuid4().hex
+    corps = (f"--{limite}\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n{nom}\r\n"
+             f"--{limite}\r\nContent-Disposition: form-data; name=\"project-id\"\r\n\r\n{projet}\r\n"
+             f"--{limite}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f.penpot\"\r\n"
+             f"Content-Type: application/zip\r\n\r\n").encode() + chemin.read_bytes() + f"\r\n--{limite}--\r\n".encode()
+    appel("POST", f"{PU}/import-binfile", {**PH, "Content-Type": f"multipart/form-data; boundary={limite}"}, corps, brut=True)
+
+
+def penpot_sites_clients(equipe, projets):
+    """Une seule archive (sites-clients.penpot) porte la bibliothèque et les maquettes des sites : importées ensemble, les copies
+    restent liées à la bibliothèque (importée seule, une maquette perd ses liens). Chaque maquette va dans le projet du client
+    de même nom. Rien n'est importé si la bibliothèque est déjà là : la réimporter la doublerait."""
+    if "Bibliothèques" not in projets:
+        projets["Bibliothèques"] = penpot("create-project", {"team-id": equipe, "name": "Bibliothèques"})["id"]
+    if any(x["name"] == BIBLIOTHEQUE for x in penpot("get-project-files", {"project-id": projets["Bibliothèques"]})):
+        return 0
+    penpot_importer(EXPORT / "penpot" / "sites-clients.penpot", "sites-clients", projets["Bibliothèques"])
+    maquettes = 0
+    for x in penpot("get-project-files", {"project-id": projets["Bibliothèques"]}):
+        if x["name"] == BIBLIOTHEQUE:
+            penpot("set-file-shared", {"id": x["id"], "is-shared": True})
+            continue
+        if x["name"] not in projets:
+            projets[x["name"]] = penpot("create-project", {"team-id": equipe, "name": x["name"]})["id"]
+        penpot("move-files", {"ids": [x["id"]], "project-id": projets[x["name"]]})
+        maquettes += 1
+    return maquettes
 
 
 # --- Teable ---
