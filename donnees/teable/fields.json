@@ -64,6 +64,16 @@
      "color": "cyanLight2"
     },
     {
+     "id": "choCircuitCenter",
+     "name": "Circuit Center",
+     "color": "cyanLight1"
+    },
+    {
+     "id": "choOraki",
+     "name": "Oraki",
+     "color": "cyan"
+    },
+    {
      "id": "choAgence",
      "name": "Agence",
      "color": "grayLight1"
