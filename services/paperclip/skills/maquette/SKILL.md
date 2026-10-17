@@ -1,0 +1,75 @@
+---
+name: maquette
+description: Procédé fixe pour produire dans Penpot une maquette habillée à l'identité d'un client — fiche d'identité et contraste vérifiés d'abord, composants de la bibliothèque avant tout dessin, une seule signature (celle du Directeur Artistique), mobile d'abord, contrôles par numéro de référentiel, compte rendu au format fixe. À charger avant toute maquette d'une demande du Cadreur, et avant de reprendre ou corriger une maquette.
+---
+
+# Maquette habillée : le procédé
+
+Une maquette se fabrique toujours dans le même ordre. L'originalité est décidée en amont, une fois par client, par le Directeur Artistique (la **signature** de sa fiche d'identité) ; votre travail est de l'appliquer avec rigueur, pas de la réinventer à chaque écran. Chaque étape a son contrôle : une étape qui échoue arrête la suite.
+
+## 1. Le brief et la fiche
+
+- Lisez le brief du Directeur Artistique sur la tâche, puis la fiche de cadrage en entier, critères d'acceptation compris : chaque écran répond à un critère, un critère sans écran est signalé. Pas de brief : la tâche retourne au Directeur Artistique.
+- Lisez la fiche d'identité du client : `{{MAISON}}/.config/memoire/pro/reference/identites/<client>.json` (couleurs par rôle, typographies et échelle, rayons, espacements, ton, signature).
+- **Pas de fiche : vous ne commencez pas.** Réassignez la tâche au Directeur Artistique en disant ce qui manque. Une fiche sans signature retourne aussi chez lui.
+
+## 2. Le contraste
+
+```sh
+contraste <client>
+```
+
+Code de retour 1 : vous ne maquettez pas avec ces couleurs. La paire en échec et son critère (WCAG 1.4.3 ou 1.4.11) partent au Directeur Artistique.
+
+## 3. Le fichier et l'identité
+
+```sh
+maquette creer N --agent graphiste        # si le ticket n'a pas encore de maquette
+maquette identite N --agent graphiste     # couleurs et styles de texte de la fiche dans le fichier
+```
+
+## 4. Les composants, avant tout dessin
+
+- `maquette composants [filtre] --agent graphiste` : la « Bibliothèque boilerplates-ui » d'abord, puis la bibliothèque du client s'il en a une.
+- Vérifiez dans la carte du dépôt (`carte-depot <dépôt>`, ligne « Composants ») que le composant existe aussi dans le code.
+- Un élément sans composant : la composition existante la plus proche, et l'écart signalé au Cadreur. Un nouveau composant se crée dans la bibliothèque du projet, jamais dans une maquette seule.
+
+## 5. La construction, mobile d'abord
+
+Un écran par point de rupture du projet (ligne « Points de rupture » de la carte du dépôt), plus une largeur mobile sous le premier, nommé `<page> <largeur>`.
+
+```sh
+maquette ecran N "Fiche produit 360" --largeur 360 --hauteur 1600 --agent graphiste
+maquette composant N "Fiche produit 360" "Bouton/Primaire" 16 1500 --texte "Ajouter au panier" --agent graphiste
+maquette texte N "Fiche produit 360" "Veste en lin, coupe droite" 16 360 --style titre-2 --largeur 328 --agent graphiste
+maquette bloc N "Fiche produit 360" "Photo produit détourée" 0 64 360 280 --couleur surface --agent graphiste
+maquette remplir N "Fiche produit 360" "Bandeau promo" --couleur accent --agent graphiste
+```
+
+- Les textes sont les vrais libellés de la fiche de cadrage, jamais de faux texte.
+- Les couleurs sont des **rôles** de la fiche (`primaire`, `accent`, `surface`…), jamais une valeur inventée.
+- Les espacements et les rayons viennent de la fiche ; les positions suivent la grille de ses espacements.
+- **La signature** de la fiche apparaît là où elle le dit, une fois par écran au plus, sans inventer de composant. Rien d'autre n'est « original » : le reste suit la bibliothèque.
+
+## 6. Les contrôles
+
+Avant de rendre, vérifiez et citez :
+
+- contraste des paires réellement utilisées : `contraste "#xxxxxx" "#yyyyyy"` pour une paire absente de la fiche ;
+- cible tactile des éléments interactifs : 44 × 44 px au moins (`referentiel wcag 2.5.5`, niveau AAA, appliqué par l'agence) ;
+- hiérarchie des titres sans saut (`referentiel rgaa 9.1`) ;
+- information non portée par la seule couleur (`referentiel rgaa 3.1`) ;
+- chaque critère d'acceptation a son écran.
+
+## 7. Le compte rendu
+
+Commentaire final, toujours dans cet ordre :
+
+1. Adresse de la maquette (`maquette voir N` pour la liste).
+2. Écrans produits et largeurs.
+3. Composants utilisés ; écarts signalés (élément sans composant, critère sans écran).
+4. Signature appliquée : où, et comment elle sert le ton de la fiche.
+5. Contrôles de l'étape 6, avec leurs numéros.
+6. Ce que vous avez démarré et arrêté ; prochaine action (validation par le Directeur Artistique).
+
+`ticket --par graphiste lier N --maquette <adresse>` si la maquette n'est pas encore liée au ticket.

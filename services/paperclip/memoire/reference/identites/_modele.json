@@ -1,0 +1,36 @@
+{
+  "_lisez-moi": "Fiche d'identité d'un client, établie par le Directeur Artistique (charte du client reprise telle quelle, sinon proposition). Lue par maquette identite, maquette texte et contraste. Copier ce modèle sous <client>.json dans ce dossier (minuscules, sans accents, tirets).",
+  "client": "Nom du client tel qu'écrit dans Teable",
+  "source": "charte du client (référence, date) | proposition du Directeur Artistique",
+  "ton": ["adjectif 1", "adjectif 2", "adjectif 3"],
+  "couleurs": {
+    "primaire": "#1F3A5F",
+    "accent": "#E4572E",
+    "fond": "#FFFFFF",
+    "surface": "#F4F6F8",
+    "texte": "#1B1F24",
+    "texte-secondaire": "#4A5561",
+    "erreur": "#B42318",
+    "succes": "#067647"
+  },
+  "paires": [
+    { "texte": "texte", "fond": "fond", "usage": "texte" },
+    { "texte": "texte-secondaire", "fond": "surface", "usage": "texte" },
+    { "texte": "fond", "fond": "primaire", "usage": "texte" },
+    { "texte": "accent", "fond": "fond", "usage": "composant" },
+    { "texte": "erreur", "fond": "fond", "usage": "texte" }
+  ],
+  "typographies": {
+    "titres": { "famille": "Work Sans", "graisse": 700, "licence": "OFL (Google Fonts)" },
+    "texte": { "famille": "Source Sans 3", "graisse": 400, "licence": "OFL (Google Fonts)" }
+  },
+  "echelle": { "titre-1": 40, "titre-2": 32, "titre-3": 24, "corps": 16, "legende": 14 },
+  "rayons": { "petit": 4, "moyen": 8, "grand": 16 },
+  "espacements": [4, 8, 16, 24, 32, 48, 64],
+  "references": ["site ou image de référence, et ce qu'on en retient"],
+  "signature": {
+    "type": "rupture de grille | contraste typographique | motif issu du logo | aplat d'accent | photo détourée | micro-interaction",
+    "description": "en une ou deux phrases, où et comment elle apparaît",
+    "justification": "en quoi elle sert le ton du client"
+  }
+}

@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""contraste : vérifie les paires de couleurs d'une fiche d'identité contre les seuils WCAG 2.1.
+
+  contraste <client | fiche.json>      une ligne par paire (ratio, seuil, verdict) ; code de retour 1 si une paire échoue
+  contraste "#111111" "#FFFFFF"        une paire seule, ratio et seuils
+
+Seuils : texte 4,5:1 (WCAG 1.4.3, RGAA 3.2) ; grand texte (24 px, ou 18,5 px gras) 3:1 (WCAG 1.4.3) ; composant d'interface ou
+élément graphique 3:1 (WCAG 1.4.11, RGAA 3.3). Fiches : ~/.config/memoire/pro/reference/identites/<client>.json (mémoire de
+l'agence). Calcul : luminance relative et rapport de contraste de la définition WCAG (referentiel wcag --glossaire "rapport de contraste").
+"""
+import json
+import os
+import pwd
+import re
+import sys
+from pathlib import Path
+
+MAISON = Path(os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir)
+IDENTITES = MAISON / ".config/memoire/pro/reference/identites"   # fiches écrites par le Directeur Artistique
+SEUILS = {"texte": (4.5, "WCAG 1.4.3, RGAA 3.2"), "grand-texte": (3.0, "WCAG 1.4.3, RGAA 3.2"),
+          "composant": (3.0, "WCAG 1.4.11, RGAA 3.3")}
+
+
+def luminance(hexa):
+    canaux = [int(hexa[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in canaux]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def rapport(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def couleur(v):
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", v or ""):
+        sys.exit(f"contraste : couleur #RRGGBB attendue : {v}")
+    return v
+
+
+args = sys.argv[1:]
+if len(args) == 2:
+    r = rapport(couleur(args[0]), couleur(args[1]))
+    print(f"{args[0]} sur {args[1]} : {r:.2f}:1")
+    for usage, (s, ref) in SEUILS.items():
+        print(f"  {'✔' if r >= s else '✘'} {usage} ≥ {s}:1 ({ref})")
+    sys.exit(0 if r >= 4.5 else 1)
+if len(args) != 1:
+    sys.exit(__doc__.strip())
+
+chemin = Path(args[0])
+if not chemin.is_file():
+    nom = re.sub(r"[^a-z0-9]+", "-", args[0].lower().translate(str.maketrans("àâäéèêëîïôöùûüç", "aaaeeeeiioouuuc"))).strip("-")
+    chemin = IDENTITES / f"{nom}.json"
+if not chemin.is_file():
+    sys.exit(f"contraste : fiche introuvable : {chemin}")
+fiche = json.loads(chemin.read_text())
+couleurs, paires = fiche.get("couleurs", {}), fiche.get("paires", [])
+if not paires:
+    sys.exit(f"contraste : la fiche {chemin.name} ne déclare aucune paire (champ paires)")
+echec = False
+for p in paires:
+    t, f, usage = p["texte"], p["fond"], p.get("usage", "texte")
+    if t not in couleurs or f not in couleurs:
+        print(f"✘ {t} sur {f} : rôle absent des couleurs de la fiche")
+        echec = True
+        continue
+    seuil, ref = SEUILS.get(usage, SEUILS["texte"])
+    r = rapport(couleur(couleurs[t]), couleur(couleurs[f]))
+    ok = r >= seuil
+    echec |= not ok
+    print(f"{'✔' if ok else '✘'} {t} ({couleurs[t]}) sur {f} ({couleurs[f]}) : {r:.2f}:1, {usage} ≥ {seuil}:1 ({ref})")
+sys.exit(1 if echec else 0)

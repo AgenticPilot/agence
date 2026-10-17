@@ -12,10 +12,16 @@
 #   maquette composant N "Écran" "Chemin/Nom" X Y [--texte T]
 #                                                       pose une copie liée du composant dans l'écran (X, Y relatifs à l'écran), relie le
 #                                                       fichier à sa bibliothèque ; --texte remplace le texte de son premier libellé
+#   maquette identite N                                 pose dans la bibliothèque locale du fichier les couleurs et les styles de texte de la
+#                                                       fiche d'identité du client du ticket (~/.config/memoire/pro/reference/identites/<client>.json)
+#   maquette texte N "Écran" "Contenu" X Y [--style S] [--largeur L] [--couleur C]
+#                                                       ajoute un texte libre ; style de l'échelle de la fiche (titre-1, titre-2, titre-3,
+#                                                       corps, legende ; corps par défaut), couleur « texte » de la fiche par défaut
+#   maquette remplir N "Écran" "Bloc" --couleur C       change la couleur d'un bloc
+#   Couleurs : celles de la liste ci-dessus, #RRGGBB, ou un rôle de la fiche d'identité du client (primaire, accent, fond, surface…).
 #   maquette bibliotheque FICHIER.penpot                importe une bibliothèque (export .penpot) dans le projet « Bibliothèques » de l'équipe
 #                                                       et la partage ; refusé si une bibliothèque du même nom existe (la remplacer casserait
 #                                                       les copies liées des maquettes)
-# Hors composants, le texte n'est pas géré : le nom du bloc porte le contenu (« Bouton Envoyer », « Erreur sous le champ (CA2) »).
 # Option --agent NOM, avant ou après la commande (ou variable MAQUETTE_AGENT) : jeton de l'agent, ~/.config/agents/<agent>/penpot.
 #   Seul le graphiste écrit ; les autres agents sont lecteurs (voir), Penpot refuse leurs écritures.
 # Jeton sans agent : ~/.config/penpot/jeton (une ligne, droits 600). Adresse API : PENPOT_URL, par défaut http://127.0.0.1:9001.
@@ -48,11 +54,8 @@ JETON_FICHIER = f"{MAISON}/.config/agents/{AGENT}/penpot" if AGENT else os.envir
 ECRITURES = {"create-project", "create-file", "update-file", "upload-file-media-object", "import-binfile", "link-file-to-library",
              "set-file-shared"}
 TICKET = f"{MAISON}/.local/bin/ticket"
-RACINE = "00000000-0000-0000-0000-000000000000"
-COULEURS = {"gris": "#E5E7EB", "clair": "#F9FAFB", "bleu": "#BFDBFE", "noir": "#111827", "rouge": "#FECACA", "vert": "#BBF7D0"}
-ECART = 40
-
-
+# Fiches d'identité des clients : mémoire de l'agence (écrites par le Directeur Artistique)
+IDENTITES = f"{MAISON}/.config/memoire/pro/reference/identites"
 def erreur(message):
     print(f"maquette : {message}", file=sys.stderr)
     sys.exit(1)
@@ -91,7 +94,7 @@ def ticket(*args):
 
 
 def champs_ticket(n):
-    return dict(l.split(" : ", 1) for l in ticket("voir", n).splitlines() if " : " in l)
+    return {k: str(v) for k, v in json.loads(ticket("json", n)).items()}
 
 
 def fichier_du_ticket(n):
@@ -216,6 +219,36 @@ def redimensionner(o, largeur):
     o["touched"] = sorted(set(o.get("touched", [])) | {"geometry-group"})
 
 
+def identite(client):
+    """Fiche d'identité du client (reference/identites/<client>.json de la mémoire de l'agence), ou None."""
+    nom = re.sub(r"[^a-z0-9]+", "-", client.lower().translate(str.maketrans("àâäéèêëîïôöùûüç", "aaaeeeeiioouuuc"))).strip("-")
+    chemin = f"{IDENTITES}/{nom}.json"
+    return json.load(open(chemin)) if os.path.isfile(chemin) else None
+
+
+def couleur_de(valeur, fiche):
+    c = (fiche or {}).get("couleurs", {}).get(valeur) or COULEURS.get(valeur, valeur)
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", c):
+        roles = ", ".join((fiche or {}).get("couleurs", {}))
+        erreur(f"couleur inconnue : {valeur} (possibles : {', '.join(COULEURS)}{', ' + roles if roles else ''}, ou #RRGGBB)")
+    return c
+
+
+def police(fiche, style):
+    """Police d'un style de l'échelle : famille « titres » pour titre-*, « texte » sinon ; Source Sans Pro sans fiche."""
+    t = (fiche or {}).get("typographies", {}).get("titres" if style.startswith("titre") else "texte", {})
+    famille, graisse = t.get("famille", "sourcesanspro"), int(t.get("graisse", 700 if style.startswith("titre") else 400))
+    taille = (fiche or {}).get("echelle", {}).get(style, {"titre-1": 40, "titre-2": 32, "titre-3": 24, "corps": 16, "legende": 14}.get(style))
+    if taille is None:
+        erreur(f"style inconnu : {style} (titre-1, titre-2, titre-3, corps, legende)")
+    ident = "sourcesanspro" if famille == "sourcesanspro" else "gfont-" + re.sub(r"[^a-z0-9]+", "-", famille.lower()).strip("-")
+    variante = "regular" if graisse == 400 else str(graisse)
+    if ident == "sourcesanspro":
+        variante = {400: "regular", 700: "bold"}.get(graisse, "regular")
+    return {"fontId": ident, "fontFamily": famille, "fontVariantId": variante, "fontSize": str(taille), "fontWeight": str(graisse),
+            "fontStyle": "normal"}
+
+
 def options(args, defauts):
     valeurs, reste = dict(defauts), []
     while args:
@@ -272,9 +305,7 @@ elif cmd == "bloc":
     if len(reste) != 7:
         erreur('usage : maquette bloc N "Écran" "Nom" X Y L H [--couleur C]')
     n, nom_ecran, nom, x, y, w, h = reste[0], reste[1], reste[2], *map(entier, reste[3:])
-    couleur = COULEURS.get(o["couleur"], o["couleur"])
-    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", couleur):
-        erreur(f"couleur inconnue : {o['couleur']} (possibles : {', '.join(COULEURS)}, ou #RRGGBB)")
+    couleur = couleur_de(o["couleur"], identite(champs_ticket(n).get("Client", "")))
     f, page, objets = fichier_du_ticket(n)
     e = next((e for e in ecrans(objets) if e["name"] == nom_ecran), None) \
         or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
@@ -323,6 +354,73 @@ elif cmd == "composant":
                         "changes": [{"type": "add-obj", "id": c["id"], "pageId": page, "frameId": c["frameId"], "parentId": c["parentId"],
                                      "obj": c} for c in copies]})
     print(f"composant « {chemin} » posé dans l'écran « {nom_ecran} » ({biblio['name']})")
+
+elif cmd == "identite":
+    if len(args) != 1:
+        erreur("usage : maquette identite N")
+    client = champs_ticket(args[0]).get("Client", "")
+    fiche = identite(client) or erreur(f"pas de fiche d'identité pour {client} ({IDENTITES}/, à établir par le Directeur Artistique)")
+    f, page, objets = fichier_du_ticket(args[0])
+    deja_c = {c["name"] for c in f["data"].get("colors", {}).values()}
+    deja_t = {t["name"] for t in f["data"].get("typographies", {}).values()}
+    changes = [{"type": "add-color", "color": {"id": str(uuid.uuid4()), "name": role, "path": f"Identité {client}", "color": valeur, "opacity": 1}}
+               for role, valeur in fiche.get("couleurs", {}).items() if role not in deja_c]
+    for style in fiche.get("echelle", {}):
+        if style not in deja_t:
+            p = police(fiche, style)
+            changes.append({"type": "add-typography", "typography": {
+                "id": str(uuid.uuid4()), "name": style, "path": f"Identité {client}", **p,
+                "lineHeight": "1.2" if style.startswith("titre") else "1.5", "letterSpacing": "0", "textTransform": "none"}})
+    if changes:
+        rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0), "changes": changes})
+    print(f"identité de {client} : {sum(c['type'] == 'add-color' for c in changes)} couleurs, "
+          f"{sum(c['type'] == 'add-typography' for c in changes)} styles de texte ajoutés au fichier du ticket {args[0]}")
+
+elif cmd == "texte":
+    o, reste = options(args, {"style": "corps", "largeur": None, "couleur": "texte"})
+    if len(reste) != 5:
+        erreur('usage : maquette texte N "Écran" "Contenu" X Y [--style S] [--largeur L] [--couleur C]')
+    n, nom_ecran, contenu, x, y = reste[0], reste[1], reste[2], entier(reste[3]), entier(reste[4])
+    fiche = identite(champs_ticket(n).get("Client", ""))
+    couleur = couleur_de(o["couleur"], fiche) if o["couleur"] != "texte" or fiche else COULEURS["noir"]
+    p = police(fiche, o["style"])
+    f, page, objets = fichier_du_ticket(n)
+    e = next((e for e in ecrans(objets) if e["name"] == nom_ecran), None) \
+        or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
+    # Hauteur estimée par un retour à la ligne mot à mot (chasse moyenne : 0,62 em en titre gras, 0,52 em en texte courant)
+    taille, titre = float(p["fontSize"]), o["style"].startswith("titre")
+    chasse = taille * (0.62 if titre else 0.52)
+    largeur = entier(o["largeur"]) if o["largeur"] else min(round(len(contenu) * chasse) + 4, e["width"] - x)
+    lignes, courante = 1, 0
+    for mot in contenu.split():
+        besoin = len(mot) * chasse + (chasse if courante else 0)
+        if courante and courante + besoin > largeur:
+            lignes, courante = lignes + 1, len(mot) * chasse
+        else:
+            courante += besoin
+    hauteur = round(lignes * taille * (1.2 if titre else 1.5))
+    remplissage = [{"fillColor": couleur, "fillOpacity": 1}]
+    t = forme(str(uuid.uuid4()), "text", contenu[:60], e["x"] + x, e["y"] + y, largeur, hauteur, e["id"], couleur)
+    t.pop("rx"); t.pop("ry")
+    t.update({"fills": [], "growType": "auto-height", "content": {"type": "root", "children": [{"type": "paragraph-set", "children": [
+        {"type": "paragraph", **p, "fills": remplissage, "children": [{"text": contenu, **p, "fills": remplissage}]}]}]}})
+    ajouter(f, page, t)
+    print(f"texte « {contenu[:40]} » ({o['style']}) ajouté à l'écran « {nom_ecran} »")
+
+elif cmd == "remplir":
+    o, reste = options(args, {"couleur": None})
+    if len(reste) != 3 or not o["couleur"]:
+        erreur('usage : maquette remplir N "Écran" "Bloc" --couleur C')
+    n, nom_ecran, nom_bloc = reste
+    couleur = couleur_de(o["couleur"], identite(champs_ticket(n).get("Client", "")))
+    f, page, objets = fichier_du_ticket(n)
+    e = next((e for e in ecrans(objets) if e["name"] == nom_ecran), None) or erreur(f"écran introuvable : {nom_ecran}")
+    b = next((b for b in objets.values() if b.get("parentId") == e["id"] and b["name"] == nom_bloc), None) \
+        or erreur(f"bloc introuvable dans « {nom_ecran} » : {nom_bloc}")
+    rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0), "changes": [
+        {"type": "mod-obj", "id": b["id"], "pageId": page, "operations": [{"type": "set", "attr": "fills",
+                                                                         "val": [{"fillColor": couleur, "fillOpacity": 1}]}]}]})
+    print(f"bloc « {nom_bloc} » : {couleur}")
 
 elif cmd == "bibliotheque":
     if len(args) != 1:

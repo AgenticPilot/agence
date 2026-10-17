@@ -12,7 +12,7 @@ set -uo pipefail
 [ -f ~/.config/agence/agence.conf ] && . ~/.config/agence/agence.conf
 DONNEES="${DONNEES_SERVICES:-$HOME/services}"
 COURRIEL="${COURRIEL:-admin@outils.local}"
-read -r -a AGENTS <<< "${AGENTS_OUTILS:-cadreur dev-front dev-back gardien controleur-visuel explorateur graphiste}"
+read -r -a AGENTS <<< "${AGENTS_OUTILS:-cadreur dev-front dev-back gardien controleur-visuel explorateur graphiste directeur-artistique intendant}"
 J='Content-Type: application/json'
 
 vert()  { printf '\033[1;32m%s\033[0m\n' "$*"; }
