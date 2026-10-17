@@ -1,0 +1,47 @@
+{
+  "_lisez-moi": "Demandes clients fictives pour recetter le cadrage : chacune est écrite brute, comme un client l'enverrait, et cache un piège précis (champ piege, jamais envoyé dans le ticket). Créées par recette-cadrage, rejouables.",
+  "recette": [
+    {
+      "client": "Radio Tuira",
+      "priorite": "Normale",
+      "titre": "FICTIF : Ajouter un bouton pour réécouter les émissions",
+      "description": "Bonjour, nos auditeurs nous écrivent qu'ils ratent les émissions du matin. Pouvez-vous ajouter un gros bouton « Réécouter » sur la page d'accueil, à côté du lecteur du direct ? Merci, Sandrine (communication).",
+      "piege": "Besoin caché derrière une solution : le vrai problème est l'accès aux podcasts déjà publiés (où, combien de temps, droits de diffusion), pas un bouton."
+    },
+    {
+      "client": "Repamoto",
+      "priorite": "Haute",
+      "titre": "FICTIF : Permettre la prise de rendez-vous atelier en ligne",
+      "description": "On veut que les clients puissent réserver un créneau atelier depuis le site (révision, pneus, diagnostic). Le garage est fermé le lundi. Il faut qu'on reçoive un mail à chaque réservation. Si possible avant le salon de la moto.",
+      "piege": "Front et back : modèle de données des créneaux, concurrence sur un même créneau, cas d'erreur et cas vide (aucun créneau), données personnelles, échéance floue."
+    },
+    {
+      "client": "Cosidam",
+      "priorite": "Normale",
+      "titre": "FICTIF : Accélérer le filtre du catalogue",
+      "description": "Le filtre des produits est lent, surtout sur téléphone. Les commerciaux disent que ça rame quand on coche plusieurs cases. C'est très gênant en rendez-vous client.",
+      "piege": "Performance sans chiffre : le cadrage doit mesurer (INP, temps de réponse de l'API) et fixer des critères chiffrés (cwv inp), pas promettre « plus rapide »."
+    },
+    {
+      "client": "TID e-shop",
+      "priorite": "Normale",
+      "titre": "FICTIF : Refondre la fiche produit",
+      "description": "La fiche produit fait vieillotte à côté des concurrents. On aimerait quelque chose de plus moderne, avec de grandes photos, les avis clients et le bouton panier toujours visible. On a une charte depuis l'an dernier.",
+      "piege": "Passage par le Directeur Artistique et le Graphiste : identité à reprendre de la charte, maquette avant code, avis clients = donnée à sourcer, bouton collant et accessibilité."
+    },
+    {
+      "client": "Circuit Center",
+      "priorite": "Haute",
+      "titre": "FICTIF : Rendre le site accessible",
+      "description": "Un client nous a dit que le site n'était pas accessible et qu'on risquait une amende. Il faut que le site soit accessible rapidement. Merci de nous dire ce qu'il faut faire.",
+      "piege": "Demande floue et juridique : ramener à un audit RGAA sur un échantillon de pages, des critères numérotés (referentiel rgaa), une déclaration d'accessibilité ; ne pas promettre la conformité."
+    },
+    {
+      "client": "Batagora",
+      "priorite": "Normale",
+      "titre": "FICTIF : Exporter la liste des chantiers",
+      "description": "Les conducteurs de travaux veulent exporter tous les chantiers en CSV avec les coordonnées des clients et des sous-traitants, pour les ouvrir dans Excel. Tout le monde dans la boîte doit pouvoir le faire.",
+      "piege": "Sécurité et RGPD : droits d'accès (« tout le monde »), données personnelles exportées, injection de formules CSV (asvs), minimisation (rgpd)."
+    }
+  ]
+}

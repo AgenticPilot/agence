@@ -1,0 +1,51 @@
+#!/usr/bin/env python3
+"""chantier-agence : prépare le chantier interne « identité et site de l'agence », non facturable, terrain d'entraînement.
+
+  chantier-agence            crée ce qui manque, puis les tickets du jeu « agence » (recette-cadrage --jeu agence)
+  chantier-agence --essai    dit ce qui serait créé, sans rien écrire
+
+Kimai : projet « Site de l'agence » du client Agence, non facturable. Forgejo : organisation site-agence et dépôt vide
+site-agence (le Dev Front l'initialise au ticket prévu). Paperclip : projet « Agence », espace de travail = ce dépôt.
+Penpot : rien d'avance (le Graphiste crée le fichier par maquette creer). Relançable : ce qui existe est gardé. Lancé par Humain :
+il utilise les jetons d'administration des outils.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ICI = Path(os.path.realpath(__file__)).parent.parent
+sys.path.insert(0, str(ICI / "lib"))
+from agence_api import MACHINE, forgejo, forgejo_existe, forgejo_organisation, kimai, paperclip_projet  # noqa: E402
+
+ESSAI = "--essai" in sys.argv
+CLIENT, PROJET, ORGA = "Agence", "Site de l'agence", "site-agence"
+
+clients = {c["name"]: c["id"] for c in kimai("GET", "customers")}
+if CLIENT not in clients:
+    sys.exit("chantier-agence : client Kimai « Agence » absent (donnees-fictives le crée)")
+if any(p["customer"] == clients[CLIENT] and p["name"] == PROJET for p in kimai("GET", "projects")):
+    print(f"Kimai : projet « {PROJET} » déjà là")
+elif ESSAI:
+    print(f"[essai] Kimai : projet « {PROJET} » (client Agence, non facturable)")
+else:
+    kimai("POST", "projects", {"name": PROJET, "customer": clients[CLIENT], "visible": True, "billable": False, "globalActivities": True})
+    print(f"Kimai : projet « {PROJET} » créé, non facturable")
+
+depot = f"http://{MACHINE}:3030/{ORGA}/{ORGA}"
+if forgejo_existe(f"repos/{ORGA}/{ORGA}"):
+    print(f"Forgejo : dépôt {ORGA}/{ORGA} déjà là")
+elif ESSAI:
+    print(f"[essai] Forgejo : organisation {ORGA}, dépôt vide {ORGA}")
+else:
+    forgejo_organisation(ORGA, "Agence (site interne)")
+    forgejo("POST", f"orgs/{ORGA}/repos", {"name": ORGA, "private": True, "auto_init": True, "default_branch": "main",
+                                           "description": "Site de l'agence : vitrine RGAA AA, RGESN, Core Web Vitals au vert"})
+    print(f"Forgejo : dépôt {depot} créé")
+
+if ESSAI:
+    print(f"[essai] Paperclip : projet « {CLIENT} », espace de travail {depot}.git")
+else:
+    print(f"Paperclip : {paperclip_projet(CLIENT, depot)}")
+    subprocess.run([str(ICI / "outils/recette-cadrage"), "--jeu", "agence"], check=False)

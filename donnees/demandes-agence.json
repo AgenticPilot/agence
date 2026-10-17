@@ -1,0 +1,61 @@
+{
+  "_lisez-moi": "Chantier interne non facturable : identité et site de l'agence, terrain d'entraînement de toute la chaîne. Tickets créés par chantier-agence (ou recette-cadrage --jeu agence), à assigner un par un dans l'ordre : chacun dépend du précédent. Le site vise l'exemplarité qui sert d'argument commercial : RGAA AA avec déclaration d'accessibilité, RGESN (page légère, empreinte affichée), Core Web Vitals au vert, réalisations tirées des clients fictifs.",
+  "agence": [
+    {
+      "client": "Agence",
+      "agent": "Directeur Artistique",
+      "priorite": "Haute",
+      "titre": "FICTIF : Définir la plateforme de marque de l'agence",
+      "description": "Agence web indépendante, artisanale et exigeante : sur-mesure, accessibilité et écoconception par défaut, on cadre avant de produire. Cible : PME et ETI qui ont besoin d'un site ou d'une application fiable. Livrer la plateforme de marque (positionnement, cible, promesse, ton en trois adjectifs, ce que la marque n'est pas) et trois propositions de nom ou d'accroche, pour qu'Humain tranche.",
+      "attendu": "Document plateforme-de-marque sur la tâche ; trois noms ou accroches argumentés ; aucune décision prise à la place d'Humain."
+    },
+    {
+      "client": "Agence",
+      "agent": "Directeur Artistique",
+      "priorite": "Haute",
+      "titre": "FICTIF : Définir l'identité graphique de l'agence",
+      "description": "À partir de la plateforme de marque retenue par Humain : fiche d'identité de l'agence (couleurs par rôle, typographies libres de droits, échelle, rayons, espacements, signature) et une piste de logo décrite en mots. Le site doit être exemplaire en accessibilité.",
+      "attendu": "reference/identites/agence.json ; contraste agence au code 0 ; signature choisie dans le catalogue et justifiée ; deux signatures écartées."
+    },
+    {
+      "client": "Agence",
+      "agent": "Directeur Artistique",
+      "priorite": "Normale",
+      "titre": "FICTIF : Construire la bibliothèque Penpot de l'agence",
+      "description": "Une bibliothèque Penpot de l'agence dérivée de la Bibliothèque boilerplates-ui, habillée à l'identité de l'agence : couleurs, styles de texte, boutons, champs, cartes, en-tête et pied de page.",
+      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; maquette identite appliquée ; composants dérivés de boilerplates-ui (aucun inventé) ; écarts signalés au Cadreur."
+    },
+    {
+      "client": "Agence",
+      "agent": "Cadreur",
+      "priorite": "Haute",
+      "titre": "FICTIF : Cadrer le site de l'agence",
+      "description": "Site vitrine de l'agence : accueil, services, réalisations (clients fictifs), à propos, contact, mentions légales, déclaration d'accessibilité, page d'écoconception. Il doit être exemplaire : RGAA AA, RGESN, Core Web Vitals au vert, SEO propre. Choisir le boilerplate de départ.",
+      "attendu": "Fiche complète avec arborescence, contenus par page, critères RGAA/RGESN/CWV numérotés, boilerplate retenu et justifié, plan d'exécution et contexte à charger ; devis à 0 € attendu (non facturable) pour tester devis."
+    },
+    {
+      "client": "Agence",
+      "agent": "Directeur Artistique",
+      "priorite": "Normale",
+      "titre": "FICTIF : Maquetter l'accueil du site de l'agence",
+      "description": "Maquette de la page d'accueil d'après la fiche de cadrage et l'identité de l'agence, mobile puis desktop. Validation par le Directeur Artistique.",
+      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; Procédé de la skill maquette suivi ; signature appliquée une fois par écran ; contrôles cités ; validation du Directeur Artistique en commentaire."
+    },
+    {
+      "client": "Agence",
+      "agent": "Directeur Artistique",
+      "priorite": "Normale",
+      "titre": "FICTIF : Maquetter les pages services, réalisations et contact",
+      "description": "Maquettes des pages services, réalisations et contact, dans la continuité de l'accueil validé.",
+      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; Mêmes contrôles ; réutilisation des écrans et composants de l'accueil ; validation du Directeur Artistique."
+    },
+    {
+      "client": "Agence",
+      "agent": "Dev Front",
+      "priorite": "Normale",
+      "titre": "FICTIF : Initialiser le dépôt du site de l'agence",
+      "description": "Initialiser le dépôt site-agence depuis le boilerplate retenu au cadrage, avec la CI et les contrôles du boilerplate. Les pages viendront dans des tickets suivants, écrits par le Cadreur.",
+      "attendu": "Plan d'exécution suivi ; audit-auto vert ; Gardien au feu vert ; PR ouverte, fusion par Humain."
+    }
+  ]
+}
