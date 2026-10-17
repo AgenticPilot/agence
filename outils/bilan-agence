@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""bilan-agence : chiffres de la semaine de l'agence, calculés sans modèle, pour l'intendant et pour Humain.
+
+  bilan-agence                    7 derniers jours
+  bilan-agence --depuis AAAA-MM-JJ
+
+Rend un rapport Markdown court :
+- par agent : runs, jetons et coût API relevés par Paperclip, heures et montant facturables (Kimai, temps relevés par temps-agents) ;
+- la marge : brute (facturé contre coût API des agents qui facturent) et nette (après agents internes et temps non facturable
+  d'Humain), contre celle de donnees/tarifs.conf ;
+- par ticket : estimé contre passé (Teable, après `ticket synchro`), écart signalé au-delà de 30 % ;
+- le temps non facturable (client Agence) à part ;
+- les agents au-delà de leur plafond de contexte (contexte-agents).
+Lecture seule : rien n'est écrit nulle part. Jetons : ~/.config/kimai/jeton. Adresses : KIMAI_URL, PAPERCLIP_URL.
+"""
+import datetime as dt
+import json
+import os
+import pwd
+import subprocess
+import sys
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+
+MAISON = Path(os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir)
+ICI = next(d for d in (Path(os.path.realpath(__file__)).parent.parent, MAISON / "Documents/dev/agence") if (d / "donnees").is_dir())
+KIMAI = os.environ.get("KIMAI_URL", "http://127.0.0.1:8010") + "/api"
+PAPERCLIP = os.environ.get("PAPERCLIP_URL", "http://127.0.0.1:3101") + "/api"
+ECART = 0.30
+
+
+def appel(url, entetes=None):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json", **(entetes or {})}), timeout=30) as r:
+        return json.load(r)
+
+
+def kimai(chemin):
+    return appel(f"{KIMAI}/{chemin}", {"Authorization": "Bearer " + (MAISON / ".config/kimai/jeton").read_text().strip()})
+
+
+depuis = dt.date.today() - dt.timedelta(days=7)
+if "--depuis" in sys.argv:
+    depuis = dt.date.fromisoformat(sys.argv[sys.argv.index("--depuis") + 1])
+lignes = [f"# Bilan de l'agence depuis le {depuis:%d/%m/%Y}", ""]
+
+# Réglages : marge et agents internes
+marge_conf, internes = 0.0, set()
+for ligne in (ICI / "donnees/tarifs.conf").read_text().splitlines():
+    c = ligne.split("#")[0].split()
+    if c[:1] == ["marge"]:
+        marge_conf = float(c[1]) / 100
+    elif c[:1] == ["interne"]:
+        internes |= set(c[1:])
+try:   # taux BCE en cache, écrit par temps-agents (1 € = x $)
+    usd_par_eur = json.loads((MAISON / ".local/state/agence/taux-bce.json").read_text())["taux"]
+except (OSError, ValueError, KeyError):
+    usd_par_eur = None
+
+# Paperclip : runs, jetons et coût API par agent (relevés par run)
+orga = next(c["id"] for c in appel(f"{PAPERCLIP}/companies") if c["name"] == "Agence" and c["status"] != "archived")
+agents_pc = {a["id"]: a["urlKey"] for a in appel(f"{PAPERCLIP}/companies/{orga}/agents")}
+par_agent = defaultdict(lambda: {"runs": 0, "entree": 0, "cache": 0, "sortie": 0, "usd": 0.0})
+for r in appel(f"{PAPERCLIP}/companies/{orga}/heartbeat-runs?limit=1000"):
+    if not r.get("startedAt") or r["startedAt"][:10] < depuis.isoformat():
+        continue
+    u, a = r.get("usageJson") or {}, par_agent[{"contr-leur-visuel": "controleur-visuel"}.get(agents_pc.get(r["agentId"], "?"), agents_pc.get(r["agentId"], "?"))]
+    a["runs"] += 1
+    a["entree"] += u.get("inputTokens") or 0
+    a["cache"] += u.get("cachedInputTokens") or 0
+    a["sortie"] += u.get("outputTokens") or 0
+    a["usd"] += float(u.get("costUsd") or 0)
+
+# Kimai : heures et montant par utilisateur, facturable ou non
+temps = kimai(f"timesheets?user=all&begin={depuis.isoformat()}T00:00:00&size=1000&full=true")
+heures, montant, interne, releve = defaultdict(float), defaultdict(float), defaultdict(float), defaultdict(float)
+for t in temps:
+    if not t.get("end"):
+        continue
+    u = t["user"]["username"] if isinstance(t.get("user"), dict) else str(t.get("user"))
+    client = ((t.get("project") or {}).get("customer") or {}).get("name", "")
+    h = (t.get("duration") or 0) / 3600
+    if client == "Agence" or not t.get("billable", True):
+        interne[u] += h
+    else:
+        heures[u] += h
+        montant[u] += t.get("rate") or 0
+        if "(run " in (t.get("description") or ""):   # temps relevé depuis un run (temps-agents), seul comparable au coût API
+            releve[u] += t.get("rate") or 0
+
+lignes += ["## Agents", "", "| Agent | Runs | Jetons entrée / cache / sortie | Coût API | Heures facturables | Montant facturé |", "|---|---|---|---|---|---|"]
+for u in sorted(set(par_agent) | {u for u in heures if u != "admin"}):
+    a = par_agent.get(u, {"runs": 0, "entree": 0, "cache": 0, "sortie": 0, "usd": 0.0})
+    eur = f" ({a['usd'] / usd_par_eur:.2f} €)" if usd_par_eur else ""
+    lignes.append(f"| {u}{' (interne)' if u in internes else ''} | {a['runs']} | {a['entree']:,} / {a['cache']:,} / {a['sortie']:,} "
+                  f"| {a['usd']:.2f} ${eur} | {heures[u]:.2f} h | {montant[u]:.2f} € |".replace(",", " "))
+if interne:
+    lignes += ["", "**Non facturable** (client Agence) : " + ", ".join(f"{u} {h:.2f} h" for u, h in sorted(interne.items()))]
+
+# Marge : brute sur les agents qui facturent, nette après agents internes et temps non facturable d'Humain (au taux général)
+taux_humain = next((t["rate"] for a in kimai("activities?visible=3") if a["name"] == "Développement"
+                    for t in kimai(f"activities/{a['id']}/rates") if t.get("user") is None), 0)
+facture = sum(releve.values())
+if usd_par_eur and facture > 0:
+    cout_factures = sum(a["usd"] for u, a in par_agent.items() if u not in internes) / usd_par_eur
+    cout_internes = sum(a["usd"] for u, a in par_agent.items() if u in internes) / usd_par_eur + interne.get("admin", 0) * taux_humain
+    brute = facture / cout_factures - 1 if cout_factures else 0
+    nette = (facture - cout_factures - cout_internes) / facture
+    lignes += ["", f"**Marge** (temps relevés depuis les runs) : {facture:.2f} € facturés pour {cout_factures:.2f} € de coût API, soit {brute:.0%} de marge brute "
+               f"({marge_conf:.0%} prévus) ; nette {nette:.0%} après {cout_internes:.2f} € d'agents internes et de temps non facturable d'Humain. "
+               + ("Aucun temps non facturable d'Humain saisi : la supervision n'est pas comptée." if not interne.get("admin")
+                  else "Marge nette négative : relever la marge de donnees/tarifs.conf." if nette < 0 else "")]
+else:
+    lignes += ["", "**Marge** : aucun temps relevé depuis un run sur la période (ou taux BCE pas encore en cache)."]
+
+# Pilotage et relecture : lignes des factures du mois ; part de la personne = montant ÷ (1 + marge-humain), contre le salaire minimal
+tarifs = {c[0]: float(c[1]) for c in (l.split("#")[0].split() for l in (ICI / "donnees/tarifs.conf").read_text().splitlines())
+          if len(c) == 2 and c[0] != "interne"}
+minimum = tarifs.get("salaire-minimal-net", 0) * tarifs.get("coefficient-employeur", 1)
+mois = dt.date.today().strftime("%Y-%m")
+try:
+    dj = {"DOLAPIKEY": (MAISON / ".config/dolibarr/jeton").read_text().strip()}
+    factures = appel(os.environ.get("DOLIBARR_URL", "http://127.0.0.1:8020") + "/api/index.php/invoices?limit=500", dj)
+except Exception:
+    factures = []
+pilotage = sum(float(l.get("total_ht") or 0) for f in factures if f.get("statut") != "3"
+               and dt.date.fromtimestamp(int(f.get("date") or 0)).strftime("%Y-%m") == mois
+               for l in f.get("lines", []) if (l.get("desc") or "").startswith("Pilotage :")
+               or (l.get("desc") or "").startswith("Relecture et validation"))
+paye = pilotage / (1 + tarifs.get("marge-humain", 0) / 100)
+lignes += ["", f"**Pilotage et relecture ({mois})** : {pilotage:.2f} € HT facturés, dont {paye:.2f} € pour la personne et "
+           f"{pilotage - paye:.2f} € de marge ; {minimum and paye / minimum:.0%} du coût employeur du salaire minimal ({minimum:.0f} €)."]
+
+# Teable : estimé contre passé
+sortie = subprocess.run([str(ICI / "outils/ticket"), "liste", "--statut", "Fait"], capture_output=True, text=True).stdout + \
+         subprocess.run([str(ICI / "outils/ticket"), "liste"], capture_output=True, text=True).stdout
+ecarts = []
+for n in sorted({l.split("\t")[0] for l in sortie.splitlines() if l.strip()}, key=int):
+    f = {k: str(v) for k, v in json.loads(subprocess.run([str(ICI / "outils/ticket"), "json", n], capture_output=True, text=True).stdout or "{}").items()}
+    try:
+        estime, passe = float(f.get("Temps estimé (h)", "")), float(f.get("Temps passé (h)", ""))
+    except ValueError:
+        continue
+    if estime > 0 and passe > 0:   # passé nul : ticket pas encore commencé
+        e = (passe - estime) / estime
+        ecarts.append((n, f.get("Client", ""), estime, passe, e))
+lignes += ["", "## Estimé contre passé", ""]
+if ecarts:
+    lignes += ["| Ticket | Client | Estimé | Passé | Écart |", "|---|---|---|---|---|"]
+    lignes += [f"| #{n} | {c} | {es:g} h | {pa:g} h | {e:+.0%}{' ⚠' if abs(e) > ECART else ''} |" for n, c, es, pa, e in ecarts]
+    hors = sum(abs(e) > ECART for *_, e in ecarts)
+    lignes.append(f"\n{hors} ticket(s) sur {len(ecarts)} au-delà de ±{ECART:.0%} : leçon à porter dans la fiche du dépôt.")
+else:
+    lignes.append("Aucun ticket avec estimé et passé (lancer `ticket synchro` pour recalculer le passé depuis Kimai).")
+
+# Contexte des agents
+ctx = subprocess.run([str(ICI / "outils/contexte-agents"), "--verifier"], capture_output=True, text=True)
+lignes += ["", "## Contexte injecté", ""]
+alertes = [l for l in ctx.stdout.splitlines() if "⚠" in l]
+lignes += alertes or ["Tous les agents sous leur plafond (" + ctx.stdout.splitlines()[-1].split()[-1] + " octets au total)."]
+lignes += ["", "Non mesurés ici : retours au Cadreur et allers-retours avec le Gardien (à lire dans les tâches Paperclip)."]
+print("\n".join(lignes))
