@@ -117,6 +117,22 @@
      "color": "blueLight2"
     },
     {
+     "name": "Cadrage",
+     "color": "purpleLight1"
+    },
+    {
+     "name": "Retour client",
+     "color": "orangeLight2"
+    },
+    {
+     "name": "Retour agence",
+     "color": "yellowLight2"
+    },
+    {
+     "name": "Devis à valider",
+     "color": "cyanLight2"
+    },
+    {
      "id": "chogTtcTSof",
      "name": "En cours",
      "color": "blueLight1"
@@ -125,6 +141,10 @@
      "id": "choiTpnlLeK",
      "name": "En relecture",
      "color": "blueBright"
+    },
+    {
+     "name": "Validé client",
+     "color": "greenDark1"
     },
     {
      "id": "chojhCOaaOx",
@@ -206,9 +226,22 @@
      "id": "choTGi6feLz",
      "name": "Explorateur",
      "color": "cyanLight1"
+    },
+    {
+     "name": "Intendant",
+     "color": "cyanLight1"
+    },
+    {
+     "name": "Graphiste",
+     "color": "tealLight1"
+    },
+    {
+     "name": "Directeur Artistique",
+     "color": "yellowLight1"
     }
    ]
-  }
+  },
+  "interne": true
  },
  {
   "id": "fldXw5jrhg69y0OsAOP",
@@ -295,7 +328,8 @@
   "cellValueType": "string",
   "dbFieldType": "TEXT",
   "type": "singleLineText",
-  "options": {}
+  "options": {},
+  "interne": true
  },
  {
   "id": "fld0LPcPL8tjAeW5PBW",
@@ -320,7 +354,8 @@
   "cellValueType": "string",
   "dbFieldType": "TEXT",
   "type": "singleLineText",
-  "options": {}
+  "options": {},
+  "interne": true
  },
  {
   "id": "fld12Lc8tW1Gtnl2ZM9",
@@ -360,7 +395,8 @@
   "cellValueType": "string",
   "dbFieldType": "TEXT",
   "type": "singleLineText",
-  "options": {}
+  "options": {},
+  "interne": true
  },
  {
   "id": "fld3k8Fk46xGrMEghvm",
@@ -371,13 +407,79 @@
   "cellValueType": "string",
   "dbFieldType": "TEXT",
   "type": "longText",
-  "options": {}
+  "options": {},
+  "interne": true
  },
  {
   "id": "fldCodeSource",
   "name": "Code source",
   "type": "singleLineText",
   "options": {},
-  "description": "Lien vers le code à relire : dépôt ouvert dans code-server, ou comparaison de commits"
+  "description": "Lien vers le code à relire : dépôt ouvert dans code-server, ou comparaison de commits",
+  "interne": true
+ },
+ {
+  "name": "Tâche Paperclip",
+  "type": "singleLineText",
+  "options": {},
+  "description": "Adresse de la tâche Paperclip créée par l'aiguillage quand le ticket est assigné au Cadreur",
+  "interne": true
+ },
+ {
+  "name": "Facturation",
+  "type": "singleSelect",
+  "options": {
+   "choices": [
+    {
+     "name": "Forfait",
+     "color": "orangeLight1"
+    },
+    {
+     "name": "Réel",
+     "color": "grayLight1"
+    }
+   ]
+  },
+  "description": "Forfait : facturé au montant du devis. Réel : le devis est une estimation, facturé au temps passé."
+ },
+ {
+  "name": "Devis",
+  "type": "singleLineText",
+  "options": {},
+  "description": "Adresse du devis Dolibarr, écrite par l'outil devis",
+  "interne": true
+ },
+ {
+  "name": "Facture",
+  "type": "singleLineText",
+  "options": {},
+  "description": "Adresse du brouillon de facture Dolibarr, écrit par l'aiguillage quand le ticket passe en « Validé client »",
+  "interne": true
+ },
+ {
+  "name": "Questions",
+  "type": "longText",
+  "options": {},
+  "description": "Questions de l'agence au client sur la demande, écrites par le Cadreur ; le ticket passe en « Retour client »"
+ },
+ {
+  "name": "Réponses",
+  "type": "longText",
+  "options": {},
+  "description": "Réponses du client aux questions ; le ticket passe en « Retour agence »"
+ },
+ {
+  "name": "Cadrage",
+  "type": "longText",
+  "options": {},
+  "description": "Fiche de cadrage de l'agence (interne), recopiée par l'aiguillage",
+  "interne": true
+ },
+ {
+  "name": "Journal",
+  "type": "longText",
+  "options": {},
+  "description": "Journal des sessions des agents (interne) : une ligne par run, écrite par l'aiguillage",
+  "interne": true
  }
 ]

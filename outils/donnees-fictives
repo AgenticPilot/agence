@@ -285,6 +285,48 @@ def penpot_sites_clients(equipe, projets):
 SYSTEME = {"createdTime", "lastModifiedTime", "autoNumber"}
 
 
+def teable_schema(tid):
+    """Table déjà créée : ajoute les champs et les valeurs de liste de fields.json qui lui manquent, sans rien retirer."""
+    existants = {c["name"]: c for c in teable("GET", f"table/{tid}/field")}
+    for c in lire("teable/fields.json"):
+        if c["type"] in SYSTEME:
+            continue
+        if c["name"] not in existants:
+            teable("POST", f"table/{tid}/field", {"name": c["name"], "type": c["type"], "options": c.get("options") or {},
+                                                  "description": c.get("description")})
+            print(f"Teable : champ « {c['name']} » ajouté")
+            continue
+        voulus = [x["name"] for x in (c.get("options") or {}).get("choices", [])]
+        actuels = (existants[c["name"]].get("options") or {}).get("choices", [])
+        manquants = [x for x in c["options"]["choices"] if x["name"] not in {a["name"] for a in actuels}] if voulus else []
+        par_nom = {a["name"]: a for a in actuels}
+        desordre = voulus and [a["name"] for a in actuels if a["name"] in voulus] != [n for n in voulus if n in par_nom]
+        if manquants or desordre:   # valeurs dans l'ordre de fields.json (identifiants gardés), puis celles ajoutées à la main
+            choix = [({"id": par_nom[x["name"]]["id"], "name": x["name"], "color": par_nom[x["name"]]["color"]} if x["name"] in par_nom
+                      else {"name": x["name"], "color": x["color"]}) for x in c["options"]["choices"]] + \
+                    [{"id": a["id"], "name": a["name"], "color": a["color"]} for a in actuels if a["name"] not in voulus]
+            # Les options d'un champ ne changent que par conversion (même type, nouvelles valeurs) ; PATCH ne touche que nom et description
+            teable("PUT", f"table/{tid}/field/{existants[c['name']]['id']}/convert",
+                   {"type": c["type"], "options": {**existants[c["name"]]["options"], "choices": choix}})
+            print(f"Teable : valeurs de « {c['name']} » à jour ({', '.join(x['name'] for x in manquants) or 'ordre'})")
+
+
+    # Formulaire interne « Nouvelle demande » (non partagé) : saisir un ticket sans passer par la grille
+    champs_table = {c["name"]: c["id"] for c in teable("GET", f"table/{tid}/field")}
+    if not any(v["name"] == "Nouvelle demande" for v in teable("GET", f"table/{tid}/view")):
+        formulaire = teable("POST", f"table/{tid}/view", {"name": "Nouvelle demande", "type": "form"})
+        visibles = {"Titre": True, "Client": True, "Description": True, "Priorité": False, "Échéance": False, "Assigné à": False}
+        teable("PUT", f"table/{tid}/view/{formulaire['id']}/column-meta",
+               [{"fieldId": i, "columnMeta": {"visible": n in visibles, "required": visibles.get(n, False)}} for n, i in champs_table.items()])
+        print("Teable : formulaire « Nouvelle demande » créé")
+    # Vue « Tous les tickets » groupée par client (un client = un projet)
+    client = next(c["id"] for c in teable("GET", f"table/{tid}/field") if c["name"] == "Client")
+    vue = next((v for v in teable("GET", f"table/{tid}/view") if v["name"] == "Tous les tickets"), None)
+    if vue and not vue.get("group"):
+        teable("PUT", f"table/{tid}/view/{vue['id']}/group", {"group": [{"fieldId": client, "order": "asc"}]})
+        print("Teable : « Tous les tickets » groupée par client")
+
+
 def teable_donnees(liens):
     espaces = {e["name"]: e["id"] for e in teable("GET", "space")}
     if "Agence" not in espaces:
@@ -294,6 +336,7 @@ def teable_donnees(liens):
         bases["Production"] = teable("POST", "base", {"spaceId": espaces["Agence"], "name": "Production"})["id"]
     tables = {t["name"]: t["id"] for t in teable("GET", f"base/{bases['Production']}/table")}
     if "Tickets" in tables:
+        teable_schema(tables["Tickets"])
         print("Teable : table Tickets déjà là, rien de recréé")
         return
     champs = []

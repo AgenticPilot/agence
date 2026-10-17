@@ -2,20 +2,32 @@
 # ticket : tickets de production dans Teable (table « Tickets » de la base « Production »), pour moi et les agents.
 #   ticket liste [--statut S] [--client C] [--agent A]   tickets non faits (ou filtrés), triés par numéro
 #   ticket voir N                                       détail du ticket numéro N, avec son adresse Teable (à citer dans la PR)
+#   ticket json N                                       ses champs en JSON, adresse comprise (pour les outils)
 #   ticket creer --titre T --client C [--priorite P] [--agent A] [--description D] [--echeance AAAA-MM-JJ] [--estime H]
 #                [--specs S] [--ca "CA1. …"] [--hors H] [--maquette URL] [--code URL]
 #                                                       crée un ticket « À faire », affiche son numéro (rédaction : règle redaction.md des agents de l'agence)
-#   ticket modifier N [--titre T] [--description D] [--specs S] [--ca "CA1. …"] [--hors H] [--priorite P]
+#   ticket modifier N [--titre T] [--description D] [--specs S] [--ca "CA1. …"] [--hors H] [--priorite P] [--facturation Forfait|Réel]
+#                [--questions Q] [--reponses R] [--cadrage C]     Questions et Réponses sont visibles du client, Cadrage est interne
 #                [--echeance AAAA-MM-JJ] [--estime H]       remplace les champs donnés, laisse les autres
-#   ticket statut N S                                   change le statut : « À faire », « En cours », « En relecture », « Fait »
+#   ticket statut N S                                   change le statut : « À faire », « En cours », « En relecture », « Validé client »
+#                                                       (Humain : déclenche la facture), « Fait »
 #   ticket assigner N A                                 assigne à Humain ou à un agent (nom affiché, ex. « Dev Front »)
 #   ticket commenter N "texte"                          ajoute un commentaire au ticket
+#   ticket journal N "ligne"                            ajoute une ligne au Journal (interne) : sessions des agents, écrit par les outils
 #   ticket memoire N "texte" --agent A                  ajoute au champ Mémoire une ligne « JJ/MM/AAAA A : texte »
 #                                                       (savoir propre au ticket : où on en est, pièges, décisions durables)
 #   ticket lier N URL | ticket lier N --maquette URL    enregistre la PR (ou merge request) du ticket, ou sa maquette Penpot,
-#   ticket lier N --code URL                            ou son code à relire (code-server, comparaison de commits)
+#   ticket lier N --code URL                            ou son code à relire (code-server, comparaison de commits),
+#   ticket lier N --tache URL                           ou sa tâche Paperclip (écrit par l'aiguillage),
+#   ticket lier N --devis URL                           ou son devis Dolibarr (écrit par devis),
+#   ticket lier N --facture URL                         ou sa facture (écrite par l'aiguillage)
 #   ticket synchro                                      recalcule depuis Kimai le temps passé de chaque ticket
 #                                                       (temps dont la description commence par « #N »)
+#   ticket --par AGENT <commande> …                     au nom d'un agent (ex. --par cadreur) : liste, voir, memoire, et sur
+#                                                       un ticket qui lui revient (assigné dans Teable, ou dont il tient la tâche
+#                                                       Paperclip) : statut « En cours » ou « En relecture », modifier --specs/--ca/
+#                                                       --hors, commenter (préfixé de son nom), lier (PR ou --maquette) ;
+#                                                       création, Fait, assignation, facturation et temps restent à Humain
 # Jeton : ~/.config/teable/jeton (une ligne, droits 600). Adresse : TEABLE_URL, par défaut http://127.0.0.1:8040.
 # Liens écrits ou affichés : KIMAI_LIEN et TEABLE_LIEN, par défaut le nom MagicDNS de la machine.
 # Table : TEABLE_TABLE, par défaut la table « Tickets » de la base « Production » de l'espace « Agence », retrouvée par son nom.
@@ -76,7 +88,41 @@ modifier() {   # modifier <numéro> <objet JSON des champs>
     | jq -r '"\(.fields["Numéro"])\t\(.fields["Statut"] // "")\t\(.fields["Assigné à"] // "")\t\(.fields["Titre"])"'
 }
 
+# Au nom d'un agent : périmètre d'écriture réduit (statut, assignation, création et temps restent à Humain)
+PAR=""
+if [ "${1:-}" = --par ]; then
+  [ -n "${2:-}" ] || erreur "--par attend un agent"
+  PAR=$(option "Assigné à" "$(printf '%s' "$2" | sed 's/-/ /g')") || exit 1; shift 2
+fi
+assigne_a_moi() {   # assigne_a_moi <numéro> : refuse si le ticket ne revient pas à l'agent de --par (Teable, ou tâche Paperclip)
+  local r f a tache tenant
+  r=$(record_id "$1") || exit 1
+  f=$(api GET "/table/$TABLE/record/$r?fieldKeyType=name") || exit 1
+  a=$(jq -r '.fields["Assigné à"] // ""' <<< "$f")
+  [ "$a" = "$PAR" ] && return 0
+  tache=$(jq -r '.fields["Tâche Paperclip"] // ""' <<< "$f"); tache=${tache##*/}
+  if [ -n "$tache" ]; then
+    tenant=$(curl -fs -m 10 "${PAPERCLIP_URL:-http://127.0.0.1:3101}/api/issues/$tache" | jq -r '.assigneeAgentId // empty')
+    [ -n "$tenant" ] && [ "$(curl -fs -m 10 "${PAPERCLIP_URL:-http://127.0.0.1:3101}/api/agents/$tenant" | jq -r '.name')" = "$PAR" ] && return 0
+  fi
+  erreur "ticket $1 assigné à « ${a:-personne} » et sa tâche n'est pas chez $PAR : écriture refusée"
+}
 cmd=${1:-}; shift || true
+if [ -n "$PAR" ]; then
+  case $cmd in
+    liste|voir|json|aide|-h|--help|"") ;;
+    memoire) [ $# -ge 2 ] && set -- "$1" "$2" --agent "$PAR" ;;
+    modifier)
+      for o in "${@:2}"; do case $o in --titre|--description|--priorite|--echeance|--estime|--facturation|--reponses|--cadrage) erreur "$PAR ne modifie que --specs, --ca, --hors et --questions" ;; esac; done
+      assigne_a_moi "${1:-}" ;;
+    commenter) assigne_a_moi "${1:-}"; [ $# -eq 2 ] && set -- "$1" "[$PAR] $2" ;;
+    statut) case ${2:-} in "Cadrage"|"cadrage"|"Retour client"|"retour client"|"Devis à valider"|"devis à valider"|"En cours"|"en cours"|"En relecture"|"en relecture") ;;
+              *) erreur "$PAR passe un ticket en Cadrage, Retour client, Devis à valider, En cours ou En relecture seulement (Retour agence, Validé client et Fait restent à Humain)" ;; esac
+            assigne_a_moi "${1:-}" ;;
+    lier) case ${2:-} in --tache|--devis|--facture|--code) erreur "$PAR ne lie que la PR ou la maquette" ;; esac; assigne_a_moi "${1:-}" ;;
+    *) erreur "$cmd est réservé à Humain (création, assignation, synchronisation des temps)" ;;
+  esac
+fi
 case $cmd in
   liste)
     statut="" client="" agent=""
@@ -93,6 +139,9 @@ case $cmd in
       | select(if $s == "" then .["Statut"] != "Fait" else .["Statut"] == $s end)
       | select($c == "" or .["Client"] == $c) | select($a == "" or .["Assigné à"] == $a)
       | "\(.["Numéro"])\t\(.["Statut"] // "-")\t\(.["Priorité"] // "-")\t\(.["Client"] // "-")\t\(.["Assigné à"] // "-")\t\(.["Titre"])"' ;;
+  json)   # champs bruts du ticket, pour les outils (les champs longs comme Cadrage contiennent des lignes « X : … »)
+    r=$(record_id "${1:-}") || exit 1
+    api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq --arg a "$LIEN?recordId=$r" '.fields + {Adresse: $a}' ;;
   voir)
     r=$(record_id "${1:-}") || exit 1
     echo "Adresse : $LIEN?recordId=$r"
@@ -105,7 +154,9 @@ case $cmd in
       case $1 in
         --titre) c="Titre" ;; --description) c="Description" ;; --specs) c="Spécifications" ;;
         --ca) c="Critères d'acceptation" ;; --hors) c="Hors périmètre" ;; --echeance) c="Échéance" ;;
+        --questions) c="Questions" ;; --reponses) c="Réponses" ;; --cadrage) c="Cadrage" ;;
         --priorite) c="Priorité"; v=$(option Priorité "$2") || exit 1; set -- "$1" "$v" "${@:3}" ;;
+        --facturation) c="Facturation"; v=$(option Facturation "$2") || exit 1; set -- "$1" "$v" "${@:3}" ;;
         --estime) [[ $2 =~ ^[0-9]+([.][0-9]+)?$ ]] || erreur "nombre d'heures attendu : $2"
                   champs=$(jq --argjson h "$2" '. + {"Temps estimé (h)": $h}' <<< "$champs"); shift 2; continue ;;
         *) erreur "option inconnue : $1" ;;
@@ -159,10 +210,16 @@ case $cmd in
     avant=$(api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq -r '.fields["Mémoire"] // ""') || exit 1
     ligne="$(date +%d/%m/%Y) $a : $2"
     modifier "$1" "$(jq -n --arg m "${avant:+$avant$'\n'}$ligne" '{"Mémoire": $m}')" >/dev/null && echo "mémoire du ticket $1 : $ligne" ;;
+  journal)
+    [ $# -eq 2 ] || erreur "usage : ticket journal N \"ligne\""
+    r=$(record_id "$1") || exit 1
+    avant=$(api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq -r '.fields["Journal"] // ""') || exit 1
+    modifier "$1" "$(jq -n --arg j "${avant:+$avant$'\n'}$2" '{"Journal": $j}')" >/dev/null && echo "journal du ticket $1 : $2" ;;
   lier)
     champ=PR
-    case ${2:-} in --maquette) champ=Maquette; set -- "$1" "${3:-}" ;; --code) champ="Code source"; set -- "$1" "${3:-}" ;; esac
-    [ $# -eq 2 ] || erreur "usage : ticket lier N URL, ou ticket lier N --maquette URL, ou ticket lier N --code URL"
+    case ${2:-} in --maquette) champ=Maquette; set -- "$1" "${3:-}" ;; --code) champ="Code source"; set -- "$1" "${3:-}" ;;
+                   --tache) champ="Tâche Paperclip"; set -- "$1" "${3:-}" ;; --devis) champ=Devis; set -- "$1" "${3:-}" ;; --facture) champ=Facture; set -- "$1" "${3:-}" ;; esac
+    [ $# -eq 2 ] || erreur "usage : ticket lier N URL, ou ticket lier N --maquette|--code|--tache|--devis|--facture URL"
     [[ $2 =~ ^https?:// ]] || erreur "adresse attendue : $2"
     modifier "$1" "$(jq -n --arg c "$champ" --arg u "$2" '{($c): $u}')" ;;
   synchro)

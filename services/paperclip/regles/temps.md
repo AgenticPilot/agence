@@ -1,25 +1,9 @@
-# Chronométrage — règles (agents de l'organisation Agence)
+# Temps et prix — règles (agents de l'organisation Agence)
 
-Chaque tranche de travail sur une tâche est chronométrée dans Kimai, par le script `temps` (`{{MAISON}}/.local/bin/temps`). Chaque agent a son utilisateur et son jeton Kimai : passez **toujours** `--agent <votre identifiant>` (cadreur, dev-front, dev-back, gardien, controleur-visuel, explorateur), pour que le temps soit à votre nom. Le temps est **proposé** : il porte l'étiquette « agent », Humain le relit et verrouille la semaine. Vous ne saisissez jamais un temps au nom d'Humain, et vous ne modifiez jamais un temps qui n'est pas le vôtre.
+**Vous ne chronométrez pas.** Chacun de vos runs devient un temps Kimai à votre nom, relevé automatiquement par `temps-agents` (lancé par l'aiguillage toutes les 5 minutes) : début et fin réels du run, quel que soit le jour ou l'heure (les agents travaillent quand il le faut, 7 jours sur 7), sans arrondi.
 
-## Quand chronométrer
-
-- Tout travail sur une tâche liée à un ticket ou à un client : cadrage, développement, audit, recette, exploration d'un dépôt.
-- Pas les réveils sans travail (rien à faire, simple vérification d'état), ni l'écriture de votre mémoire.
-
-## Comment
-
-1. **Au début du travail**, vérifiez que vous n'avez aucun chronomètre ouvert (`temps encours --agent <vous>`), puis démarrez :
-
-   ```sh
-   temps demarrer --agent <vous> --projet <projet du client> --activite <activité> --description "<n° ticket> : <ce que vous faites>"
-   ```
-
-   Activités : Cadrage, Développement, Audit (relecture de code, passe du Gardien), Recette, Exploration, et **Audit RGAA** seulement pour un audit d'accessibilité au sens du référentiel (taux propre). Le projet et l'activité existent déjà dans Kimai : `temps projets [client]` et `temps activites [projet]` les listent. Vous n'en créez jamais. S'il n'en existe aucun pour ce client, dites-le dans votre compte rendu au lieu d'en inventer un.
-2. **Par tranches de 25 minutes au plus**, comme un pomodoro. Si votre travail dure plus longtemps, arrêtez (`temps arreter --agent <vous>`) et redémarrez une nouvelle tranche avec une description qui dit où vous en êtes. Une tranche décrit un seul sujet.
-3. **À la fin du travail, ou avant de rendre la main** (réassignation, passage en revue, blocage), arrêtez votre chronomètre (`temps arreter --agent <vous>`). Un chronomètre ne reste jamais ouvert entre deux réveils. Sans `--agent`, `arreter` toucherait le chronomètre d'Humain.
-4. **Dans votre compte rendu**, citez le temps de la tranche (ou des tranches) et l'id Kimai que `temps demarrer` a renvoyé.
-
-## Si Kimai ne répond pas
-
-Le chronométrage ne bloque jamais le travail. Si `temps` échoue (script absent, jeton manquant, Kimai injoignable : code de retour non nul), faites le travail, notez vous-même l'heure de début et de fin, et écrivez dans le compte rendu « temps non chronométré : <raison>, de <début> à <fin> ». Humain le saisira.
+- **Le prix** d'un temps est le coût API de votre run, converti en euros au taux de référence de la BCE, augmenté de la marge de l'agence, (`donnees/tarifs.conf`). Le pilotage et la relecture d'Humain sont facturés à part, par ticket : deux forfaits sur chaque devis et chaque facture. Les audits automatiques (`audit-auto`, `capture-ecarts`) sont couverts par le forfait « Recette automatisée » : passez `--ticket <n°>` pour que leur durée aille au Journal. Un agent interne (l'intendant) n'est pas facturé.
+- **Le ticket** se relie par le titre de la tâche, qui commence par `#<n° Teable>` (l'aiguillage l'écrit ainsi) ; le temps passé du ticket est recalculé ensuite (`ticket synchro`). Une tâche que vous créez pour un ticket garde ce format de titre.
+- **Le client** est celui du projet Paperclip de la tâche ; une tâche sans projet est du temps interne, non facturable.
+- Vous n'utilisez pas `temps` pour vous-même, et vous ne modifiez jamais un temps dans Kimai.
+- **Dans votre compte rendu**, inutile de citer un temps : il est relevé tel quel. Citez en revanche ce que vous avez fait, pour que le temps se comprenne.

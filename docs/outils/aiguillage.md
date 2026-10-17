@@ -1,0 +1,24 @@
+# aiguillage
+
+## Ce que c'est
+
+D'un ticket Teable à une tâche Paperclip, sans modèle : quand j'assigne un ticket « À faire » à un agent, il clone le dépôt du client, régénère sa carte, crée la tâche dans le projet du client, l'assigne à l'agent et écrit son adresse dans le champ « Tâche Paperclip ». Il recopie ensuite chaque changement d'état de la tâche en commentaire du ticket, sans jamais toucher au statut. Le contenu du ticket est passé comme une donnée encadrée, pas comme une instruction. Il fait vivre le ticket comme interface unique : un ticket sans statut (formulaire « Nouvelle demande ») passe en « À faire », le ticket aiguillé passe en « Cadrage », la fiche de cadrage est recopiée dans le champ interne « Cadrage » à chaque révision, et les réponses du client (statut « Retour agence ») sont transmises à la tâche, ce qui réveille l'agent. Il relève aussi les temps des agents (une ligne par session au champ interne « Journal ») ([temps-agents](temps-agents.md)) et, quand je passe un ticket en « Validé client », fait son brouillon de facture : depuis le devis au forfait (`facture devis N`), depuis ses temps au réel (`facture brouillon --ticket N`) ; l'adresse va dans le champ « Facture » du ticket. `--essai` dit ce qui serait fait.
+
+## Installé comment
+
+Script maison, versionné dans [`outils/`](../../outils/), avec un lien symbolique dans `~/.local/bin`.
+
+## Où sont les fichiers
+
+Minuteur `~/.config/systemd/user/aiguillage.timer` (toutes les 5 minutes, posé par `aiguillage --installer`, retiré par `--retirer`) ; journal `~/.local/state/agence/aiguillage.log` ; clones `~/.cache/agence/depots/`.
+
+## Le retirer
+
+Supprimer la commande et son lien dans `~/.local/bin` (et `aiguillage --retirer` avant).
+
+## Liés
+
+- Écrit dans : Teable (lien et commentaires), Paperclip (tâches)
+- Tourne avec : bash, curl, jq, git
+
+[Retour à l'agence](../../README.md)

@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""temps-agents : chaque run terminé d'un agent devient un temps Kimai exact, à son nom, avec son prix.
+
+  temps-agents             relève les runs terminés pas encore relevés (ce que lance l'aiguillage à chaque passage)
+  temps-agents --essai     dit ce qui serait créé, sans rien écrire
+
+Temps : début et fin réels du run (Paperclip), sans arrondi ; les agents ne chronomètrent plus eux-mêmes. Prix du temps (montant
+fixe) : coût API du run, relevé par Paperclip en dollars, converti au taux de référence de la BCE du jour, × (1 + marge) de
+donnees/tarifs.conf. La rémunération d'Humain n'est pas ici : elle est portée par ticket (ligne « Pilotage et relecture »). Ticket : « #N » en tête du titre de la tâche ; projet Kimai : celui du client du projet Paperclip (une tâche
+sans projet, ou d'un agent interne, va au client Agence, non facturable). Activité : selon le métier de l'agent.
+Relevés : $MAISON/.local/state/agence/temps-agents.json (identifiants des runs déjà relevés). Jeton : ~/.config/kimai/jeton.
+"""
+import datetime as dt
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import urllib.request
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+MAISON = Path(os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir)
+ICI = next(d for d in (Path(os.path.realpath(__file__)).parent.parent, MAISON / "Documents/dev/agence") if (d / "donnees").is_dir())
+KIMAI = os.environ.get("KIMAI_URL", "http://127.0.0.1:8010") + "/api"
+PAPERCLIP = os.environ.get("PAPERCLIP_URL", "http://127.0.0.1:3101") + "/api"
+ETAT = MAISON / ".local/state/agence/temps-agents.json"
+PARIS = ZoneInfo("Europe/Paris")
+ESSAI = "--essai" in sys.argv
+ACTIVITES = {"cadreur": "Cadrage", "dev-front": "Développement front", "dev-back": "Développement back", "gardien": "Audit",
+             "contr-leur-visuel": "Recette", "explorateur": "Exploration", "graphiste": "Graphisme",
+             "directeur-artistique": "Direction artistique", "intendant": "Exploration"}
+UTILISATEURS = {"contr-leur-visuel": "controleur-visuel"}   # urlKey Paperclip (accent perdu) → utilisateur Kimai
+
+
+def appel(url, methode="GET", corps=None, entetes=None):
+    req = urllib.request.Request(url, method=methode, data=json.dumps(corps).encode() if corps is not None else None,
+                                 headers={"Content-Type": "application/json", "Accept": "application/json", **(entetes or {})})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        texte = r.read()
+    return json.loads(texte) if texte else None
+
+
+def kimai(chemin, methode="GET", corps=None):
+    return appel(f"{KIMAI}/{chemin}", methode, corps, {"Authorization": "Bearer " + (MAISON / ".config/kimai/jeton").read_text().strip()})
+
+
+def reglages():
+    marge, internes = 0.0, set()
+    for ligne in (ICI / "donnees/tarifs.conf").read_text().splitlines():
+        c = ligne.split("#")[0].split()
+        if c[:1] == ["marge"]:
+            marge = float(c[1]) / 100
+        elif c[:1] == ["interne"]:
+            internes |= set(c[1:])
+    return marge, internes
+
+
+def dollars_par_euro():
+    """Taux de référence de la BCE du jour (1 € = x $), gardé en cache pour les jours sans réseau."""
+    cache = ETAT.parent / "taux-bce.json"
+    try:
+        xml = urllib.request.urlopen("https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml", timeout=15).read().decode()
+        taux = float(re.search(r"currency='USD' rate='([0-9.]+)'", xml).group(1))
+        date = re.search(r"time='([0-9-]+)'", xml).group(1)
+        cache.write_text(json.dumps({"taux": taux, "date": date}))
+    except Exception:
+        if not cache.exists():
+            sys.exit("temps-agents : taux BCE injoignable et aucun taux en cache")
+        taux = json.loads(cache.read_text())["taux"]
+    return taux
+
+
+def local(iso):
+    return dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(PARIS).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+ETAT.parent.mkdir(parents=True, exist_ok=True)
+releves = set(json.loads(ETAT.read_text())) if ETAT.exists() else set()
+marge, internes = reglages()
+orga = next(c["id"] for c in appel(f"{PAPERCLIP}/companies") if c["name"] == "Agence" and c["status"] != "archived")
+agents = {a["id"]: a["urlKey"] for a in appel(f"{PAPERCLIP}/companies/{orga}/agents")}
+projets_pc = {p["id"]: p["name"] for p in appel(f"{PAPERCLIP}/companies/{orga}/projects")}
+runs = [r for r in appel(f"{PAPERCLIP}/companies/{orga}/heartbeat-runs?limit=500")
+        if r.get("finishedAt") and r.get("startedAt") and r["id"] not in releves and r.get("status") in ("succeeded", "failed")]
+if not runs:
+    sys.exit(0)
+
+taux = dollars_par_euro()
+utilisateurs = {u["username"]: u["id"] for u in kimai("users")}
+activites = {a["name"]: a["id"] for a in kimai("activities?visible=3") if a.get("project") is None}
+clients = {c["id"]: c["name"] for c in kimai("customers")}
+projets = kimai("projects?visible=3")
+projet_de = {clients.get(p["customer"]): p["id"] for p in projets if p["billable"]}
+interne_agence = next(p["id"] for p in projets if clients.get(p["customer"]) == "Agence")
+issues = {}
+for r in sorted(runs, key=lambda r: r["startedAt"]):
+    cle = agents.get(r["agentId"], "?")
+    issue_id = (r.get("contextSnapshot") or {}).get("issueId")
+    if issue_id and issue_id not in issues:
+        issues[issue_id] = appel(f"{PAPERCLIP}/issues/{issue_id}")
+    issue = issues.get(issue_id) or {}
+    numero = re.match(r"^#(\d+)\b", issue.get("title") or "")
+    client = projets_pc.get(issue.get("projectId"))
+    interne = cle in internes or client in (None, "Agence") or client not in projet_de
+    projet = interne_agence if interne else projet_de[client]
+    cout_usd = float((r.get("usageJson") or {}).get("costUsd") or 0)
+    duree = (dt.datetime.fromisoformat(r["finishedAt"].replace("Z", "+00:00")) - dt.datetime.fromisoformat(r["startedAt"].replace("Z", "+00:00")))
+    prix = float((Decimal(str(cout_usd / taux)) * Decimal(str(1 + marge))).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    titre = (issue.get("title") or "").removeprefix(numero.group(0) if numero else "").strip()
+    description = (f"#{numero.group(1)} : " if numero else "") + (titre or "réveil sans tâche") + f" (run {r['id'][:8]})"
+    corps = {"begin": local(r["startedAt"]), "end": local(r["finishedAt"]), "project": projet,
+             "activity": activites[ACTIVITES.get(cle, "Développement")], "description": description,
+             "user": utilisateurs[UTILISATEURS.get(cle, cle)], "tags": "agent", "billable": not interne,
+             "fixedRate": 0 if interne else prix}
+    if cout_usd == 0 and duree.total_seconds() < 60:   # run arrêté avant de travailler : rien à relever
+        if not ESSAI:
+            releves.add(r["id"])
+            ETAT.write_text(json.dumps(sorted(releves)))
+        continue
+    print(f"{'[essai] ' if ESSAI else ''}{cle} {description} : {duree.total_seconds() / 60:.0f} min, coût API {cout_usd:.2f} $ "
+          f"→ {'non facturable' if interne else f'{prix:.2f} € (marge {marge:.0%})'}")
+    if ESSAI:
+        continue
+    kimai("timesheets", "POST", corps)
+    if numero:   # une ligne au journal du ticket (interne) : la session de l'agent
+        resume = ((r.get("resultJson") or {}).get("summary") or "").replace("#", "").strip().split("\n")[0][:160]
+        ligne = f"{local(r['startedAt'])[:16].replace('T', ' ')} · {cle} · {duree.total_seconds() / 60:.0f} min · {prix:.2f} €" + (f" · {resume}" if resume else "")
+        subprocess.run([str(ICI / "outils/ticket"), "journal", numero.group(1), ligne], capture_output=True)
+    releves.add(r["id"])
+    ETAT.write_text(json.dumps(sorted(releves)))

@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""vues-clients : une vue partagée Teable par client, pour qu'il suive ses tickets sans voir l'interne.
+
+  vues-clients                 crée ou met à jour la vue de chaque client (valeurs du champ Client, sauf Agence)
+  vues-clients --client C      seulement ce client
+  vues-clients --liste         affiche l'adresse et le mot de passe de chaque vue, sans rien changer
+
+Vue « Client · <Nom> » de la table Tickets : filtrée sur ses tickets, champs internes masqués (marqués « interne » dans
+donnees/teable/fields.json : Mémoire, Cadrage, Journal, Tâche Paperclip, liens internes…), partagée en lecture seule avec un mot de
+passe, les champs masqués jamais partagés (includeHiddenField faux). Le client y lit l'avancement, les questions de l'agence, les
+spécifications et les critères d'acceptation. Relançable : la vue et son mot de passe sont gardés, les champs internes ajoutés depuis
+sont masqués. Adresses et mots de passe : ~/.config/agence/partages-clients.json (droits 600), à transmettre au client par Humain.
+"""
+import json
+import os
+import secrets
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ICI = Path(os.path.realpath(__file__)).parent.parent
+sys.path.insert(0, str(ICI / "lib"))
+from agence_api import MACHINE, teable  # noqa: E402
+
+PARTAGES = Path.home() / ".config/agence/partages-clients.json"
+partages = json.loads(PARTAGES.read_text()) if PARTAGES.exists() else {}
+if "--liste" in sys.argv:
+    for nom, p in sorted(partages.items()):
+        print(f"{nom}\t{p['adresse']}\tmot de passe : {p['mot_de_passe']}")
+    sys.exit(0)
+seul = sys.argv[sys.argv.index("--client") + 1] if "--client" in sys.argv else None
+
+espace = next(e["id"] for e in teable("GET", "space") if e["name"] == "Agence")
+base = next(b["id"] for b in teable("GET", f"space/{espace}/base") if b["name"] == "Production")
+table = next(t["id"] for t in teable("GET", f"base/{base}/table") if t["name"] == "Tickets")
+champs = teable("GET", f"table/{table}/field")
+internes = {c["name"] for c in json.loads((ICI / "donnees/teable/fields.json").read_text()) if c.get("interne")}
+id_client = next(c["id"] for c in champs if c["name"] == "Client")
+clients = [x["name"] for x in next(c for c in champs if c["name"] == "Client")["options"]["choices"] if x["name"] != "Agence"]
+vues = {v["name"]: v for v in teable("GET", f"table/{table}/view")}
+
+for nom in clients:
+    if seul and nom.lower() != seul.lower():
+        continue
+    titre = f"Client · {nom}"
+    vue = vues.get(titre) or teable("POST", f"table/{table}/view", {"name": titre, "type": "grid"})
+    teable("PUT", f"table/{table}/view/{vue['id']}/filter",
+           {"filter": {"conjunction": "and", "filterSet": [{"fieldId": id_client, "operator": "is", "value": nom}]}})
+    teable("PUT", f"table/{table}/view/{vue['id']}/column-meta",
+           [{"fieldId": c["id"], "columnMeta": {"hidden": c["name"] in internes}} for c in champs])
+    share = vue.get("shareId") or teable("POST", f"table/{table}/view/{vue['id']}/enable-share")["shareId"]
+    mot_de_passe = partages.get(nom, {}).get("mot_de_passe") or secrets.token_urlsafe(12)
+    teable("PUT", f"table/{table}/view/{vue['id']}/share-meta",
+           {"includeRecords": True, "includeHiddenField": False, "allowCopy": False, "password": mot_de_passe})
+    partages[nom] = {"adresse": f"http://{MACHINE}:8040/share/{share}/view", "mot_de_passe": mot_de_passe}
+    print(f"{nom} : vue partagée, {len(internes & {c['name'] for c in champs})} champs internes masqués")
+
+PARTAGES.parent.mkdir(parents=True, exist_ok=True)
+PARTAGES.write_text(json.dumps(partages, ensure_ascii=False, indent=1))
+PARTAGES.chmod(0o600)
+print(f"Adresses et mots de passe : {PARTAGES} (vues-clients --liste)")
