@@ -12,6 +12,8 @@ declare -F rouge >/dev/null || rouge() { printf '\033[1;31m%s\033[0m\n' "$*"; }
 #   {{MAISON}}  dossier personnel réel du compte (AGENCE_MAISON, sinon celui de l'utilisateur)
 #   {{MACHINE}} nom de la machine sur Tailscale (NOM_MACHINE de machine.conf ou agence.conf)
 #   {{GITHUB}}  compte GitHub (GITHUB_COMPTE)
+# PAPERCLIP_MAISON_RENDUE : chemin écrit à la place de {{MAISON}}, quand les agents voient le dossier personnel sous un autre
+# nom que le vrai (conteneur anonyme) ; réglages de la machine lus, eux, dans le vrai dossier personnel.
 rendre_paquet() {
   local source=$1 dest=$2 maison machine github f conf
   maison=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}
@@ -24,7 +26,7 @@ rendre_paquet() {
   (cd "$source" && find . -type f) | while read -r f; do
     mkdir -p "$dest/$(dirname "$f")"
     if grep -Iq . "$source/$f" 2>/dev/null; then
-      sed -e "s#{{MAISON}}#$maison#g" -e "s#{{MACHINE}}#$machine#g" -e "s#{{GITHUB}}#$github#g" "$source/$f" > "$dest/$f"
+      sed -e "s#{{MAISON}}#${PAPERCLIP_MAISON_RENDUE:-$maison}#g" -e "s#{{MACHINE}}#$machine#g" -e "s#{{GITHUB}}#$github#g" "$source/$f" > "$dest/$f"
     else cp "$source/$f" "$dest/$f"; fi
   done
 }
