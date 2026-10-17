@@ -4,7 +4,7 @@ Une agence fictive complète, où travaillent des agents IA : ses outils auto-h�
 
 ## Organisation
 
-L'organisation Paperclip « Agence » (`services/paperclip/`) : six agents, une chaîne de relecture, et un humain au bout, qui relit, fusionne et valide.
+L'organisation Paperclip « Agence » (`services/paperclip/`) : neuf agents, une chaîne de relecture, et un humain au bout, qui relit, fusionne et valide. Un ticket Teable assigné à un agent devient une tâche Paperclip (`aiguillage`) ; le Cadreur lit le code et la documentation une fois et transmet un plan d'exécution ; les agents tranchent avec les référentiels officiels (`referentiel`) ; ce qui est mécanique passe par des scripts.
 
 ```mermaid
 flowchart TD
@@ -15,9 +15,14 @@ flowchart TD
   EX["Explorateur · Noam<br/>explore les dépôts"]
   G["Gardien · Dominique<br/>conventions et relecture"]
   CV["Contrôleur Visuel · Charlie<br/>écran contre maquette"]
+  DA["Directeur Artistique · Sacha<br/>identité et signature"]
+  GR["Graphiste · Alix<br/>maquettes Penpot"]
+  IN["Intendant · Morgan<br/>coûts et rentabilité"]
   K --> C
-  C --> DF & DB & EX & G
+  C --> DF & DB & EX & G & DA & IN
   G --> CV
+  DA --> GR
+  CV -. écart à arbitrer .-> DA
 ```
 
 Chaque agent travaille avec les outils de l'agence, à son nom, par les commandes de `outils/` :
@@ -43,7 +48,7 @@ flowchart LR
 3. règles de l'organisation rendues avec les chemins et le nom de la machine (`services/paperclip/rendre.sh`), mémoire liée
 4. comptes des agents et jetons d'API (`jetons`)
 5. données fictives (`donnees-fictives`)
-6. organisation Paperclip « Agence », si le service `paperclip` fait partie de `AGENCE_SERVICES`
+6. organisation Paperclip « Agence », si le service `paperclip` fait partie de `AGENCE_SERVICES` : agents, consignes, skills propres à chaque agent, réglages (modèle, plafond de tours), routines en pause ; puis le minuteur de l'aiguillage (tickets vers Paperclip, relevé des temps des agents)
 
 `install.sh` garde l'enchaînement ; ses fonctions sont dans `lib/` : `commun.sh` (messages, secrets, `docker compose`, `service.conf`, comptes) et `paperclip.sh` (règles rendues, import de l'organisation, réglages de l'instance). Les fonctions Paperclip partagées avec le dépôt installation (rendu d'un paquet, import, agents manquants, consignes, routines, `connecter-claude`, script de mémoire `memoire.mjs`) sont dans le dépôt privé `paperclip-commun`, que `install.sh` clone à côté de ce dépôt s'il manque (accès GitHub requis). `install.sh --verifier` valide les `compose.yaml`, `--arreter`, `--demarrer` et `--etat` agissent sur des services installés. Le module `agence` du dépôt installation clone ce dépôt et lance ce même script ; installation ne fait alors qu'afficher les outils (page d'accueil, navigateur « Agence », coffre KeePassXC) en lisant leurs `service.conf`.
 
@@ -53,8 +58,8 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 
 | Service | Rôle | Port | Fiche |
 |---|---|---|---|
-| [`kimai`](services/kimai/) | temps et factures, comme Harvest | 8010 | [Kimai](docs/services/kimai.md) |
-| [`teable`](services/teable/) | tickets et production, comme Podio | 8040 | [Teable](docs/services/teable.md) |
+| [`kimai`](services/kimai/) | temps des agents et d'Humain, base de la facturation | 8010 | [Kimai](docs/services/kimai.md) |
+| [`teable`](services/teable/) | tickets de production, source de l'aiguillage | 8040 | [Teable](docs/services/teable.md) |
 | [`forgejo`](services/forgejo/) | dépôts des clients (forks des modèles), miroirs et modèles GitHub | 3030 | [Forgejo](docs/services/forgejo.md) |
 | [`penpot`](services/penpot/) | maquettes, comme Figma | 9001 | [Penpot](docs/services/penpot.md) |
 | [`dolibarr`](services/dolibarr/) | comptabilité, devis, factures, FEC | 8020 | [Dolibarr](docs/services/dolibarr.md) |
@@ -73,8 +78,22 @@ Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accuei
 |---|---|---|
 | `temps` | chronomètres Kimai | [temps](docs/outils/temps.md) |
 | `ticket` | tickets Teable, liés aux PR, maquettes et temps | [ticket](docs/outils/ticket.md) |
-| `maquette` | maquettes fil de fer Penpot d'un ticket | [maquette](docs/outils/maquette.md) |
-| `facture` | brouillons de factures Dolibarr depuis Kimai | [facture](docs/outils/facture.md) |
+| `maquette` | maquettes Penpot d'un ticket, habillées à l'identité du client | [maquette](docs/outils/maquette.md) |
+| `referentiel` | une section d'un texte officiel (RGAA, WCAG, ASVS, RGESN, PSR…) | [referentiel](docs/outils/referentiel.md) |
+| `carte-depot` | carte compacte d'un dépôt, à lire avant d'explorer | [carte-depot](docs/outils/carte-depot.md) |
+| `audit-auto` | contrôles d'un dépôt, rapport réduit aux échecs | [audit-auto](docs/outils/audit-auto.md) |
+| `capture-ecarts` | captures par largeur et écarts avec la maquette | [capture-ecarts](docs/outils/capture-ecarts.md) |
+| `contraste` | contraste des couleurs d'une fiche d'identité (WCAG) | [contraste](docs/outils/contraste.md) |
+| `aiguillage` | ticket Teable assigné → tâche Paperclip, toutes les 5 minutes | [aiguillage](docs/outils/aiguillage.md) |
+| `devis` | brouillon de devis Dolibarr depuis la fiche de cadrage, au forfait ou au réel | [devis](docs/outils/devis.md) |
+| `temps-agents` | chaque run d'agent devient un temps Kimai exact, au prix coût API + marge | [temps-agents](docs/outils/temps-agents.md) |
+| `calibrage` | facteurs de correction des estimations, d'après le réel | [calibrage](docs/outils/calibrage.md) |
+| `bilan-agence` | coûts, facturation et écarts d'estimation de la semaine | [bilan-agence](docs/outils/bilan-agence.md) |
+| `contexte-agents` | octets injectés à chaque run, par agent | [contexte-agents](docs/outils/contexte-agents.md) |
+| `recette-cadrage` | tickets fictifs pour recetter le cadrage | [recette-cadrage](docs/outils/recette-cadrage.md) |
+| `vues-clients` | une vue partagée Teable par client, sans les champs internes, avec mot de passe | [vues-clients](docs/outils/vues-clients.md) |
+| `chantier-agence` | chantier interne non facturable : identité et site de l'agence | [chantier-agence](docs/outils/chantier-agence.md) |
+| `facture` | brouillons de factures Dolibarr depuis Kimai, au taux de chaque temps | [facture](docs/outils/facture.md) |
 | `courriel` | boîtes mail locales des agents, dans Mailpit | [courriel](docs/outils/courriel.md) |
 | `jetons` | comptes des agents et jetons d'API, créés d'office | [jetons](docs/outils/jetons.md) |
 | `donnees-fictives` | données de démonstration recréées depuis `donnees/` | [donnees-fictives](docs/outils/donnees-fictives.md) |

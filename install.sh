@@ -102,8 +102,13 @@ regles_paperclip
 bash "$ICI/outils/jetons"
 python3 "$ICI/outils/donnees-fictives" "$ICI/donnees"
 
-# 6. Organisation Paperclip « Agence », si le service paperclip est installé
-[[ " ${SERVICES[*]} " == *" paperclip "* ]] && organisation_paperclip
+# 6. Organisation Paperclip « Agence », si le service paperclip est installé ; aiguillage des tickets Teable vers Paperclip
+#    et relevé des temps des agents (minuteur systemd utilisateur, toutes les 5 minutes)
+if [[ " ${SERVICES[*]} " == *" paperclip "* ]]; then
+  organisation_agence
+  bash "$ICI/outils/aiguillage" --installer
+  python3 "$ICI/outils/vues-clients" >/dev/null && vert "Teable : vues partagées des clients à jour (vues-clients --liste)"
+fi
 
 # Avec le dépôt installation : page d'accueil, navigateur « Agence » et coffre-outils lisent les service.conf de ce dépôt
 if [ -f ~/.config/installation/machine.conf ] && ! grep -q "$ICI/services" ~/.config/installation/machine.conf; then

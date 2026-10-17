@@ -1,11 +1,12 @@
 # Paperclip de l'agence : l'organisation Agence et ses agents, à part du Paperclip personnel. Publié sur Tailscale en http://${NOM}:3101
-# Image officielle publiée, figée sur la version 2026.1001.0 (empreinte du commit). Réseau de la machine : les commandes des agents
-# joignent les outils en 127.0.0.1 comme hors conteneur. Les fichiers dont les agents ont besoin sont montés aux mêmes chemins
-# que sur la machine ({{MAISON}}/…, cités en absolu par leurs règles). Rien d'autre du dossier personnel n'est visible :
+# Image officielle publiée, figée sur la version 2026.1001.0 (empreinte du commit), plus les bibliothèques de Chromium (Dockerfile).
+# Réseau de la machine : les commandes des agents joignent les outils en 127.0.0.1 comme hors conteneur. Les fichiers dont les agents ont besoin sont montés aux mêmes chemins
+# que sur la machine, mais sous le dossier personnel anonyme /home/humain ({{MAISON}} des règles). Rien d'autre du dossier personnel n'est visible :
 # ni la mémoire de Claude ni ses transcripts, ni les autres mémoires d'agents, ni dev/outils (données clients).
 services:
   app:
-    image: ghcr.io/paperclipai/paperclip:sha-8f8a0ab
+    image: agence-paperclip:sha-8f8a0ab   # construite par compose depuis le Dockerfile si elle manque
+    build: .
     restart: unless-stopped
     network_mode: host
     pids_limit: 2048
@@ -21,37 +22,47 @@ services:
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
       USER_UID: "${PUID}"
       USER_GID: "${PGID}"
-      AGENCE_MAISON: "${MAISON}"   # dossier personnel où les commandes des agents cherchent jetons et réglages
+      AGENCE_MAISON: /home/humain   # dossier personnel vu par les agents (anonyme) : jetons, réglages, dépôts, montés dessous
+      PATH: /home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin   # commandes de l'agence
       TZ: Europe/Paris
     volumes:
       - "${DONNEES}/paperclip:/paperclip"
       # Commandes et jetons (les leurs, et ceux d'Humain que ticket et facture utilisent ; maquette prend le jeton Penpot de l'agent,
       # lecteur sauf pour le graphiste : le jeton administrateur de Penpot n'est pas monté)
-      - "../../outils/temps:${MAISON}/.local/bin/temps:ro"
-      - "../../outils/ticket:${MAISON}/.local/bin/ticket:ro"
-      - "../../outils/maquette:${MAISON}/.local/bin/maquette:ro"
-      - "../../outils/facture:${MAISON}/.local/bin/facture:ro"
-      - "../../outils/courriel:${MAISON}/.local/bin/courriel:ro"
-      - "${MAISON}/.config/agents:${MAISON}/.config/agents:ro"
-      - "${MAISON}/.config/kimai:${MAISON}/.config/kimai:ro"
-      - "${MAISON}/.config/teable:${MAISON}/.config/teable:ro"
-      - "${MAISON}/.config/dolibarr:${MAISON}/.config/dolibarr:ro"
-      - "${MAISON}/.config/mailpit:${MAISON}/.config/mailpit:ro"
-      - "${MAISON}/.config/installation/machine.conf:${MAISON}/.config/installation/machine.conf:ro"
+      - "../../outils/temps:/home/humain/.local/bin/temps:ro"
+      - "../../outils/ticket:/home/humain/.local/bin/ticket:ro"
+      - "../../outils/maquette:/home/humain/.local/bin/maquette:ro"
+      - "../../outils/facture:/home/humain/.local/bin/facture:ro"
+      - "../../outils/courriel:/home/humain/.local/bin/courriel:ro"
+      - "../../outils/referentiel:/home/humain/.local/bin/referentiel:ro"
+      - "../../outils/carte-depot:/home/humain/.local/bin/carte-depot:ro"
+      - "../../outils/capture-ecarts:/home/humain/.local/bin/capture-ecarts:ro"
+      - "../../outils/audit-auto:/home/humain/.local/bin/audit-auto:ro"
+      - "../../outils/devis:/home/humain/.local/bin/devis:ro"
+      - "../../outils/contraste:/home/humain/.local/bin/contraste:ro"
+      - "../../outils/bilan-agence:/home/humain/.local/bin/bilan-agence:ro"
+      - "../../outils/calibrage:/home/humain/.local/bin/calibrage:ro"
+      - "${MAISON}/.config/agents:/home/humain/.config/agents:ro"
+      - "${MAISON}/.config/kimai:/home/humain/.config/kimai:ro"
+      - "${MAISON}/.config/teable:/home/humain/.config/teable:ro"
+      - "${MAISON}/.config/dolibarr:/home/humain/.config/dolibarr:ro"
+      - "${MAISON}/.config/mailpit:/home/humain/.config/mailpit:ro"
+      - "${MAISON}/.config/installation/machine.conf:/home/humain/.config/installation/machine.conf:ro"
       # Règles et mémoire de l'organisation (regles/ et memoire/ de ce dossier, memoire.mjs du dépôt paperclip-commun, cloné à côté)
-      - "${MAISON}/.config/paperclip/instructions/pro:${MAISON}/.config/paperclip/instructions/pro:ro"   # règles rendues par rendre.sh
-      - "./memoire:${MAISON}/.config/memoire/pro"
-      - "../../../paperclip-commun/memoire.mjs:${MAISON}/.config/memoire/memoire.mjs:ro"   # script de mémoire de l'agence, au chemin cité par les règles
+      - "${MAISON}/.config/paperclip/instructions/pro:/home/humain/.config/paperclip/instructions/pro:ro"   # règles rendues par rendre.sh
+      - "./memoire:/home/humain/.config/memoire/pro"
+      - "../../../paperclip-commun/memoire.mjs:/home/humain/.config/memoire/memoire.mjs:ro"   # script de mémoire de l'agence, au chemin cité par les règles
       # Documentation (lecture seule) : révisions, référentiels, dépôts installation et agence
-      - "${MAISON}/Documents/dev/revisions:${MAISON}/Documents/dev/revisions:ro"
+      - "${MAISON}/Documents/dev/revisions:/home/humain/Documents/dev/revisions:ro"
       # Plans de certification (parcours personnel) masqués par un dossier vide
-      - "${DONNEES}/paperclip/masque:${MAISON}/Documents/dev/revisions/istqb:ro"
-      - "${DONNEES}/paperclip/masque:${MAISON}/Documents/dev/revisions/rgesn:ro"
-      - "${MAISON}/Documents/dev/referentiels:${MAISON}/Documents/dev/referentiels:ro"
-      - "${MAISON}/Documents/dev/installation:${MAISON}/Documents/dev/installation:ro"
-      - "../..:${MAISON}/Documents/dev/agence:ro"
+      - "${DONNEES}/paperclip/masque:/home/humain/Documents/dev/revisions/istqb:ro"
+      - "${DONNEES}/paperclip/masque:/home/humain/Documents/dev/revisions/rgesn:ro"
+      - "${MAISON}/Documents/dev/referentiels:/home/humain/Documents/dev/referentiels:ro"
+      - "${MAISON}/Documents/dev/installation:/home/humain/Documents/dev/installation:ro"
+      - "../..:/home/humain/Documents/dev/agence:ro"
       # Dépôts de travail et outils du contrôleur visuel
-      - "${MAISON}/Applications:${MAISON}/Applications"
-      - "${MAISON}/.config/controle-visuel:${MAISON}/.config/controle-visuel"
-      - "${MAISON}/.local/share/controle-visuel:${MAISON}/.local/share/controle-visuel"
-      - "${MAISON}/.cache/ms-playwright:${MAISON}/.cache/ms-playwright:ro"
+      - "${MAISON}/Applications:/home/humain/Applications"
+      - "${MAISON}/.cache/agence/depots:/home/humain/.cache/agence/depots"   # clones des dépôts clients (aiguillage), espace de travail des projets
+      - "${MAISON}/.config/controle-visuel:/home/humain/.config/controle-visuel"
+      - "${MAISON}/.local/share/controle-visuel:/home/humain/.local/share/controle-visuel"
+      - "${MAISON}/.cache/ms-playwright:/home/humain/.cache/ms-playwright:ro"
