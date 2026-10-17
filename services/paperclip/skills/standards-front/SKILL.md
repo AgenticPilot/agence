@@ -171,7 +171,7 @@ export class ProductNotFoundError extends Error {
 
 ## Accessibilité — WCAG 2.1 AA (RGAA côté client français)
 
-Référence : niveau AA, textes officiels dans `~/Documents/dev/referentiels/` (`wcag-2.1/`, `rgaa-4.1.2/`). Un critère AAA s'ajoute quand le besoin le justifie, cité par son numéro et son niveau.
+Référence : niveau AA, textes officiels du dossier des référentiels (`wcag-2.1/`, `rgaa-4.1.2/`), lus une section à la fois avec la commande `referentiel` (`referentiel wcag 1.4.3`, `referentiel rgaa 3.2`). Un critère AAA s'ajoute quand le besoin le justifie, cité par son numéro et son niveau.
 
 ### HTML sémantique
 - Éléments natifs avant tout : `<button>` (actions), `<a href>` (navigation), `<nav>`, `<main>`, `<header>`, `<footer>`, `<article>`, `<section>`, `<aside>`. Ne jamais simuler un bouton avec un `<div>`.
@@ -196,7 +196,7 @@ Référence : niveau AA, textes officiels dans `~/Documents/dev/referentiels/` (
 - Rôles natifs avant rôles ARIA. `aria-live="polite"` pour les mises à jour dynamiques.
 - Taille des cibles : pas d'exigence au niveau AA en WCAG 2.1. Quand c'est nécessaire (usage tactile dominant, public concerné, exigence client), appliquer le critère 2.5.5 (AAA) : 44×44 px CSS minimum, sauf équivalence, cible en ligne dans du texte, taille fixée par l'agent utilisateur ou présentation essentielle.
 
-Audit statique du code et contraste (`contrast_checker.py`, `--suggest` pour corriger) → skill `a11y-audit`. Audit complet, clavier et lecteur d'écran → agent `Accessibility Auditor`.
+Audit statique du code et contraste (`contrast_checker.py`, `--suggest` pour corriger) → skill `a11y-audit` quand elle est installée ; sinon, critère par critère avec `referentiel`. Audit complet, clavier et lecteur d'écran → agent `Accessibility Auditor`.
 
 ---
 

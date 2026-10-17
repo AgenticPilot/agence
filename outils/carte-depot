@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# carte-depot : carte compacte d'un dépôt (4 ko au plus), à lire avant d'explorer : pile et versions, commandes, contrôles,
+# documentation, modules, routes, ressources d'API, exports. Évite à chaque agent de refaire la même exploration.
+#   carte-depot <chemin du dépôt>            écrit la carte si le commit a changé, puis l'affiche
+#   carte-depot <chemin du dépôt> --forcer   la régénère même si le commit n'a pas changé
+# Carte : $MAISON/.config/memoire/pro/reference/depot-<nom du dépôt>/carte.md, à côté de la fiche projet (fiche.md, tenue par
+# les agents, voir la règle memoire-longue.md). Le commit de la carte est noté dans sa première ligne.
+set -uo pipefail
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+erreur() { printf 'carte-depot : %s\n' "$*" >&2; exit 1; }
+[ $# -ge 1 ] || erreur "usage : carte-depot <chemin du dépôt> [--forcer]"
+DEPOT=$(cd "$1" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || erreur "pas un dépôt git : $1"
+NOM=$(basename "$DEPOT"); FORCER=${2:-}
+SORTIE="${CARTE_DOSSIER:-$MAISON/.config/memoire/pro/reference}/depot-$NOM/carte.md"
+COMMIT=$(git -C "$DEPOT" rev-parse --short HEAD 2>/dev/null || echo "aucun")
+PLAFOND=4096
+
+if [ "$FORCER" != --forcer ] && [ -f "$SORTIE" ] && head -1 "$SORTIE" | grep -q "commit $COMMIT"; then cat "$SORTIE"; exit 0; fi
+
+cd "$DEPOT" || exit 1
+fichiers() { git ls-files "$@" 2>/dev/null; }
+liste() { paste -sd, - | sed 's/,/, /g'; }   # lignes → « a, b, c »
+borne() { head -n "$1"; }
+
+carte() {
+  printf '# Carte de %s (commit %s du %s)\n\n' "$NOM" "$COMMIT" "$(git log -1 --format=%cs 2>/dev/null)"
+
+  # Pile : versions installées (node_modules, composer.lock) plutôt que les plages du manifeste
+  local pile=() p v
+  if [ -f package.json ]; then
+    for p in next react vue nuxt svelte @sveltejs/kit typescript @mui/material vuetify tailwindcss @tanstack/react-query \
+             @tanstack/vue-query zod react-hook-form vitest @playwright/test storybook; do
+      v=$(jq -r --arg p "$p" '(.dependencies // {})[$p] // (.devDependencies // {})[$p] // empty' package.json)
+      [ -n "$v" ] || continue
+      [ -f "node_modules/$p/package.json" ] && v=$(jq -r .version "node_modules/$p/package.json")
+      pile+=("$p $v")
+    done
+  fi
+  if [ -f composer.lock ]; then
+    while read -r p v; do pile+=("$p $v"); done < <(jq -r '.packages[] | select(.name | test("^(symfony/framework-bundle|api-platform/(core|symfony)|doctrine/orm|twig/twig|symfony/stimulus-bundle|phpunit/phpunit|phpstan/phpstan)$")) | "\(.name) \(.version)"' composer.lock 2>/dev/null)
+    v=$(jq -r '.require.php // empty' composer.json 2>/dev/null); [ -n "$v" ] && pile+=("php $v")
+  fi
+  [ ${#pile[@]} -gt 0 ] && printf '**Pile** : %s\n\n' "$(printf '%s\n' "${pile[@]}" | liste)"
+
+  # Commandes : cibles documentées des Makefile (## description), sinon scripts du package.json et de composer.json
+  local mk; mk=$(fichiers 'Makefile' '*.mk' | xargs -r grep -hE '^[a-zA-Z0-9_.-]+:.*## ' 2>/dev/null | sed -E 's/^([^:]+):.*## (.*)/- `make \1` : \2/' | cut -c1-110)
+  if [ -n "$mk" ]; then printf '**Commandes** :\n%s\n\n' "$(borne 18 <<< "$mk")"
+  elif [ -f package.json ]; then printf '**Scripts** : %s\n\n' "$(jq -r '.scripts // {} | keys[]' package.json | liste)"; fi
+  [ -f composer.json ] && [ -z "$mk" ] && printf '**Scripts composer** : %s\n\n' "$(jq -r '.scripts // {} | keys[]' composer.json | liste)"
+
+  # Documentation interne et décisions
+  local docs adr
+  docs=$(fichiers 'CLAUDE.md' 'AGENTS.md' 'doc/*.md' 'docs/*.md' 'documentation/*.md' | grep -v '/adr/' | borne 12 | liste)
+  [ -n "$docs" ] && printf '**Documentation** : %s\n\n' "$docs"
+  adr=$(fichiers '*adr/*.md' | grep -vi readme | xargs -r -n1 basename 2>/dev/null | sed 's/\.md$//' | borne 15 | liste)
+  [ -n "$adr" ] && printf '**ADR** : %s\n\n' "$adr"
+
+  # Modules : dossiers de premier et deuxième niveau du code
+  local racine m
+  for racine in src app lib; do
+    [ -d "$racine" ] || continue
+    printf '**Arborescence `%s/`** :\n' "$racine"
+    for m in $(fichiers "$racine" | awk -F/ 'NF > 2 { print $2 }' | sort -u | borne 12); do
+      printf -- '- `%s` : %s\n' "$m" "$(fichiers "$racine/$m" | awk -F/ 'NF > 3 { print $3 }' | sort -u | borne 10 | liste)"
+    done
+    echo; break
+  done
+
+  # Routes : App Router, Nuxt, SvelteKit, Symfony
+  local routes
+  routes=$( { fichiers | grep -E '(^|/)app/(.*/)?(page|route)\.(t|j)sx?$' | sed -E 's#^(src/)?app##; s#/(page|route)\.[tj]sx?$##; s#^$#/#';
+              fichiers | grep -E '(^|/)pages/.*\.vue$' | sed -E 's#^(src/)?(app/)?pages##; s#\.vue$##; s#/index$#/#';
+              fichiers | grep -E 'src/routes/.*\+(page|server)\.(svelte|ts|js)$' | sed -E 's#^src/routes##; s#/\+(page|server)\.[a-z]+$##; s#^$#/#';
+              fichiers '*.php' | xargs -r rg -oN --no-filename "#\[Route\(\s*(path:\s*)?'[^']*'" 2>/dev/null | sed -E "s/.*'([^']*)'/\1/"; } | sort -u )
+  [ -n "$routes" ] && printf '**Routes** (%s) : %s\n\n' "$(wc -l <<< "$routes")" "$(borne 30 <<< "$routes" | liste)"
+
+  # Points de rupture déclarés : thème (valeurs explicites), Tailwind v4 (--breakpoint-*), media queries en largeur minimale
+  local pdr
+  pdr=$( { fichiers '*.ts' '*.tsx' '*.js' | grep -iE 'theme' | xargs -r rg -oN --no-filename 'values:\s*\{[^}]*\}' 2>/dev/null;
+           fichiers '*.css' '*.scss' | xargs -r rg -oN --no-filename -- '--breakpoint-[a-z0-9]+\s*:\s*[0-9.]+(rem|px|em)' 2>/dev/null | tr -d ' ';
+           fichiers '*.css' '*.scss' '*.vue' '*.svelte' | xargs -r rg -oN --no-filename '@media[^{]*(min-width:|width\s*>=)\s*[0-9.]+(px|rem|em)' 2>/dev/null \
+             | sed -E 's/.*(min-width:|width *>=) *//'; } | sort -u | borne 15 | liste)
+  if [ -z "$pdr" ] && [ -f package.json ]; then
+    jq -e '.dependencies["@mui/material"]' package.json >/dev/null 2>&1 && pdr="valeurs par défaut du thème MUI (sm 600, md 900, lg 1200, xl 1536)"
+    jq -e '.dependencies.vuetify' package.json >/dev/null 2>&1 && pdr="valeurs par défaut de Vuetify (voir sa documentation, version de la pile)"
+    if jq -e '(.dependencies // {}) + (.devDependencies // {}) | .tailwindcss' package.json >/dev/null 2>&1; then
+      case $(jq -r .version node_modules/tailwindcss/package.json 2>/dev/null) in
+        4.*) pdr="valeurs par défaut de Tailwind 4 (sm 40rem, md 48rem, lg 64rem, xl 80rem, 2xl 96rem)" ;;
+        3.*) pdr="valeurs par défaut de Tailwind 3 (sm 640px, md 768px, lg 1024px, xl 1280px, 2xl 1536px)" ;;
+      esac
+    fi
+  fi
+  [ -n "$pdr" ] && printf '**Points de rupture** : %s\n\n' "$pdr"
+
+  local ressources
+  ressources=$(fichiers '*.php' | xargs -r rg -l '#\[ApiResource' 2>/dev/null | xargs -r -n1 basename | sed 's/\.php$//' | borne 20 | liste)
+  [ -n "$ressources" ] && printf '**Ressources API Platform** : %s\n\n' "$ressources"
+
+  # Exports réutilisables : hooks et composables, puis composants (noms seuls ; le chemin se retrouve par rg)
+  local hooks composants
+  hooks=$(fichiers '*.ts' '*.tsx' '*.js' '*.vue' | grep -v -E '(test|spec|stories)\.' | xargs -r rg -oN --no-filename '^export (default )?(async )?(function|const) (use[A-Z][A-Za-z0-9]*)' 2>/dev/null | awk '{ print $NF }' | sort -u)
+  [ -n "$hooks" ] && printf '**Hooks et composables** (%s) : %s\n\n' "$(wc -l <<< "$hooks")" "$(borne 25 <<< "$hooks" | liste)"
+  composants=$( { fichiers '*.tsx' '*.jsx' | grep -v -E '(test|spec|stories)\.' | xargs -r rg -oN --no-filename '^export (default )?(function|const) ([A-Z][A-Za-z0-9]*)' 2>/dev/null | awk '{ print $NF }';
+                  fichiers '*.vue' '*.svelte' | grep -v -E '(pages|routes)/' | xargs -r -n1 basename 2>/dev/null | sed -E 's/\.(vue|svelte)$//'; } | sort -u)
+  [ -n "$composants" ] && printf '**Composants** (%s) : %s\n\n' "$(wc -l <<< "$composants")" "$(borne 40 <<< "$composants" | liste)"
+
+  printf 'Liste tronquée : `rg` sur le nom. Fiche du dépôt (décisions, pièges) : `fiche.md` à côté de cette carte.\n'
+}
+
+mkdir -p "$(dirname "$SORTIE")"
+carte | head -c "$PLAFOND" > "$SORTIE"
+cat "$SORTIE"

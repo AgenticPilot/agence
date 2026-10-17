@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# referentiel : une seule section d'un texte officiel du dossier des référentiels, pour trancher et citer sans charger
+# un fichier entier (certains dépassent 100 ko).
+#   referentiel liste                       table « Pour trancher » : quelle référence pour quelle question
+#   referentiel rgaa 3.2 | rgaa 3.2.1       critère RGAA 4.1.2 avec ses tests, ou un test seul
+#   referentiel wcag 1.4.3 | wcag 1.4       critère de succès WCAG 2.1, ou règle
+#   referentiel asvs 6.1.1 | asvs 6.1       exigence OWASP ASVS 5.0 (avec l'en-tête de sa section), ou section
+#   referentiel rgesn 6.1                   critère RGESN 2024
+#   referentiel opquast 69                  règle Opquast 5.0
+#   referentiel aria button | aria aria-expanded   rôle, état ou propriété WAI-ARIA 1.2
+#   referentiel psr 1 | psr 4 2.3 | psr 12 4.2   PSR-1, PSR-4, ou PER Coding Style 3.0 (psr 12 ou psr per, remplace PSR-12),
+#                                           en entier ou une section numérotée
+#   referentiel <code> --titre "texte"      sections dont le titre contient ce texte (rgaa, wcag, asvs, rgesn, opquast,
+#                                           aria, cwv, rgpd, psr, symfony), par exemple : cwv --titre "good LCP"
+#   referentiel <code> --glossaire "mot"    entrée du glossaire (rgaa, wcag, asvs)
+# Racine : REFERENTIELS, par défaut $MAISON/Documents/dev/referentiels (monté en lecture seule dans le conteneur Paperclip).
+# Code de retour 1 si rien ne correspond : le numéro n'existe pas, il ne faut pas le citer.
+set -uo pipefail
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+RACINE=${REFERENTIELS:-$MAISON/Documents/dev/referentiels}
+erreur() { printf 'referentiel : %s\n' "$*" >&2; exit 1; }
+[ -d "$RACINE" ] || erreur "dossier absent : $RACINE"
+[ $# -ge 1 ] || { sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0"; exit 2; }
+
+declare -A DOSSIER=([rgaa]=rgaa-4.1.2 [wcag]=wcag-2.1 [asvs]=owasp-asvs-5.0 [rgesn]=rgesn-2024 [opquast]=opquast-5.0
+  [aria]=wai-aria-1.2 [cwv]=core-web-vitals [rgpd]=cnil-guide-rgpd [psr]=php-fig [symfony]=symfony-bonnes-pratiques)
+
+# Section qui commence au titre correspondant à l'expression, jusqu'au titre suivant de même niveau ou plus haut
+section() {   # section <expression awk> <fichiers…>
+  local motif=$1; shift
+  awk -v m="$motif" '
+    FNR == 1 { if (n) exit; dedans = 0; code = 0 }
+    /^(```|~~~)/ { code = !code }
+    !code && /^#+ / { niv = match($0, /[^#]/) - 1
+             if (dedans && niv <= niveau) { dedans = 0; if (n) exit }
+             if (!dedans && $0 ~ m) { dedans = 1; niveau = niv; n++; print "[" FILENAME "]" } }
+    dedans { print }
+    END { exit n ? 0 : 1 }' "$@"
+}
+# Ligne de tableau (ASVS, Opquast) avec le titre de sa section et l'en-tête du tableau
+ligne() {   # ligne <expression awk> <fichiers…>
+  awk -v m="$1" '
+    FNR == 1 { titre = ""; entete = ""; code = 0 }
+    /^(```|~~~)/ { code = !code }
+    !code && /^#+ / { titre = $0 }
+    /^\| *# *\|/ { entete = $0; getline sep; entete = entete "\n" sep }
+    $0 ~ m { print "[" FILENAME "]"; print titre; print ""; print entete; print; n++ }
+    END { exit n ? 0 : 1 }' "${@:2}"
+}
+echapper() { printf '%s' "$1" | sed 's/[.[\*^$()+?{|]/\\&/g'; }
+
+code=$1; shift
+[ "$code" = liste ] && { awk '/^## Pour trancher/ { f = 1; next } f && /^## / { exit } f' "$RACINE/README.md"; exit 0; }
+[ -n "${DOSSIER[$code]:-}" ] || erreur "référentiel inconnu : $code (connus : ${!DOSSIER[*]})"
+D="$RACINE/${DOSSIER[$code]}"
+[ -d "$D" ] || erreur "référentiel absent : $D"
+shopt -s nullglob
+fichiers=("$D"/*.md)
+[ $# -ge 1 ] || erreur "préciser un numéro, --titre ou --glossaire"
+
+case $1 in
+  --titre) [ $# -ge 2 ] || erreur "--titre attend un texte"
+    section "^#+ .*$(echapper "$2")" "${fichiers[@]}" || erreur "aucun titre ne contient « $2 » dans $code"; exit ;;
+  --glossaire) [ $# -ge 2 ] || erreur "--glossaire attend un mot"
+    g=("$D"/*glossa*.md); [ ${#g[@]} -gt 0 ] || erreur "$code n'a pas de glossaire"
+    section "^#+ .*$(echapper "$2")" "${g[@]}" || erreur "« $2 » absent du glossaire de $code"; exit ;;
+esac
+
+n=$(echapper "$1")
+case $code in
+  rgaa)    if [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then section "^### Test $n\$" "${fichiers[@]}"
+           else section "^## Critère $n\$" "${fichiers[@]}"; fi ;;
+  wcag)    if [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then section "^### Critère de succès $n " "${fichiers[@]}"
+           else section "^## Règle $n " "${fichiers[@]}"; fi ;;
+  asvs)    if [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then ligne "^\\| \\*\\*$n\\*\\* \\|" "${fichiers[@]}"
+           else section "^## V$n " "${fichiers[@]}"; fi ;;
+  rgesn)   section "^## $n – " "${fichiers[@]}" ;;
+  opquast) ligne "^\\| \\*\\*$n\\*\\* \\|" "${fichiers[@]}" ;;
+  aria)    section "^#### \`$n\` (role|state|property)" "${fichiers[@]}" ;;
+  psr)     case $1 in 12|per) f=("$D"/per-coding-style-*.md) ;; *) f=("$D/psr-$1.md") ;; esac
+           [ -f "${f[0]}" ] || erreur "PSR $1 absente de $D (12 ou per : PER Coding Style, qui remplace PSR-12)"
+           if [ $# -ge 2 ]; then section "^#+ $(echapper "$2")\\.? " "${f[@]}"; else cat "${f[@]}"; fi ;;
+  *)       erreur "$code se consulte par --titre" ;;
+esac || erreur "$code $1 introuvable : ce numéro n'existe pas dans ${DOSSIER[$code]}"

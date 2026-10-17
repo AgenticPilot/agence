@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# contexte-agents : octets injectés à chaque run de chaque agent de l'organisation Agence, pour tenir le coût en jetons.
+#   contexte-agents                 tableau par agent : consignes (AGENTS.md sans front matter), descriptions des skills, total
+#   contexte-agents --tous          compte toutes les skills de l'agence pour chaque agent (synchronisation sans sous-ensemble)
+#   contexte-agents --verifier      code de retour 1 si un agent dépasse le plafond
+# Skills d'un agent : celles du champ `skillsAgence:` de son front matter (les skills Paperclip, communes à tous, ne sont
+# pas comptées). Une skill coûte sa description à chaque run, son corps seulement à l'appel.
+# Plafond : CONTEXTE_PLAFOND octets par agent, 13000 par défaut ; un agent peut porter le sien (`plafondContexte:` dans son
+# front matter), par exemple le Cadreur, qui lit et planifie pour toute l'équipe.
+set -uo pipefail
+ICI=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+PAQUET="$ICI/services/paperclip"
+PLAFOND=${CONTEXTE_PLAFOND:-13000}
+TOUS=""; VERIFIER=""
+for a in "$@"; do case $a in --tous) TOUS=1 ;; --verifier) VERIFIER=1 ;; *) echo "contexte-agents : option inconnue : $a" >&2; exit 2 ;; esac; done
+
+front() { awk 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f' "$1"; }
+corps() { awk 'NR == 1 && /^---$/ { f = 1; next } f == 1 && /^---$/ { f = 2; next } f != 1' "$1"; }
+description() { front "$1" | sed -n 's/^description: *//p' | wc -c; }
+skills_de() {
+  if [ -n "$TOUS" ]; then (cd "$PAQUET/skills" && ls -d */ | tr -d /)
+  else front "$1" | awk '/^[a-zA-Z]/ { f = /^skillsAgence:/; next } f { sub(/^ *- */, ""); gsub(/"/, ""); if ($0 != "") print }'; fi
+}
+
+depasse=0
+printf '%-22s %9s %8s %8s  %s\n' agent consignes skills total "skills comptées"
+for f in "$PAQUET"/agents/*/AGENTS.md; do
+  agent=$(basename "$(dirname "$f")"); c=$(corps "$f" | wc -c); s=0; noms=()
+  for k in $(skills_de "$f"); do
+    [ -f "$PAQUET/skills/$k/SKILL.md" ] || continue
+    s=$((s + $(description "$PAQUET/skills/$k/SKILL.md"))); noms+=("$k")
+  done
+  p=$(front "$f" | sed -n 's/^plafondContexte: *//p'); p=${p:-$PLAFOND}
+  t=$((c + s)); marque=""; [ "$t" -gt "$p" ] && { marque=" ⚠ > $p"; depasse=1; }
+  printf '%-22s %9d %8d %8d  %s%s\n' "$agent" "$c" "$s" "$t" "${noms[*]:-—}" "$marque"
+  total=$(( ${total:-0} + t ))
+done
+printf '%-22s %9s %8s %8d\n' TOTAL "" "" "$total"
+[ -n "$VERIFIER" ] && exit $depasse
+exit 0

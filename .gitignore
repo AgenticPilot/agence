@@ -1,3 +1,5 @@
 # Copies de sauvegarde et verrou laissés par memoire.mjs à chaque écriture
 services/paperclip/memoire/**/*.bak-*
 services/paperclip/memoire/**/*.lock
+# Cartes des dépôts : régénérées par carte-depot, jamais écrites à la main
+services/paperclip/memoire/reference/*/carte.md
