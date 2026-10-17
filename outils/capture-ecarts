@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// capture-ecarts : captures d'une page à plusieurs largeurs et comparaison pixel à pixel avec des références (maquette ou
+// capture précédente). Ne remonte que les écarts : le contrôleur visuel lit le rapport et ne regarde que les écrans signalés.
+//   capture-ecarts --url URL --largeurs 375,600,900,1200 --sortie DOSSIER [--reference DOSSIER] [--seuil 0.5] [--attendre SELECTEUR]
+//   [--ticket N] : durée notée au Journal du ticket (recette automatisée)
+// Captures : <sortie>/site-<largeur>.png (page entière). Référence : <reference>/<largeur>.png ou maquette-<largeur>.png.
+// Écart : part des pixels qui diffèrent de plus de 5 % par canal, en %, image <sortie>/ecart-<largeur>.png (pixels en rouge).
+// Au-delà du seuil (0,5 % par défaut), la largeur est signalée. Le chiffre est un indice : le regard tranche.
+// Playwright : celui d'un dépôt du poste (PW_DEPOT, sinon le premier ~/Applications/*/node_modules/playwright), navigateurs de
+// ~/.cache/ms-playwright. Aucune dépendance ajoutée : la comparaison se fait dans le navigateur.
+// Code de retour : 0 sans écart signalé, 1 si une largeur dépasse le seuil, 2 sur erreur.
+import { createRequire } from 'node:module'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+
+const maison = process.env.AGENCE_MAISON || execFileSync('getent', ['passwd', process.env.USER || '']).toString().split(':')[5] || process.env.HOME
+const erreur = (m) => { console.error(`capture-ecarts : ${m}`); process.exit(2) }
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, t) => (v.startsWith('--') ? [...a, [v.slice(2), t[i + 1]]] : a), []))
+if (!args.url || !args.largeurs || !args.sortie) erreur('usage : capture-ecarts --url URL --largeurs 375,1200 --sortie DOSSIER [--reference DOSSIER] [--seuil 0.5]')
+const largeurs = args.largeurs.split(',').map(Number).filter(Boolean)
+const seuil = Number(args.seuil ?? 0.5)
+const debut = Date.now()
+
+const applications = join(maison, 'Applications')
+const depot = process.env.PW_DEPOT
+  || readdirSync(applications).map((d) => join(applications, d)).find((d) => existsSync(join(d, 'node_modules/playwright/package.json')))
+if (!depot) erreur(`aucun dépôt avec Playwright dans ${applications} (PW_DEPOT pour en choisir un)`)
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(maison, '.cache/ms-playwright')
+const { chromium } = createRequire(join(depot, 'package.json'))('playwright')
+
+mkdirSync(args.sortie, { recursive: true })
+const navigateur = await chromium.launch().catch((e) => erreur(`Chromium ne démarre pas : ${e.message.split('\n').find((l) => /error while loading|Executable/.test(l)) ?? e.message.split('\n')[0]}`))
+const lignes = []
+let signale = false
+try {
+  for (const largeur of largeurs) {
+    const page = await navigateur.newPage({ viewport: { width: largeur, height: 900 } })
+    await page.goto(args.url, { waitUntil: 'networkidle' })
+    if (args.attendre) await page.locator(args.attendre).first().waitFor()
+    const capture = join(args.sortie, `site-${largeur}.png`)
+    await page.screenshot({ path: capture, fullPage: true, animations: 'disabled' })
+    const reference = args.reference && [`${largeur}.png`, `maquette-${largeur}.png`].map((n) => join(args.reference, n)).find(existsSync)
+    if (!reference) { lignes.push(`${largeur} px : capturé, sans référence`); await page.close(); continue }
+    const enDataUrl = (f) => `data:image/png;base64,${readFileSync(f).toString('base64')}`
+    const r = await page.evaluate(async ([a, b]) => {
+      const charger = (src) => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src })
+      const [ia, ib] = await Promise.all([charger(a), charger(b)])
+      const w = Math.max(ia.width, ib.width), h = Math.max(ia.height, ib.height)
+      const pixels = (img) => { const c = new OffscreenCanvas(w, h), x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0); return x.getImageData(0, 0, w, h).data }
+      const pa = pixels(ia), pb = pixels(ib)
+      const c = new OffscreenCanvas(w, h), x = c.getContext('2d'), sortie = x.createImageData(w, h)
+      let n = 0
+      for (let i = 0; i < pa.length; i += 4) {
+        const diff = Math.max(Math.abs(pa[i] - pb[i]), Math.abs(pa[i + 1] - pb[i + 1]), Math.abs(pa[i + 2] - pb[i + 2])) > 13
+        if (diff) n++
+        sortie.data.set(diff ? [255, 0, 0, 255] : [pa[i], pa[i + 1], pa[i + 2], 60], i)
+      }
+      x.putImageData(sortie, 0, 0)
+      const blob = await c.convertToBlob({ type: 'image/png' })
+      const octets = new Uint8Array(await blob.arrayBuffer())
+      let bin = ''; for (const o of octets) bin += String.fromCharCode(o)
+      return { part: (100 * n) / (w * h), tailles: [ia.width, ia.height, ib.width, ib.height], png: btoa(bin) }
+    }, [enDataUrl(capture), enDataUrl(reference)])
+    writeFileSync(join(args.sortie, `ecart-${largeur}.png`), Buffer.from(r.png, 'base64'))
+    const [aw, ah, bw, bh] = r.tailles
+    const hauteur = ah !== bh ? `, hauteurs ${ah} (site) / ${bh} (référence)` : ''
+    const marque = r.part > seuil ? '✘' : '✔'
+    if (r.part > seuil) signale = true
+    lignes.push(`${marque} ${largeur} px : ${r.part.toFixed(2)} % de pixels différents${aw !== bw ? `, largeurs ${aw} / ${bw}` : ''}${hauteur} → ecart-${largeur}.png`)
+    await page.close()
+  }
+} catch (e) {
+  await navigateur.close(); erreur(e.message.split('\n')[0])
+}
+await navigateur.close()
+console.log(`Captures de ${args.url} (Playwright de ${depot}), seuil ${seuil} % :`)
+for (const l of lignes) console.log(`- ${l}`)
+console.log(`Dossier : ${args.sortie}`)
+if (args.ticket) {
+  const minutes = Math.round((Date.now() - debut) / 60000)
+  const date = new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Paris' }).slice(0, 16)
+  try {
+    execFileSync('ticket', ['journal', args.ticket, `${date} · capture-ecarts · ${minutes} min machine · ${signale ? 'écarts signalés' : 'aucun écart'}`], { stdio: 'ignore' })
+  } catch { /* le Journal est informatif : un échec n'empêche pas le rapport */ }
+}
+process.exit(signale ? 1 : 0)

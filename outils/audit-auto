@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# audit-auto : lance les contrôles d'un dépôt (ceux de son package.json et de son outillage PHP) et ne rend que l'essentiel :
+# un verdict par contrôle, et pour chaque échec les lignes d'erreur, avec les critères WCAG relevés par axe. Le journal complet
+# reste sur disque. Le Gardien et le contrôleur visuel lisent ce rapport au lieu de relancer et de relire les sorties brutes.
+#   audit-auto <chemin du dépôt ou du worktree>             contrôles rapides : lint, types, format, tests unitaires, dépendances
+#   audit-auto <chemin> --complet                           plus les tests e2e, d'accessibilité et Lighthouse s'ils existent
+#   … --ticket N                                            note la durée de l'audit au Journal du ticket (recette automatisée)
+# Avec make et une cible `qa` dans le Makefile (hors conteneur) : chacune de ses cibles, lancée à part (`qa-full` avec --complet),
+# dans l'environnement du dépôt (souvent Docker). Sinon : scripts du package.json avec le gestionnaire du fichier de verrouillage
+# (yarn, pnpm, npm), et vendor/bin du dépôt si php est installé. Une cible qui passe par `docker compose exec` demande la stack
+# du dépôt démarrée (`make up`) : le rapport le dit (« service … is not running »).
+# Journaux : AUDIT_JOURNAUX, par défaut $MAISON/.local/share/controle-visuel/audits/<dépôt>-<horodatage>/.
+# Code de retour : 0 si tout passe, 1 si un contrôle échoue, 2 sur erreur d'usage.
+set -uo pipefail
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
+[ $# -ge 1 ] || { echo "usage : audit-auto <chemin du dépôt> [--complet]" >&2; exit 2; }
+DEPOT=$(cd "$1" 2>/dev/null && pwd) || { echo "audit-auto : dossier absent : $1" >&2; exit 2; }
+COMPLET=""; TICKET_N=""; prec=""
+for a in "${@:2}"; do [ "$a" = --complet ] && COMPLET=1; [ "$prec" = --ticket ] && TICKET_N=$a; prec=$a; done
+DEBUT_AUDIT=$(date +%s)
+JOURNAUX=${AUDIT_JOURNAUX:-$MAISON/.local/share/controle-visuel/audits/$(basename "$DEPOT")-$(date +%Y%m%d-%H%M%S)}
+mkdir -p "$JOURNAUX"; cd "$DEPOT" || exit 2
+
+echec=0; lignes=()
+# lancer <nom> <commande…> : verdict, durée, et pour un échec les lignes d'erreur (30 au plus) et les critères WCAG cités
+lancer() {
+  local nom=$1 journal="$JOURNAUX/$1.log" debut code duree wcag; shift
+  debut=$(date +%s); timeout 1800 "$@" > "$journal" 2>&1; code=$?; duree=$(( $(date +%s) - debut ))
+  if [ $code -eq 0 ]; then lignes+=("✔ $nom (${duree} s)"); return; fi
+  echec=1; lignes+=("✘ $nom (${duree} s, code $code) — $journal")
+  wcag=$(grep -oE 'wcag[0-9]{3,4}' "$journal" | sort -u | sed -E 's/wcag([0-9])([0-9])([0-9]+)/WCAG \1.\2.\3/' | paste -sd, - | sed 's/,/, /g')
+  [ -n "$wcag" ] && lignes+=("  critères relevés par axe : $wcag (à vérifier avec referentiel wcag <n°>)")
+  local extrait; extrait=$(sed 's/\x1b\[[0-9;]*m//g' "$journal" \
+    | grep -E -i '(error|erreur|fail|✘|×|✖|violation|vulnerabilit|severity|warning|expected|received|[0-9]+:[0-9]+ )' | grep -v -E '^\s*at |^make: \*\*\*')
+  [ -n "$extrait" ] || extrait=$(sed 's/\x1b\[[0-9;]*m//g' "$journal" | grep -v '^make: \*\*\*' | tail -5)   # rien de reconnaissable : la fin du journal
+  while IFS= read -r l; do lignes+=("  $l"); done < <(cut -c1-180 <<< "$extrait" | head -30)
+}
+
+cibles() { make -qp 2>/dev/null | sed -n "s/^$1: *\([^#]*\).*/\1/p" | head -1; }
+qa=""; command -v make >/dev/null && [ -f Makefile ] && qa=$(cibles qa)
+if [ -f yarn.lock ]; then pm=(yarn); elif [ -f pnpm-lock.yaml ]; then pm=(pnpm); else pm=(npm run); fi
+
+if [ -n "$qa" ]; then
+  for c in $qa $( [ -n "$COMPLET" ] && cibles qa-full | sed 's/\bqa\b//'); do lancer "make $c" make "$c"; done
+elif [ -f package.json ]; then
+  [ -d node_modules ] || lignes+=("⚠ node_modules absent : installer les dépendances d'abord (${pm[0]} install)")
+  scripts=$(jq -r '.scripts // {} | keys[]' package.json)
+  rapides=(lint typecheck type-check format:check test:unit); complets=(test:e2e test:a11y lhci)
+  for s in "${rapides[@]}" ${COMPLET:+"${complets[@]}"}; do grep -qx "$s" <<< "$scripts" && lancer "$s" "${pm[@]}" "$s"; done
+fi
+if [ -z "$qa" ] && [ -f composer.json ]; then
+  if command -v php >/dev/null; then
+    [ -x vendor/bin/phpstan ] && lancer phpstan vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+    [ -x vendor/bin/php-cs-fixer ] && lancer php-cs-fixer vendor/bin/php-cs-fixer fix --dry-run --diff
+    [ -x vendor/bin/deptrac ] && lancer deptrac vendor/bin/deptrac analyse --no-progress
+    [ -x vendor/bin/phpunit ] && lancer phpunit vendor/bin/phpunit
+  else
+    lignes+=("⚠ PHP absent ici : contrôles PHP non lancés (les lancer par le Makefile du dépôt, hors conteneur)")
+  fi
+fi
+
+# Dépendances vulnérables, d'après le fichier de verrouillage seul : dans tous les cas
+if [ -f package.json ]; then
+  if [ "${pm[0]}" = yarn ] && yarn --version 2>/dev/null | grep -q '^[2-9]'; then lancer "dépendances" yarn npm audit --environment production
+  elif [ "${pm[0]}" = yarn ]; then lancer "dépendances" yarn audit --groups dependencies --level moderate
+  elif [ "${pm[0]}" = pnpm ]; then lancer "dépendances" pnpm audit --prod
+  else lancer "dépendances" npm audit --omit=dev; fi
+fi
+[ -f composer.lock ] && command -v composer >/dev/null && lancer "dépendances PHP" composer audit --locked --no-plugins
+
+[ ${#lignes[@]} -gt 0 ] || lignes+=("⚠ aucun contrôle trouvé (ni package.json ni composer.json) : voir la règle redaction.md, contrôles sans outillage")
+printf 'Audit de %s (commit %s)%s\n' "$(basename "$DEPOT")" "$(git rev-parse --short HEAD 2>/dev/null || echo '?')" "${COMPLET:+, complet}"
+printf '%s\n' "${lignes[@]}"
+printf 'Journaux : %s\n' "$JOURNAUX"
+if [ -n "$TICKET_N" ] && command -v ticket >/dev/null; then
+  ticket journal "$TICKET_N" "$(date '+%F %H:%M') · audit-auto${COMPLET:+ complet} · $(( ($(date +%s) - DEBUT_AUDIT + 30) / 60 )) min machine · $( [ "$echec" = 0 ] && echo 'tout passe' || echo 'des contrôles échouent')" >/dev/null || true
+fi
+exit $echec
