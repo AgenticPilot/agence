@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # facture : brouillons de factures Dolibarr à partir des temps Kimai, pour moi et les agents.
-#   facture brouillon CLIENT [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]
+#   facture brouillon CLIENT [--du AAAA-MM-JJ] [--au AAAA-MM-JJ] | facture brouillon --ticket N
 #                               crée un brouillon avec les temps facturables, non exportés et pas déjà dans une facture :
-#                               une ligne par activité (service Dolibarr de même nom, au prix du service), paiement à 30 jours
+#                               une ligne par activité et par taux horaire Kimai (service Dolibarr de même nom ; le taux est celui
+#                               du temps ; pour un agent, coût API de ses runs + marge : voir temps-agents), paiement à 30 jours ;
+#                               les temps d'un ticket au forfait (devis noté « Ticket #N (forfait) ») en sont exclus
+#   facture devis N             facture un ticket au forfait : brouillon créé depuis son devis Dolibarr signé, qui couvre
+#                               ses temps Kimai (ils ne se facturent plus à l'heure) ; l'écart entre réel et devisé est affiché
 #   facture liste [--client C]  factures, de la plus récente à la plus ancienne
 #   facture voir ID             détail d'une facture (lignes, temps Kimai couverts)
 #   facture marquer ID          marque « exportés » dans Kimai les temps d'une facture validée (Humain seulement)
@@ -23,6 +27,8 @@ DL="${DOLIBARR_LIEN:-http://$NOM_MACHINE:8020}"
 DJ_FICHIER="${DOLIBARR_JETON:-$MAISON/.config/dolibarr/jeton}"
 KJ_FICHIER="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"
 MARQUE="Temps Kimai : "
+# Réglages de tarification : dépôt agence à côté de ce script, ou monté en lecture seule dans le conteneur Paperclip
+TARIFS="$(dirname "$(readlink -f "$0")")/../donnees/tarifs.conf"; [ -f "$TARIFS" ] || TARIFS="$MAISON/Documents/dev/agence/donnees/tarifs.conf"
 
 erreur() { printf 'facture : %s\n' "$*" >&2; exit 1; }
 [ -r "$DJ_FICHIER" ] || erreur "jeton Dolibarr absent : $DJ_FICHIER"
@@ -54,18 +60,32 @@ temps_factures() { factures | jq -c --arg m "$MARQUE" '[.[] | select(.status != 
 
 STATUTS='{"0": "brouillon", "1": "validée", "2": "payée", "3": "abandonnée"}'
 
+# Tickets au forfait : numéros cités par un devis non refusé (note privée « Ticket #N (forfait) », écrite par l'outil devis)
+tickets_forfait() {
+  local r; r=$(curl -sS -m 30 -H "DOLAPIKEY: $DJ" -H "Accept: application/json" -w '\n%{http_code}' "$DU/api/index.php/proposals?limit=500") \
+    || erreur "Dolibarr injoignable"
+  case ${r##*$'\n'} in 2*) ;; 404) echo '[]'; return ;; *) erreur "Dolibarr a répondu ${r##*$'\n'} sur la liste des devis" ;; esac
+  jq -c '[.[] | select(.statut != "3" and .status != "3") | (.note_private // "") | capture("Ticket #(?<n>[0-9]+) \\(forfait\\)").n // empty]' <<< "${r%$'\n'*}"
+}
+
 cmd=${1:-}; shift || true
 case $cmd in
   brouillon)
-    client="" du="" au=""
+    client="" du="" au="" ticket=""
     while [ $# -gt 0 ]; do
       case $1 in
         --du) du=$2; shift 2 ;; --au) au=$2; shift 2 ;;
+        --ticket) ticket=$2; shift 2 ;;
         --*) erreur "option inconnue : $1" ;;
         *) client=$1; shift ;;
       esac
     done
-    [ -n "$client" ] || erreur "usage : facture brouillon CLIENT [--du AAAA-MM-JJ] [--au AAAA-MM-JJ]"
+    # Un ticket au réel : ses seuls temps, client lu dans le ticket
+    if [ -n "$ticket" ]; then
+      [[ $ticket =~ ^[0-9]+$ ]] || erreur "numéro de ticket attendu : $ticket"
+      client=${client:-$(ticket json "$ticket" | jq -r '.Client // empty')}
+    fi
+    [ -n "$client" ] || erreur "usage : facture brouillon CLIENT [--du AAAA-MM-JJ] [--au AAAA-MM-JJ], ou facture brouillon --ticket N"
     for d in "$du" "$au"; do [ -z "$d" ] || [[ $d =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || erreur "date attendue AAAA-MM-JJ : $d"; done
     kc=$(kimai GET "customers" | jq -r --arg c "$client" '[.[] | select(.name | ascii_downcase == ($c | ascii_downcase))][0].id // empty') || exit 1
     [ -n "$kc" ] || erreur "client inconnu dans Kimai : $client (possibles : $(kimai GET customers | jq -r 'map(.name) | join(", ")'))"
@@ -74,23 +94,89 @@ case $cmd in
     deja=$(temps_factures) || exit 1
     temps=$(kimai GET "timesheets?user=all&customers%5B%5D=$kc&billable=1&exported=0&size=1000${du:+&begin=${du}T00:00:00}${au:+&end=${au}T23:59:59}&full=true" \
       | jq -c --argjson deja "$deja" '[.[] | select(.end != null) | select(.id as $i | $deja | index($i) | not)]') || exit 1
-    [ "$(jq length <<< "$temps")" -gt 0 ] || erreur "aucun temps à facturer pour $client sur cette période"
+    forfaits=$(tickets_forfait) || exit 1
+    if [ -n "$ticket" ]; then
+      jq -e --arg n "$ticket" 'index($n)' <<< "$forfaits" >/dev/null && erreur "le ticket $ticket est au forfait : facture devis $ticket"
+      temps=$(jq -c --arg n "$ticket" '[.[] | select((.description // "") | test("^#" + $n + "\\b"))]' <<< "$temps")
+      # Temps d'Humain : activité « Pilotage » (ou « Cadrage ») en pilotage, le reste en relecture ; chacun au moins son minimum
+      pilote=$(jq -r '[.[] | select(.user.username == "admin" and (.activity.name | IN("Pilotage", "Cadrage"))) | .duration] | add // 0 | . / 3600' <<< "$temps")
+      relu=$(jq -r '[.[] | select(.user.username == "admin" and (.activity.name | IN("Pilotage", "Cadrage") | not)) | .duration] | add // 0 | . / 3600' <<< "$temps")
+      relus=$(jq -r 'map(select(.user.username == "admin") | .id) | join(",")' <<< "$temps")
+      temps=$(jq -c '[.[] | select(.user.username != "admin")]' <<< "$temps")
+      read -r taux_relecture pilotage_min relecture_min agent_min < <(LC_ALL=C awk '$1 == "salaire-minimal-net" {s = $2} $1 == "heures-relecture-mensuelles" {h = $2}
+        $1 == "coefficient-employeur" {c = $2} $1 == "pilotage-minimal" {p = $2} $1 == "relecture-minimale" {r = $2} $1 == "agent-minimal" {a = $2}
+        $1 == "marge-humain" {mh = $2} END {printf "%.2f %s %s %s\n", s / h * c * (1 + mh / 100), p, r, (a == "" ? 1 : a)}' "$TARIFS")
+      heures_pilotage=$(LC_ALL=C awk -v r="$pilote" -v m="$pilotage_min" 'BEGIN {printf "%.2f", (r > m ? r : m)}')
+      heures_relecture=$(LC_ALL=C awk -v r="$relu" -v m="$relecture_min" 'BEGIN {printf "%.2f", (r > m ? r : m)}')
+    fi
+    exclus=$(jq --argjson f "$forfaits" '[.[] | select(((.description // "") | capture("^#(?<n>[0-9]+)").n // "") as $n | $f | index($n))] | length' <<< "$temps")
+    temps=$(jq -c --argjson f "$forfaits" '[.[] | select(((.description // "") | capture("^#(?<n>[0-9]+)").n // "") as $n | $f | index($n) | not)]' <<< "$temps")
+    [ "$exclus" -gt 0 ] && echo "$exclus temps de tickets au forfait laissés de côté (facture devis N)"
+    [ "$(jq length <<< "$temps")" -gt 0 ] || [ -n "$ticket" ] || erreur "aucun temps à facturer pour $client sur cette période"
     services=$(doli GET "products?limit=500&mode=2" | jq -c '[.[] | {id: (.id | tonumber), ref, price: (.price | tonumber)}]') || exit 1
     # ref du service = nom de l'activité en majuscules, sans accents, espaces en tirets (« Audit RGAA » → AUDIT-RGAA)
-    lignes=$(jq -c --argjson s "$services" '
-      group_by(.activity.name) | map(
+    lignes=$(jq -c --argjson s "$services" --arg n "$ticket" '
+      map(. + {taux_h: (if .duration > 0 then (.rate / (.duration / 3600) * 100 | round / 100) else null end)})
+      | group_by([.activity.name, .taux_h]) | map(
         (.[0].activity.name | gsub("[éèêÉÈ]"; "e") | ascii_upcase | gsub(" "; "-")) as $ref
         | ($s | map(select(.ref == $ref))[0]) as $srv
         | if $srv == null then error("service Dolibarr absent pour l'"'"'activité « \(.[0].activity.name) » (ref \($ref))") else . end
         | ((map(.duration) | add) / 36 | round / 100) as $h
-        | {fk_product: $srv.id, product_type: 1, qty: $h, subprice: $srv.price, tva_tx: 20,
-           desc: "\(.[0].activity.name) : \($h) h"})' <<< "$temps" 2>&1) || erreur "${lignes#*: }"
-    periode="Prestations $( [ -n "$du" ] && echo "du $du " )$( [ -n "$au" ] && echo "au $au" )"
+        | (.[0].taux_h // $srv.price) as $taux
+        | {fk_product: $srv.id, product_type: 1, qty: $h, subprice: $taux, tva_tx: 20,
+           desc: "\(if $n != "" then "Ticket #\($n) — " else "" end)\(.[0].activity.name) : \($h) h\(if $taux != $srv.price then " à \($taux) €/h (agents : coût API et marge)" else "" end)"})' <<< "$temps" 2>&1) || erreur "${lignes#*: }"
+    if [ -n "$ticket" ]; then   # ticket : forfaits vus par le client (montant par métier), pilotage et relecture séparés
+      titre=$(ticket json "$ticket" | jq -r '.Titre // ""')
+      pilotage=$(jq -r '[.[] | select(.ref == "PILOTAGE")][0].id // empty' <<< "$services"); relecture=$(jq -r '[.[] | select(.ref == "RELECTURE")][0].id // empty' <<< "$services")
+      [ -n "$pilotage" ] && [ -n "$relecture" ] || erreur "services Dolibarr PILOTAGE et RELECTURE absents (donnees-fictives les crée)"
+      recette_produit=$(jq -r '[.[] | select(.ref == "RECETTE-AUTO")][0].id // empty' <<< "$services")
+      recette_auto=$(LC_ALL=C awk '$1 == "recette-automatisee" {print $2}' "$TARIFS"); recette_auto=${recette_auto:-0}
+      # Ticket recetté : des temps du Gardien ou du Contrôleur Visuel parmi les temps facturés
+      auditee=$(jq '[.[] | .user.username] | any(. == "gardien" or . == "controleur-visuel")' <<< "$temps")
+      lignes=$(jq -c --argjson p "$pilotage" --argjson r "$relecture" --argjson hp "$heures_pilotage" --argjson hr "$heures_relecture" \
+        --argjson t "$taux_relecture" --argjson am "$agent_min" --arg n "$ticket" --arg ti "$titre" \
+        --argjson ra "$recette_auto" --argjson pa "${recette_produit:-null}" --argjson auditee "$auditee" '
+        group_by(.fk_product) | map((map(.qty * .subprice) | add) as $m | (map(.qty) | add) as $h
+          | {fk_product: .[0].fk_product, product_type: 1, qty: 1, tva_tx: 20, desc: (.[0].desc | sub(" : [0-9.]+ h.*$"; "") | sub("^Ticket #[0-9]+ — "; "")),
+             subprice: ((if $h > 0 and $h < $am then $m / $h * $am else $m end) * 100 | round / 100)})
+        | "Ticket #\($n) — \($ti)\n\n" as $entete
+        | (map(select(.desc | test("Cadrage$"))) | map(.desc = $entete + "Cadrage : analyse de la demande, spécifications, critères d’acceptation, plan d’exécution et devis.")) as $cadrage
+        | map(select(.desc | test("Cadrage$") | not)) as $metiers
+        | $cadrage + [{fk_product: $p, product_type: 1, qty: 1, subprice: (($hp * $t) * 100 | round / 100), tva_tx: 20,
+            desc: "\(if $cadrage == [] then $entete else "" end)Pilotage : réponses aux questions, arbitrages, validation du plan et du devis."}]
+          + $metiers + (if $ra > 0 and $auditee then [{fk_product: $pa, product_type: 1, qty: 1, subprice: $ra, tva_tx: 20,
+            desc: "Recette automatisée : tests, accessibilité, performance et captures d’écran"}] else [] end)
+          + [{fk_product: $r, product_type: 1, qty: 1, subprice: (($hr * $t) * 100 | round / 100), tva_tx: 20,
+            desc: "Relecture et validation de la livraison"}]
+' <<< "$lignes")
+      [ -n "$relus" ] && temps=$(jq -c --arg r "$relus" '. + ($r | split(",") | map({id: tonumber}))' <<< "$temps")
+    fi
+    periode="Prestations $( [ -n "$ticket" ] && echo "du ticket $ticket " )$( [ -n "$du" ] && echo "du $du " )$( [ -n "$au" ] && echo "au $au" )"
     ids=$(jq -r 'map(.id) | sort | join(",")' <<< "$temps")
     id=$(doli POST invoices "$(jq -nc --argjson s "$socid" --argjson l "$lignes" --arg pub "${periode% }" --arg priv "$MARQUE$ids" --argjson d "$(date +%s)" \
-      '{socid: $s, type: 0, date: $d, cond_reglement_id: 2, note_public: $pub, note_private: $priv, lines: $l}')") || exit 1
+      '{socid: $s, type: 0, date: $d, cond_reglement_id: 2, note_public: $pub, note_private: $priv}')") || exit 1
+    # Lignes une à une, dans l'ordre : Dolibarr ne garde pas l'ordre d'une liste passée à la création
+    jq -c '.[] | del(.rang)' <<< "$lignes" | while read -r l; do doli POST "invoices/$id/lines" "$l" >/dev/null || exit 1; done
     doli GET "invoices/$id" | jq -r '"brouillon \(.id) (\(.ref)) : \(.total_ht | tonumber * 100 | round / 100) € HT, \(.total_ttc | tonumber * 100 | round / 100) € TTC, \(.lines | length) lignes"'
     echo "temps Kimai couverts : $ids"
+    echo "à relire et valider par Humain : $DL/compta/facture/card.php?facid=$id" ;;
+  devis)
+    [[ ${1:-} =~ ^[0-9]+$ ]] || erreur "usage : facture devis N"
+    n=$1
+    devis=$(doli GET "proposals?limit=500" | jq -c --arg n "$n" '[.[] | select((.note_private // "") | test("Ticket #" + $n + " \\(forfait\\)"))] | sort_by(.id | tonumber) | last // empty') || exit 1
+    [ -n "$devis" ] || erreur "aucun devis au forfait pour le ticket $n (devis $n --forfait)"
+    [ "$(jq -r '.statut // .status' <<< "$devis")" = 2 ] || erreur "le devis $(jq -r .ref <<< "$devis") du ticket $n n'est pas signé dans Dolibarr"
+    deja=$(temps_factures) || exit 1
+    temps=$(kimai GET "timesheets?user=all&size=1000&term=%23$n" | jq -c --arg n "$n" --argjson deja "$deja" \
+      '[.[] | select(.end != null) | select((.description // "") | test("^#" + $n + "\\b")) | select(.id as $i | $deja | index($i) | not)]') || exit 1
+    ids=$(jq -r 'map(.id) | sort | join(",")' <<< "$temps")
+    reel=$(jq -r '(map(.duration) | add // 0) / 36 | round / 100' <<< "$temps")
+    id=$(doli POST "invoices/createfromproposal/$(jq -r .id <<< "$devis")" '{}') || exit 1
+    doli PUT "invoices/$id" "$(jq -nc --arg p "${ids:+$MARQUE$ids}" '{note_private: $p, cond_reglement_id: 2}')" >/dev/null
+    f=$(doli GET "invoices/$id")
+    devise=$(jq -r '[.lines[].qty | tonumber] | add // 0' <<< "$f")
+    jq -r '"brouillon \(.id) (\(.ref)) : \(.total_ht | tonumber * 100 | round / 100) € HT au forfait"' <<< "$f"
+    echo "ticket $n : $devise h devisées, $reel h passées (temps Kimai couverts : ${ids:-aucun})"
     echo "à relire et valider par Humain : $DL/compta/facture/card.php?facid=$id" ;;
   liste)
     filtre=""

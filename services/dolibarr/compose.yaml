@@ -18,7 +18,7 @@ services:
       DOLI_URL_ROOT: "http://${NOM}:8020"
       DOLI_ADMIN_LOGIN: "admin"
       # Modules activés à la première installation : tiers, factures, produits et services vendus (l'API des services passe par les droits Produits), API
-      DOLI_ENABLE_MODULES: "Societe,Facture,Product,Service,Api"
+      DOLI_ENABLE_MODULES: "Societe,Propale,Facture,Product,Service,Api"
       DOLI_ADMIN_PASSWORD: "${ADMIN_PASSWORD}"
       DOLI_INSTANCE_UNIQUE_ID: "${INSTANCE_ID}"
       DOLI_COMPANY_COUNTRYCODE: "FR"

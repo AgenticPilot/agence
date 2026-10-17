@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""calibrage : facteurs de correction des estimations, tirés de l'écart entre temps estimé et temps réel des tickets terminés.
+
+  calibrage                  facteurs global, par client et par exécutant
+  calibrage --client C       ajoute le détail des tickets de ce client
+  calibrage --json           facteurs par exécutant en JSON (lu par devis)
+
+Par ticket « Fait » : estimé (Temps estimé, le devisé s'il y a eu devis) contre passé (Temps passé, recalculé depuis Kimai par
+`ticket synchro`). Par exécutant : heures de ses lots dans la section 8 de la fiche de cadrage, contre ses temps Kimai dont la
+description commence par #N. Avec un devis, en plus, par exécutant : coût estimé (heures de la fiche × prix horaire du devis)
+contre coût réel facturable (montant de ses temps relevés), et taux réel (coût réel / heures réelles) contre taux du devis.
+Trois facteurs, médianes de réel / estimé, appliqués à partir de 3 tickets (n ≥ 3), sinon pour information :
+- heures : le Cadreur multiplie ses heures par celui de l'exécutant (à défaut, du client, puis global) et le cite dans sa fiche ;
+- taux : devis multiplie le prix horaire de l'exécutant par celui-ci (consommation API par heure propre au travail) ;
+- coût : l'écart total en euros entre devis et réel, suivi pour juger la justesse des devis (il combine les deux autres). Lecture seule. Jetons : ~/.config/kimai/jeton. Adresses : KIMAI_URL, PAPERCLIP_URL.
+"""
+import json
+import os
+import pwd
+import re
+import statistics
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from collections import defaultdict
+from pathlib import Path
+
+MAISON = Path(os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir)
+KIMAI = os.environ.get("KIMAI_URL", "http://127.0.0.1:8010") + "/api"
+PAPERCLIP = os.environ.get("PAPERCLIP_URL", "http://127.0.0.1:3101") + "/api"
+MINIMUM = 3
+# Utilisateur Kimai → exécutant de la fiche de cadrage
+EXECUTANTS = {"admin": "Humain", "cadreur": "Cadreur", "dev-front": "Dev Front", "dev-back": "Dev Back", "gardien": "Gardien",
+              "controleur-visuel": "Contrôleur Visuel", "graphiste": "Graphiste", "directeur-artistique": "Directeur Artistique"}
+
+
+def appel(url, entetes=None):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json", **(entetes or {})}), timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError:
+        return None
+
+
+def ticket(*args):
+    return subprocess.run(["ticket", *args], capture_output=True, text=True).stdout
+
+
+def nombre(v):
+    try:
+        return float(str(v).replace(",", "."))
+    except ValueError:
+        return None
+
+
+def lots(fiche):
+    """Heures estimées par exécutant, d'après le tableau | Lot | Exécutant | Heures | Confiance | de la section 8."""
+    section = re.search(r"^#+\s*8\.?[^\n]*\n(.*?)(?=^#+\s*9\.?|\Z)", fiche, re.S | re.M)
+    heures = defaultdict(float)
+    for ligne in (section.group(1) if section else "").splitlines():
+        c = [x.strip() for x in ligne.strip().strip("|").split("|")]
+        if ligne.strip().startswith("|") and len(c) >= 4 and c[1] and not c[0].lower().startswith("total") and nombre(c[2]):
+            heures[c[1]] += nombre(c[2])
+    return heures
+
+
+def facteur(rapports):
+    if not rapports:
+        return "—"
+    m = statistics.median(rapports)
+    return f"×{m:.2f} (n = {len(rapports)}{'' if len(rapports) >= MINIMUM else ', pour information'})"
+
+
+filtre = sys.argv[sys.argv.index("--client") + 1] if "--client" in sys.argv else None
+jeton = {"Authorization": "Bearer " + (MAISON / ".config/kimai/jeton").read_text().strip()}
+global_, par_client, par_executant, detail = [], defaultdict(list), defaultdict(list), []
+cout_executant, taux_executant = defaultdict(list), defaultdict(list)
+DOLIBARR = os.environ.get("DOLIBARR_URL", "http://127.0.0.1:8020") + "/api/index.php"
+doli_jeton = {"DOLAPIKEY": (MAISON / ".config/dolibarr/jeton").read_text().strip()} if (MAISON / ".config/dolibarr/jeton").exists() else None
+
+for ligne in ticket("liste", "--statut", "Fait").splitlines() + ticket("liste", "--statut", "Validé client").splitlines():
+    n = ligne.split("\t")[0]
+    f = {k: str(v) for k, v in json.loads(ticket("json", n) or "{}").items()}
+    estime, passe = nombre(f.get("Temps estimé (h)", "")), nombre(f.get("Temps passé (h)", ""))
+    if not estime or not passe:
+        continue
+    client = f.get("Client", "?")
+    global_.append(passe / estime)
+    par_client[client].append(passe / estime)
+    if filtre and client.lower() == filtre.lower():
+        detail.append(f"| #{n} | {f.get('Titre', '')[:50]} | {estime:g} h | {passe:g} h | ×{passe / estime:.2f} | {f.get('Facturation', '—')} |")
+    # Par exécutant : lots de la fiche contre temps Kimai du ticket
+    tache = f.get("Tâche Paperclip", "").rstrip("/").split("/")[-1]
+    doc = appel(f"{PAPERCLIP}/issues/{tache}/documents/fiche-de-cadrage") if tache else None
+    if not doc:
+        continue
+    prevu = lots(doc.get("body") or doc.get("latestBody") or "")
+    reel, reel_eur = defaultdict(float), defaultdict(float)
+    for t in appel(f"{KIMAI}/timesheets?user=all&size=1000&term=%23{n}", jeton) or []:
+        if re.match(rf"^#{n}\b", t.get("description") or "") and t.get("end"):
+            u = EXECUTANTS.get(t["user"]["username"] if isinstance(t.get("user"), dict) else str(t.get("user")), "?")
+            reel[u] += (t.get("duration") or 0) / 3600
+            reel_eur[u] += t.get("rate") or 0
+    for executant, heures in prevu.items():
+        if heures > 0 and reel.get(executant):
+            par_executant[executant].append(reel[executant] / heures)
+    # Coût et taux : prix horaire du devis par exécutant (lignes « Lot — Exécutant : … »)
+    devis_id = re.search(r"[?&]id=(\d+)", f.get("Devis", ""))
+    # Prix horaire du devis par exécutant : bloc « Calcul : {…} » de la note privée (les lignes du client sont des forfaits)
+    devis_complet = (appel(f"{DOLIBARR}/proposals/{devis_id.group(1)}", doli_jeton) or {}) if devis_id and doli_jeton else {}
+    calcul = re.search(r"Calcul : (\{.*\})", devis_complet.get("note_private") or "")
+    taux_devis = {e: v["taux"] for e, v in (json.loads(calcul.group(1)).get("executants", {}).items() if calcul else [])}
+    for executant, heures in prevu.items():
+        t_devis = taux_devis.get(executant)
+        if t_devis and heures > 0 and reel.get(executant) and reel_eur.get(executant):
+            cout_executant[executant].append(reel_eur[executant] / (heures * t_devis))
+            taux_executant[executant].append((reel_eur[executant] / reel[executant]) / t_devis)
+
+if "--json" in sys.argv:
+    print(json.dumps({e: {"heures": statistics.median(par_executant[e]) if par_executant.get(e) else None,
+                          "taux": statistics.median(taux_executant[e]) if taux_executant.get(e) else None,
+                          "cout": statistics.median(cout_executant[e]) if cout_executant.get(e) else None,
+                          "n_taux": len(taux_executant.get(e, []))}
+                      for e in set(par_executant) | set(taux_executant)}, ensure_ascii=False))
+    sys.exit(0)
+lignes = ["# Calibrage des estimations", "", f"Global : {facteur(global_)}", "", "| Client | Facteur |", "|---|---|"]
+lignes += [f"| {c} | {facteur(r)} |" for c, r in sorted(par_client.items())] or ["| — | aucun ticket terminé avec estimé et passé |"]
+lignes += ["", "| Exécutant | Heures | Taux (coût API par heure) | Coût |", "|---|---|---|---|"]
+lignes += [f"| {e} | {facteur(par_executant.get(e, []))} | {facteur(taux_executant.get(e, []))} | {facteur(cout_executant.get(e, []))} |"
+           for e in sorted(set(par_executant) | set(taux_executant))] or ["| — | aucune fiche de ticket terminé à comparer | | |"]
+if filtre:
+    lignes += ["", f"## Tickets de {filtre}", "", "| Ticket | Titre | Estimé | Passé | Rapport | Facturation |", "|---|---|---|---|---|---|"]
+    lignes += detail or ["| — | aucun ticket terminé | | | | |"]
+lignes += ["", f"Un facteur ne s'applique qu'à partir de {MINIMUM} tickets. Lancer `ticket synchro` d'abord pour un passé à jour."]
+print("\n".join(lignes))

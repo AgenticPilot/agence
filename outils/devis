@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""devis : brouillon de devis Dolibarr à partir de la fiche de cadrage d'un ticket.
+
+  devis <n° de ticket> --forfait  devis au forfait : le montant fait foi, le ticket se facture au devis (facture devis N)
+  devis <n° de ticket> --reel     devis estimatif : le ticket se facture au temps passé (facture brouillon)
+  devis <n° de ticket> … --essai  affiche les lignes sans rien créer
+
+La fiche est le document « fiche-de-cadrage » de la tâche Paperclip du ticket (champ « Tâche Paperclip »). Sa section 8 porte
+un tableau | Lot | Exécutant | Heures | Confiance |. Chaque lot donne une ligne : heures (majorées de la marge de sa confiance au
+forfait) × prix horaire de l'exécutant. Prix horaire d'un agent : moyenne mesurée sur ses temps relevés des 60 derniers jours
+(coût API + marge, rapporté à l'heure de run, voir temps-agents) ; sans mesure, celle des agents du même modèle ; Humain au taux
+général de l'activité (donnees/devis.conf, .paperclip.yaml). Le prix horaire d'un agent est corrigé par le facteur taux de
+`calibrage` dès qu'il porte sur 3 tickets. Le ticket reçoit le mode (champ Facturation), le temps estimé
+devisé et l'adresse du devis. Le devis reste un brouillon : Humain le relit, le valide et l'envoie dans Dolibarr.
+Jetons : ~/.config/dolibarr/jeton, ~/.config/kimai/jeton. Adresses : DOLIBARR_URL, KIMAI_URL, PAPERCLIP_URL.
+"""
+import json
+import os
+import pwd
+import re
+import shlex
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import yaml
+
+MAISON = Path(os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir)
+# Dépôt agence : à côté de ce script, ou monté en lecture seule dans le conteneur Paperclip (où le script est seul dans .local/bin)
+ICI = next(d for d in (Path(os.path.realpath(__file__)).parent.parent, MAISON / "Documents/dev/agence") if (d / "donnees").is_dir())
+DOLIBARR = os.environ.get("DOLIBARR_URL", "http://127.0.0.1:8020") + "/api/index.php"
+KIMAI = os.environ.get("KIMAI_URL", "http://127.0.0.1:8010") + "/api"
+PAPERCLIP = os.environ.get("PAPERCLIP_URL", "http://127.0.0.1:3101") + "/api"
+ESSAI = "--essai" in sys.argv
+MODE = "Forfait" if "--forfait" in sys.argv else "Réel" if "--reel" in sys.argv else None
+
+
+def erreur(m):
+    sys.exit(f"devis : {m}")
+
+
+def appel(url, methode="GET", corps=None, entetes=None):
+    req = urllib.request.Request(url, method=methode, data=json.dumps(corps).encode() if corps is not None else None,
+                                 headers={"Content-Type": "application/json", "Accept": "application/json", **(entetes or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            texte = r.read()
+    except urllib.error.HTTPError as e:
+        erreur(f"{url} a répondu {e.code} : {e.read()[:300].decode(errors='replace')}")
+    return json.loads(texte) if texte else None
+
+
+def jeton(outil):
+    return (MAISON / f".config/{outil}/jeton").read_text().strip()
+
+
+def doli(chemin, methode="GET", corps=None):
+    return appel(f"{DOLIBARR}/{chemin}", methode, corps, {"DOLAPIKEY": jeton("dolibarr")})
+
+
+def kimai(chemin):
+    return appel(f"{KIMAI}/{chemin}", entetes={"Authorization": f"Bearer {jeton('kimai')}"})
+
+
+def arrondi(x):
+    return float(Decimal(str(x)).quantize(Decimal("0.01"), ROUND_HALF_UP))
+
+
+args = [a for a in sys.argv[1:] if a not in ("--essai", "--forfait", "--reel")]
+if len(args) != 1 or not args[0].isdigit() or MODE is None:
+    erreur("usage : devis <n° de ticket> --forfait|--reel [--essai]")
+numero = args[0]
+
+# Ticket : client et tâche Paperclip
+voir = subprocess.run(["ticket", "json", numero], capture_output=True, text=True)
+if voir.returncode:
+    erreur(voir.stderr.strip())
+champs = {k: str(v) for k, v in json.loads(voir.stdout).items()}
+client, tache = champs.get("Client", ""), champs.get("Tâche Paperclip", "")
+if not tache:
+    erreur(f"ticket {numero} sans tâche Paperclip : pas de fiche de cadrage à lire")
+fiche = appel(f"{PAPERCLIP}/issues/{tache.rstrip('/').split('/')[-1]}/documents/fiche-de-cadrage")
+texte = fiche.get("body") or fiche.get("latestBody") or ""
+
+# Section 8 : tableau des lots
+section = re.search(r"^#+\s*8\.?[^\n]*\n(.*?)(?=^#+\s*9\.?|\Z)", texte, re.S | re.M)
+lignes_tableau = [l for l in (section.group(1) if section else "").splitlines() if l.strip().startswith("|")]
+lots = []
+for l in lignes_tableau:
+    cellules = [c.strip() for c in l.strip().strip("|").split("|")]
+    if len(cellules) < 4 or not cellules[1] or cellules[0].lower().startswith("total") \
+            or not re.match(r"^\d+([.,]\d+)?$", cellules[2]):
+        continue   # en-tête, séparateur ou total
+    lots.append({"lot": cellules[0], "executant": cellules[1], "heures": float(cellules[2].replace(",", ".")),
+                 "confiance": cellules[3].lower()})
+if not lots:
+    erreur("section 8 sans tableau | Lot | Exécutant | Heures | Confiance | exploitable dans la fiche de cadrage")
+
+# Réglages : marges, exécutants, modèles, taux
+marges, executants, noms_executants = {}, {}, {}
+for ligne in (ICI / "donnees/devis.conf").read_text().splitlines():
+    champs_conf = shlex.split(ligne.split("#")[0])
+    if champs_conf[:1] == ["confiance"]:
+        marges[champs_conf[1]] = int(champs_conf[2])
+    elif champs_conf[:1] == ["executant"]:
+        executants[champs_conf[1].lower()] = (champs_conf[2], champs_conf[3])
+        noms_executants[champs_conf[1].lower()] = champs_conf[1]
+agents = yaml.safe_load((ICI / "services/paperclip/.paperclip.yaml").read_text())["agents"]
+UTILISATEURS = {"contr-leur-visuel": "controleur-visuel"}
+debut = __import__("datetime").date.today() - __import__("datetime").timedelta(days=60)
+mesures = {}   # agent → (montant, heures) de ses temps relevés
+cadrage_fait = [0.0, 0.0]   # montant et heures des runs du Cadreur sur ce ticket
+for t in kimai(f"timesheets?user=all&begin={debut.isoformat()}T00:00:00&size=1000&full=true&tags[]=agent"):
+    u = t["user"]["username"] if isinstance(t.get("user"), dict) else str(t.get("user"))
+    if t.get("end") and (t.get("rate") or 0) > 0 and t.get("duration") and "(run " in (t.get("description") or ""):
+        m, h = mesures.get(u, (0.0, 0.0))
+        mesures[u] = (m + t["rate"], h + t["duration"] / 3600)
+        if u == "cadreur" and re.match(rf"^#{numero}\b", t.get("description") or ""):
+            cadrage_fait[0] += t["rate"]; cadrage_fait[1] += t["duration"] / 3600
+
+
+RAPPORTS = {c[1]: float(c[2]) for c in (l.split("#")[0].split() for l in (ICI / "donnees/tarifs.conf").read_text().splitlines())
+            if len(c) == 3 and c[0] == "rapport-modele"}
+
+
+def prix_horaire(agent):
+    """(prix horaire, origine) : mesuré sur l'agent ; sinon moyenne des agents du même modèle ; sinon de tous les agents mesurés."""
+    u = UTILISATEURS.get(agent, agent)
+    if u in mesures and mesures[u][1] > 0:
+        return mesures[u][0] / mesures[u][1], "mesuré"
+    modele = ((agents.get(agent) or {}).get("adapter", {}).get("config") or {}).get("model")
+    pairs = [mesures[UTILISATEURS.get(a, a)] for a, c in agents.items()
+             if ((c.get("adapter", {}).get("config") or {}).get("model")) == modele and UTILISATEURS.get(a, a) in mesures]
+    m, h = sum(p[0] for p in pairs), sum(p[1] for p in pairs)
+    if h > 0:
+        return m / h, "mesuré sur le même modèle"
+    # Aucun run de ce modèle : taux mesuré d'un autre modèle × rapport de leurs prix publics (donnees/tarifs.conf)
+    for autre, conf in agents.items():
+        u_autre = UTILISATEURS.get(autre, autre)
+        modele_autre = (conf.get("adapter", {}).get("config") or {}).get("model")
+        if u_autre in mesures and mesures[u_autre][1] > 0 and modele_autre in RAPPORTS and modele in RAPPORTS:
+            taux = mesures[u_autre][0] / mesures[u_autre][1] * RAPPORTS[modele] / RAPPORTS[modele_autre]
+            return taux, f"estimé : mesure {modele_autre} × {RAPPORTS[modele] / RAPPORTS[modele_autre]:g} (prix publics), faute de mesure {modele}"
+    return None, ""
+
+
+taux_activites = {}
+for a in kimai("activities?visible=3"):
+    if a.get("project") is None:
+        general = next((t["rate"] for t in kimai(f"activities/{a['id']}/rates") if t.get("user") is None), None)
+        if general is not None:
+            taux_activites[a["name"]] = general
+services = {s["ref"]: int(s["id"]) for s in doli("products?limit=500&mode=2")}
+# Facteur taux du calibrage (consommation API par heure propre au travail de l'exécutant), appliqué à partir de 3 tickets
+try:
+    calibrage = json.loads(subprocess.run([str(ICI / "outils/calibrage"), "--json"], capture_output=True, text=True, timeout=300).stdout or "{}")
+except (subprocess.TimeoutExpired, ValueError):
+    calibrage = {}
+
+# Pilotage et relecture (donnees/tarifs.conf) : taux payé = salaire minimal net ÷ heures × coefficient employeur ; prix = taux × (1 + marge-humain)
+tarifs = {c[0]: float(c[1]) for c in (l.split("#")[0].split() for l in (ICI / "donnees/tarifs.conf").read_text().splitlines()) if len(c) == 2 and c[0] != "interne"}
+taux_paye = tarifs["salaire-minimal-net"] / tarifs["heures-relecture-mensuelles"] * tarifs["coefficient-employeur"]
+taux_relecture = arrondi(taux_paye * (1 + tarifs.get("marge-humain", 0) / 100))
+pilotage_min, relecture_min = tarifs.get("pilotage-minimal", 1), tarifs.get("relecture-minimale", 1)
+agent_min = tarifs.get("agent-minimal", 1)
+
+# Une ligne par exécutant : ses lots regroupés en sous-tâches dans le libellé, un seul prix horaire, le ticket rappelé
+titre = champs.get("Titre", "")
+groupes = {}
+for lot in lots:
+    if lot["executant"].lower() not in executants:   # « Dev Back + Humain » : le premier exécutant reconnu porte le lot
+        connu = next((e for e in executants if e in lot["executant"].lower()), None)
+        if connu is None:
+            erreur(f"exécutant inconnu « {lot['executant']} » (lot « {lot['lot']} ») : un lot, un exécutant de donnees/devis.conf")
+        print(f"  attention : lot « {lot['lot'][:60]} » à « {lot['executant']} », compté pour {noms_executants[connu]}")
+        lot["executant"] = noms_executants[connu]
+    agent, activite = executants[lot["executant"].lower()]
+    if lot["executant"] not in groupes:
+        taux, origine = (taux_relecture, "taux de relecture") if agent == "humain" else prix_horaire(agent)
+        if taux is None:
+            erreur(f"aucun temps relevé pour {lot['executant']} ni pour un agent du même modèle : pas de prix horaire mesuré")
+        facteur_taux = calibrage.get(lot["executant"]) or {}
+        if agent != "humain" and facteur_taux.get("taux") and facteur_taux.get("n_taux", 0) >= 3:
+            taux, origine = taux * facteur_taux["taux"], f"{origine}, calibré ×{facteur_taux['taux']:.2f}"
+        groupes[lot["executant"]] = {"activite": activite, "taux": arrondi(taux), "origine": origine, "lots": [], "heures": 0.0, "brutes": 0.0}
+    g = groupes[lot["executant"]]
+    if agent == "humain":   # Humain : pilotage et relecture, sans marge de risque
+        g["heures"] += lot["heures"]; g["brutes"] += lot["heures"]
+        g["lots"].append((re.sub(r"^L\d+\s*[—–-]\s*", "", lot["lot"]).strip(), lot["heures"]))
+        continue
+    # Marge de risque au forfait seulement : en réel, le temps passé se facture, l'estimation reste brute
+    marge = marges.get(lot["confiance"].split()[0] if lot["confiance"] else "", marges.get("basse", 50)) if MODE == "Forfait" else 0
+    g["heures"] += lot["heures"] * (1 + marge / 100)
+    g["brutes"] += lot["heures"]
+    g["lots"].append((re.sub(r"^L\d+\s*[—–-]\s*", "", lot["lot"]).strip(), lot["heures"]))
+
+def propre(texte, limite=140):
+    """Intitulé lisible par le client : sans Markdown, coupé à la fin d'un mot."""
+    texte = re.sub(r"[`*_]", "", texte).strip()
+    return texte if len(texte) <= limite else texte[:limite].rsplit(" ", 1)[0] + "…"
+
+
+# Humain, en deux forfaits découplés, estimés d'après la complexité du plan (au moins le minimum chacun) :
+# pilotage = minimum + ses lots de la fiche + une part par question posée ; relecture = minimum + une part par lot d'agent ; plafonnés
+nb_questions = len(set(re.findall(r"^\|\s*\*{0,2}Q(\d+)", texte, re.M)))
+nb_lots_agents = sum(len(g["lots"]) for e, g in groupes.items() if e != "Humain")
+lots_humain = groupes.pop("Humain", {"lots": [], "heures": 0.0})
+pilotage = arrondi(min(pilotage_min + lots_humain["heures"] + nb_questions * tarifs.get("pilotage-par-question", 0.1),
+                       tarifs.get("pilotage-maximal", 2)))
+relecture = arrondi(min(relecture_min + nb_lots_agents * tarifs.get("relecture-par-lot", 0.1), tarifs.get("relecture-maximale", 2)))
+
+# Forfaits vus par le client : une ligne par métier, quantité 1, montant = heures × prix horaire (le calcul reste en note privée)
+METIERS = {"Dev Front": "Développement front", "Dev Back": "Développement back", "Graphiste": "Graphisme",
+           "Directeur Artistique": "Direction artistique", "Gardien": "Contrôle qualité : conventions, accessibilité, sécurité",
+           "Contrôleur Visuel": "Contrôle visuel des écrans", "Cadreur": "Cadrage"}
+demande = propre(champs.get("Description", ""), 1200)
+lignes, risque, calcul = [], [], {"pilotage": [pilotage, taux_relecture], "relecture": [relecture, taux_relecture], "executants": {}}
+# Cadrage : travail du Cadreur déjà fait sur le ticket (ses runs relevés, coût API + marge), forfait d'agent d'au moins agent-minimal heures
+taux_cadrage = cadrage_fait[0] / cadrage_fait[1] if cadrage_fait[1] else prix_horaire("cadreur")[0] or 0
+heures_cadrage = arrondi(max(cadrage_fait[1], agent_min))
+calcul["cadrage"] = [heures_cadrage, arrondi(taux_cadrage), arrondi(cadrage_fait[1])]
+lignes.append({"fk_product": services.get("CADRAGE"), "product_type": 1, "qty": 1, "subprice": arrondi(heures_cadrage * taux_cadrage), "tva_tx": 20,
+               "desc": f"Ticket #{numero} — {titre}" + (f"\nDemande : {demande}" if demande else "")
+                       + "\n\nCadrage : analyse de la demande, spécifications, critères d'acceptation, plan d'exécution et devis."})
+print(f"  Cadreur : {heures_cadrage:g} h × {arrondi(taux_cadrage)} €/h ({cadrage_fait[1]:.2f} h de runs relevés sur le ticket)")
+lignes.append({"fk_product": services.get("PILOTAGE"), "product_type": 1, "qty": 1, "subprice": arrondi(pilotage * taux_relecture), "tva_tx": 20,
+               "desc": "Pilotage : réponses aux questions, arbitrages, validation du plan et du devis."
+                       + "".join(f"\n- {propre(i)}" for i, _ in lots_humain["lots"])})
+for executant, g in groupes.items():
+    heures = arrondi(max(g["heures"], agent_min))   # forfait d'un agent : au moins agent-minimal heures (évite les tout petits tickets)
+    ref = re.sub(r"\s+", "-", g["activite"].upper().replace("É", "E").replace("È", "E").replace("é", "E").replace("è", "E"))
+    lignes.append({"fk_product": services.get(ref) or services.get("DEVELOPPEMENT"), "product_type": 1, "qty": 1,
+                   "subprice": arrondi(heures * g["taux"]), "tva_tx": 20,
+                   "desc": f"{METIERS.get(executant, executant)}\n" + "\n".join(f"- {propre(i)}" for i, _ in g["lots"])})
+    calcul["executants"][executant] = {"heures": heures, "brutes": arrondi(g["brutes"]), "taux": g["taux"]}
+    if MODE == "Forfait" and g["heures"] > g["brutes"]:
+        risque.append(f"{executant} {g['brutes']:g} h estimées + {arrondi(g['heures'] - g['brutes']):g} h de marge de risque")
+    print(f"  {executant} : {heures:g} h × {g['taux']} €/h ({g['origine']})")
+if {"Gardien", "Contrôleur Visuel"} & set(calcul["executants"]) and tarifs.get("recette-automatisee"):
+    lignes.append({"fk_product": services.get("RECETTE-AUTO"), "product_type": 1, "qty": 1, "subprice": tarifs["recette-automatisee"], "tva_tx": 20,
+                   "desc": "Recette automatisée : tests, accessibilité, performance et captures d'écran, à chaque passe de contrôle"})
+lignes.append({"fk_product": services.get("RELECTURE") or services.get("PILOTAGE"), "product_type": 1, "qty": 1,
+               "subprice": arrondi(relecture * taux_relecture), "tva_tx": 20,
+               "desc": f"Relecture et validation de la livraison ({nb_lots_agents} lots relus et recettés avant livraison)"})
+print(f"  Humain : pilotage {pilotage:g} h ({nb_questions} questions), relecture {relecture:g} h ({nb_lots_agents} lots) × {taux_relecture} €/h")
+
+total = sum(l["qty"] * l["subprice"] for l in lignes)
+heures_devisees = arrondi(heures_cadrage + pilotage + relecture + sum(e["heures"] for e in calcul["executants"].values()))
+for l in lignes:
+    print(f"\n{l['desc']}\n  → forfait {l['subprice']} € HT")
+print(f"Total : {arrondi(total)} € HT, {heures_devisees:g} h ({MODE.lower()}, {client}, ticket {numero})")
+if risque:
+    print("Marge de risque (note privée) : " + " ; ".join(risque))
+if ESSAI:
+    sys.exit(0)
+# Note publique (imprimée sur le devis) : le ticket, son besoin, ce qui est prévu et hors périmètre, le mode de facturation
+champs_longs = champs
+note_publique = "\n\n".join(x for x in [
+    f"Ticket #{numero} — {titre}",
+    f"Besoin : {propre(champs_longs.get('Description', ''), 2000)}" if champs_longs.get("Description") else "",
+    f"Ce qui est prévu :\n{propre(champs_longs.get('Spécifications', ''), 4000)}" if champs_longs.get("Spécifications") else "",
+    f"Hors périmètre :\n{propre(champs_longs.get('Hors périmètre', ''), 2000)}" if champs_longs.get("Hors périmètre") else "",
+    "Prix forfaitaire, sur ce périmètre." if MODE == "Forfait" else "Estimation : facturation au temps réellement passé.",
+] if x)
+tiers = [t for t in doli("thirdparties?limit=500&mode=1") if t["name"].lower() == client.lower()]
+if not tiers:
+    erreur(f"client absent de Dolibarr : {client} (tiers à créer par Humain)")
+id_devis = doli("proposals", "POST", {"socid": int(tiers[0]["id"]), "date": int(__import__("time").time()), "duree_validite": 30,
+                                      "note_public": note_publique,
+                                      "note_private": f"Ticket #{numero} ({MODE.lower()}). Fiche de cadrage : {tache}"
+                                                      + (f"\nMarge de risque incluse dans les heures : {' ; '.join(risque)}." if risque else "")
+                                                      + f"\nCalcul : {json.dumps(calcul, ensure_ascii=False)}"})
+for l in lignes:   # une à une, dans l'ordre : Dolibarr ne garde pas l'ordre d'une liste passée à la création
+    l.pop("rang", None)
+    doli(f"proposals/{id_devis}/line", "POST", l)
+devis = doli(f"proposals/{id_devis}")
+machine = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}"', "-", str(MAISON)],
+                         capture_output=True, text=True, env={**os.environ, "HOME": str(MAISON)}).stdout.strip() or "localhost"
+lien = os.environ.get("DOLIBARR_LIEN", f"http://{machine}:8020")   # adresse cliquable depuis un autre appareil (Tailscale)
+adresse = f"{lien}/comm/propal/card.php?id={id_devis}"
+for args_ticket in (["modifier", numero, "--estime", f"{heures_devisees:g}", "--facturation", MODE], ["lier", numero, "--devis", adresse]):
+    subprocess.run(["ticket", *args_ticket], capture_output=True, text=True, check=False)
+print(f"brouillon {devis['ref']} ({MODE.lower()}) : {arrondi(float(devis['total_ht']))} € HT — à relire, valider et envoyer par Humain : {adresse}")
+print(f"ticket {numero} : temps estimé {heures_devisees:g} h, facturation {MODE.lower()}")
