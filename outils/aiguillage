@@ -125,12 +125,14 @@ done < <("$TICKET" liste --statut "À faire")
 while IFS=$'\t' read -r n url; do
   id=${url##*/}
   etat=$(curl -fs "$API/issues/$id" | jq -r '"\(.status)\t\(.assigneeAgentId // "")"') || continue
-  # Tâche rendue (en relecture ou terminée) : le ticket passe « En relecture » s'il en est encore au travail de l'agence
+  # Tâche rendue (en relecture ou terminée) alors que le ticket en est encore au travail de l'agence : « Retour client » si des
+  # questions attendent leur réponse (Questions remplies, Réponses vides), sinon « En relecture »
   case ${etat%%$'\t'*} in in_review|done)
-    st=$(champs "$n" | jq -r '.Statut // ""')
+    fr=$(champs "$n"); st=$(jq -r '.Statut // ""' <<< "$fr")
+    cible=$(jq -r 'if (.Questions // "") != "" and (.["Réponses"] // "") == "" then "Retour client" else "En relecture" end' <<< "$fr")
     case $st in Cadrage|"En cours"|"Retour agence")
-      if [ -n "$ESSAI" ]; then noter "[essai] #$n : tâche $id rendue → En relecture"
-      else "$TICKET" statut "$n" "En relecture" >/dev/null && noter "#$n : tâche $id rendue, ticket « $st » → En relecture"; fi ;;
+      if [ -n "$ESSAI" ]; then noter "[essai] #$n : tâche $id rendue → $cible"
+      else "$TICKET" statut "$n" "$cible" >/dev/null && noter "#$n : tâche $id rendue, ticket « $st » → $cible"; fi ;;
     esac ;;
   esac
   ancien=$(jq -r --arg n "$n" '.[$n] // ""' "$ETATS")
