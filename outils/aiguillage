@@ -125,16 +125,43 @@ done < <("$TICKET" liste --statut "À faire")
 while IFS=$'\t' read -r n url; do
   id=${url##*/}
   etat=$(curl -fs "$API/issues/$id" | jq -r '"\(.status)\t\(.assigneeAgentId // "")"') || continue
-  # Tâche rendue (en relecture ou terminée) alors que le ticket en est encore au travail de l'agence : « Retour client » si des
-  # questions attendent leur réponse (Questions remplies, Réponses vides), sinon « En relecture »
-  case ${etat%%$'\t'*} in in_review|done)
-    fr=$(champs "$n"); st=$(jq -r '.Statut // ""' <<< "$fr")
-    cible=$(jq -r 'if (.Questions // "") != "" and (.["Réponses"] // "") == "" then "Retour client" else "En relecture" end' <<< "$fr")
-    case $st in Cadrage|"En cours"|"Retour agence")
-      if [ -n "$ESSAI" ]; then noter "[essai] #$n : tâche $id rendue → $cible"
-      else "$TICKET" statut "$n" "$cible" >/dev/null && noter "#$n : tâche $id rendue, ticket « $st » → $cible"; fi ;;
-    esac ;;
+  inter=$(curl -fs "$API/issues/$id/interactions" || echo '[]')
+  # Réponses d'Humain aux cartes de questions de la tâche (il répond dans Paperclip) : recopiées une fois dans « Réponses »,
+  # pour la trace et la vue du client
+  while IFS= read -r iid; do
+    [ -n "$iid" ] || continue
+    [ "$(jq -r --arg k "rep-$iid" '.[$k] // ""' "$ETATS")" = 1 ] && continue
+    texte=$(jq -r --arg i "$iid" '.[] | select(.id == $i) | (.payload.questions // []) as $q
+      | [(.result.answers // [])[] | . as $a | ($q[] | select(.id == $a.questionId)) as $qq
+         | "- \($qq.prompt | sub("\\s*\\?.*$"; " ?")) → \(([($qq.options // [])[] | select(.id as $o | ($a.optionIds // []) | index($o)) | .label]
+            + (if $a.otherText then [$a.otherText] else [] end)) | join(", "))"] | join("\n")' <<< "$inter")
+    if [ -n "$ESSAI" ]; then noter "[essai] #$n : réponses de la carte $iid → Réponses"; continue; fi
+    avant=$(champs "$n" | jq -r '.["Réponses"] // ""')
+    "$TICKET" modifier "$n" --reponses "${avant:+$avant$'\n\n'}Réponses d'Humain ($(date '+%F %H:%M')) :"$'\n'"$texte" >/dev/null \
+      && jq --arg k "rep-$iid" '.[$k] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n : réponses d'Humain recopiées"
+  done < <(jq -r '.[] | select(.kind == "ask_user_questions" and .status == "answered") | .id' <<< "$inter")
+  # Statut du ticket aligné sur la tâche tant qu'il en est au travail de l'agence : reprise après réponse → « Cadrage » (Cadreur)
+  # ou « En cours » ; bloquée, ou question en attente → « Retour client » ; rendue sans question ouverte → « En relecture ».
+  # « Retour agence » attend que l'étape 2 bis transmette les réponses ; « Devis à valider », « Validé client » et « Fait » restent.
+  fr=$(champs "$n"); st=$(jq -r '.Statut // ""' <<< "$fr"); statut_tache=${etat%%$'\t'*}
+  nom_agent=$(jq -r --arg a "${etat#*$'\t'}" '.[] | select(.id == $a) | .name' <<< "$AGENTS")
+  attente=$(jq '[.[] | select(.status == "pending")] | length' <<< "$inter")
+  ouvertes=$(jq -r 'if (.Questions // "") != "" and (.["Réponses"] // "") == "" then 1 else 0 end' <<< "$fr")
+  cible=""
+  case $statut_tache in
+    todo|in_progress)
+      case $st in "Retour agence"|"En relecture") cible=x ;; "Retour client") [ "$attente" = 0 ] && [ "$ouvertes" = 0 ] && cible=x ;; esac
+      [ "$cible" = x ] && { [ "$nom_agent" = Cadreur ] && cible=Cadrage || cible="En cours"; } ;;
+    blocked) case $st in Cadrage|"En cours"|"En relecture") cible="Retour client" ;; esac ;;
+    in_review|done)
+      case $st in Cadrage|"En cours"|"Retour client"|"En relecture")
+        if [ "$attente" -gt 0 ] || [ "$ouvertes" = 1 ]; then cible="Retour client"; else cible="En relecture"; fi ;;
+      esac ;;
   esac
+  if [ -n "$cible" ] && [ "$cible" != "$st" ]; then
+    if [ -n "$ESSAI" ]; then noter "[essai] #$n : tâche $id « $statut_tache » → ticket $cible"
+    else "$TICKET" statut "$n" "$cible" >/dev/null && noter "#$n : tâche $id « $statut_tache », ticket « $st » → $cible"; fi
+  fi
   ancien=$(jq -r --arg n "$n" '.[$n] // ""' "$ETATS")
   [ "$etat" = "$ancien" ] && continue
   if [ -z "$ancien" ]; then   # premier passage : état noté sans commentaire, seuls les changements suivants sont recopiés
