@@ -4,11 +4,12 @@
 #   ticket voir N                                       détail du ticket numéro N, avec son adresse Teable (à citer dans la PR)
 #   ticket json N                                       ses champs en JSON, adresse comprise (pour les outils)
 #   ticket creer --titre T --client C [--priorite P] [--agent A] [--description D] [--echeance AAAA-MM-JJ] [--estime H]
-#                [--specs S] [--ca "CA1. …"] [--hors H] [--maquette URL] [--code URL]
+#                [--specs S] [--ca "CA1. …"] [--hors H] [--maquette URL] [--code URL] [--apres N]
 #                                                       crée un ticket « À faire », affiche son numéro (rédaction : règle redaction.md des agents de l'agence)
 #   ticket modifier N [--titre T] [--description D] [--specs S] [--ca "CA1. …"] [--hors H] [--priorite P] [--facturation Forfait|Réel]
 #                [--questions Q] [--reponses R] [--cadrage C]     Questions et Réponses sont visibles du client, Cadrage est interne
-#                [--echeance AAAA-MM-JJ] [--estime H]       remplace les champs donnés, laisse les autres
+#                [--echeance AAAA-MM-JJ] [--estime H] [--apres N]   remplace les champs donnés, laisse les autres
+#                                                       --apres N : l'aiguillage ne lance le ticket qu'après validation du N
 #   ticket statut N S                                   change le statut : « À faire », « En cours », « En relecture », « Validé client »
 #                                                       (Humain : déclenche la facture), « Fait »
 #   ticket assigner N A                                 assigne à Humain ou à un agent (nom affiché, ex. « Dev Front »)
@@ -159,6 +160,8 @@ case $cmd in
         --facturation) c="Facturation"; v=$(option Facturation "$2") || exit 1; set -- "$1" "$v" "${@:3}" ;;
         --estime) [[ $2 =~ ^[0-9]+([.][0-9]+)?$ ]] || erreur "nombre d'heures attendu : $2"
                   champs=$(jq --argjson h "$2" '. + {"Temps estimé (h)": $h}' <<< "$champs"); shift 2; continue ;;
+        --apres) [[ $2 =~ ^[0-9]+$ ]] || erreur "numéro de ticket attendu : $2"
+                 champs=$(jq --argjson a "$2" '. + {"Après le ticket": $a}' <<< "$champs"); shift 2; continue ;;
         *) erreur "option inconnue : $1" ;;
       esac
       champs=$(jq --arg c "$c" --arg v "$2" '. + {($c): $v}' <<< "$champs"); shift 2
@@ -166,14 +169,14 @@ case $cmd in
     [ "$champs" != '{}' ] || erreur "usage : ticket modifier N --ca \"…\" (au moins un champ)"
     modifier "$n" "$champs" ;;
   creer)
-    titre="" client="" priorite="Normale" agent="" description="" echeance="" estime="" specs="" ca="" hors="" maquette="" code=""
+    titre="" client="" priorite="Normale" agent="" description="" echeance="" estime="" specs="" ca="" hors="" maquette="" code="" apres=""
     while [ $# -gt 0 ]; do
       case $1 in
         --titre) titre=$2; shift 2 ;; --client) client=$2; shift 2 ;; --priorite) priorite=$2; shift 2 ;;
         --agent) agent=$2; shift 2 ;; --description) description=$2; shift 2 ;;
         --echeance) echeance=$2; shift 2 ;; --estime) estime=$2; shift 2 ;;
         --specs) specs=$2; shift 2 ;; --ca) ca=$2; shift 2 ;; --hors) hors=$2; shift 2 ;; --maquette) maquette=$2; shift 2 ;;
-        --code) code=$2; shift 2 ;;
+        --code) code=$2; shift 2 ;; --apres) apres=$2; shift 2 ;;
         *) erreur "option inconnue : $1" ;;
       esac
     done
@@ -182,13 +185,13 @@ case $cmd in
     priorite=$(option Priorité "$priorite") || exit 1
     [ -n "$agent" ] && { agent=$(option "Assigné à" "$agent") || exit 1; }
     champs=$(jq -n --arg t "$titre" --arg c "$client" --arg p "$priorite" --arg a "$agent" --arg d "$description" --arg e "$echeance" --arg h "$estime" \
-      --arg sp "$specs" --arg ca "$ca" --arg ho "$hors" --arg m "$maquette" --arg co "$code" '
+      --arg sp "$specs" --arg ca "$ca" --arg ho "$hors" --arg m "$maquette" --arg co "$code" --arg ap "$apres" '
       {"Titre": $t, "Client": $c, "Statut": "À faire", "Priorité": $p}
       + (if $a != "" then {"Assigné à": $a} else {} end) + (if $d != "" then {"Description": $d} else {} end)
       + (if $e != "" then {"Échéance": $e} else {} end) + (if $h != "" then {"Temps estimé (h)": ($h | tonumber)} else {} end)
       + (if $sp != "" then {"Spécifications": $sp} else {} end) + (if $ca != "" then {"Critères d'"'"'acceptation": $ca} else {} end)
       + (if $ho != "" then {"Hors périmètre": $ho} else {} end) + (if $m != "" then {"Maquette": $m} else {} end)
-      + (if $co != "" then {"Code source": $co} else {} end)')
+      + (if $co != "" then {"Code source": $co} else {} end) + (if $ap != "" then {"Après le ticket": ($ap | tonumber)} else {} end)')
     r=$(api POST "/table/$TABLE/record" "$(jq -n --argjson f "$champs" '{fieldKeyType: "name", records: [{fields: $f}]}')" | jq -r '.records[0].id') || exit 1
     api GET "/table/$TABLE/record/$r?fieldKeyType=name" | jq -r '.fields["Numéro"]' ;;
   statut)

@@ -481,5 +481,17 @@
   "options": {},
   "description": "Journal des sessions des agents (interne) : une ligne par run, écrite par l'aiguillage",
   "interne": true
+ },
+ {
+  "name": "Après le ticket",
+  "type": "number",
+  "options": {
+   "formatting": {
+    "type": "decimal",
+    "precision": 0
+   }
+  },
+  "description": "Numéro du ticket qui doit être validé (Validé client ou Fait) avant que l'aiguillage lance celui-ci (interne)",
+  "interne": true
  }
 ]

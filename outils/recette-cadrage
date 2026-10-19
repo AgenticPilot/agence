@@ -3,8 +3,7 @@
 #   recette-cadrage                   jeu « agence » (donnees/demandes-agence.json) : identité et site de l'agence, non facturable
 #   recette-cadrage --jeu J           autre jeu : donnees/demandes-J.json
 #   recette-cadrage --liste [--jeu J] affiche les demandes et leur piège, sans rien créer
-# Tickets créés « À faire », non assignés : Humain en assigne un au Cadreur (ou à l'agent indiqué par le jeu), et l'aiguillage
-# crée la tâche Paperclip. Un ticket dont le titre existe déjà n'est pas recréé : relançable pour rejouer la recette.
+# Tickets créés « À faire », assignés à l'agent indiqué par le jeu et chaînés : chacun attend la validation du précédent. Un ticket dont le titre existe déjà n'est pas recréé : relançable pour rejouer la recette.
 set -uo pipefail
 ICI=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 JEU=agence; LISTE=""
@@ -14,11 +13,18 @@ F="$ICI/donnees/demandes-$JEU.json"
 if [ -n "$LISTE" ]; then jq -r '.[keys_unsorted[1]][] | "- \(.client) : \(.titre)\n  piège / attendu : \(.piege // .attendu)"' "$F"; exit 0; fi
 
 existants=$("$ICI/outils/ticket" liste; "$ICI/outils/ticket" liste --statut Fait)
-jq -c '.[keys_unsorted[1]][]' "$F" | while read -r d; do
+# Chaîne : chaque ticket est assigné à son agent et attend la validation du précédent du jeu (champ « Après le ticket ») ;
+# l'aiguillage lance le premier aussitôt, puis chacun quand le précédent passe en « Validé client » ou « Fait »
+precedent=""
+while read -r d; do
   titre=$(jq -r .titre <<< "$d")
-  if grep -qF "$titre" <<< "$existants"; then echo "déjà là : $titre"; continue; fi
+  if grep -qF "$titre" <<< "$existants"; then
+    echo "déjà là : $titre"; precedent=$(grep -F "$titre" <<< "$existants" | head -1 | cut -f1); continue
+  fi
+  agent=$(jq -r '.agent // ""' <<< "$d")
   n=$("$ICI/outils/ticket" creer --titre "$titre" --client "$(jq -r .client <<< "$d")" --priorite "$(jq -r '.priorite // "Normale"' <<< "$d")" \
-      --description "$(jq -r .description <<< "$d")") || continue
-  echo "#$n $titre$(jq -r 'if .agent then " → à assigner à \(.agent)" else "" end' <<< "$d")"
-done
-echo "Suite : assigner un ticket au Cadreur dans Teable ; l'aiguillage crée la tâche Paperclip (aiguillage --essai pour vérifier)."
+      --description "$(jq -r .description <<< "$d")" ${agent:+--agent "$agent"} ${precedent:+--apres "$precedent"}) || continue
+  echo "#$n $titre${agent:+ → $agent}${precedent:+, après #$precedent}"
+  precedent=$n
+done < <(jq -c '.[keys_unsorted[1]][]' "$F")
+echo "Suite : l'aiguillage lance le premier ticket de la chaîne, puis chacun quand le précédent est validé (aiguillage --essai pour vérifier)."

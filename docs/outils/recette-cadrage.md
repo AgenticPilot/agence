@@ -2,7 +2,7 @@
 
 ## Ce que c'est
 
-Crée dans Teable les tickets d'un jeu de demandes écrites brutes, pour éprouver la chaîne de cadrage et les estimations. Jeu « agence » par défaut : le chantier interne, identité et site de l'agence (`donnees/demandes-agence.json`) ; `--jeu J` lit `donnees/demandes-J.json`. Un titre déjà présent n'est pas recréé ; `--liste` montre les pièges.
+Crée dans Teable les tickets d'un jeu de demandes écrites brutes, pour éprouver la chaîne de cadrage et les estimations. Jeu « agence » par défaut : le chantier interne, identité et site de l'agence (`donnees/demandes-agence.json`) ; `--jeu J` lit `donnees/demandes-J.json`. Chaque ticket est assigné à l'agent du jeu et chaîné derrière le précédent (champ « Après le ticket ») : l'aiguillage lance le premier, puis chacun quand le précédent est validé. Un titre déjà présent n'est pas recréé ; `--liste` montre les pièges.
 
 ## Installé comment
 
