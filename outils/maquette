@@ -54,8 +54,13 @@ JETON_FICHIER = f"{MAISON}/.config/agents/{AGENT}/penpot" if AGENT else os.envir
 ECRITURES = {"create-project", "create-file", "update-file", "upload-file-media-object", "import-binfile", "link-file-to-library",
              "set-file-shared"}
 TICKET = f"{MAISON}/.local/bin/ticket"
+RACINE = "00000000-0000-0000-0000-000000000000"
+COULEURS = {"gris": "#E5E7EB", "clair": "#F9FAFB", "bleu": "#BFDBFE", "noir": "#111827", "rouge": "#FECACA", "vert": "#BBF7D0"}
+ECART = 40
 # Fiches d'identité des clients : mémoire de l'agence (écrites par le Directeur Artistique)
 IDENTITES = f"{MAISON}/.config/memoire/pro/reference/identites"
+
+
 def erreur(message):
     print(f"maquette : {message}", file=sys.stderr)
     sys.exit(1)
