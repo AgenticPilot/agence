@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# recette-cadrage : crée dans Teable des tickets clients fictifs, écrits bruts, pour recetter la chaîne de cadrage.
-#   recette-cadrage                   jeu « recette » (donnees/demandes-recette.json) : 6 demandes, un piège chacune
-#   recette-cadrage --jeu agence      jeu « agence » (donnees/demandes-agence.json) : identité et site de l'agence, non facturable
+# recette-cadrage : crée dans Teable les tickets d'un jeu de demandes, écrits bruts, pour éprouver la chaîne de cadrage.
+#   recette-cadrage                   jeu « agence » (donnees/demandes-agence.json) : identité et site de l'agence, non facturable
+#   recette-cadrage --jeu J           autre jeu : donnees/demandes-J.json
 #   recette-cadrage --liste [--jeu J] affiche les demandes et leur piège, sans rien créer
 # Tickets créés « À faire », non assignés : Humain en assigne un au Cadreur (ou à l'agent indiqué par le jeu), et l'aiguillage
 # crée la tâche Paperclip. Un ticket dont le titre existe déjà n'est pas recréé : relançable pour rejouer la recette.
 set -uo pipefail
 ICI=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
-JEU=recette; LISTE=""
+JEU=agence; LISTE=""
 while [ $# -gt 0 ]; do case $1 in --jeu) JEU=$2; shift 2 ;; --liste) LISTE=1; shift ;; *) echo "recette-cadrage : option inconnue : $1" >&2; exit 2 ;; esac; done
 F="$ICI/donnees/demandes-$JEU.json"
 [ -f "$F" ] || { echo "recette-cadrage : jeu inconnu : $F" >&2; exit 1; }

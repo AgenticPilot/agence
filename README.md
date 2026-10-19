@@ -90,7 +90,7 @@ Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accuei
 | `calibrage` | facteurs de correction des estimations, d'après le réel | [calibrage](docs/outils/calibrage.md) |
 | `bilan-agence` | coûts, facturation et écarts d'estimation de la semaine | [bilan-agence](docs/outils/bilan-agence.md) |
 | `contexte-agents` | octets injectés à chaque run, par agent | [contexte-agents](docs/outils/contexte-agents.md) |
-| `recette-cadrage` | tickets fictifs pour recetter le cadrage | [recette-cadrage](docs/outils/recette-cadrage.md) |
+| `recette-cadrage` | tickets du chantier de l'agence, pour éprouver le cadrage | [recette-cadrage](docs/outils/recette-cadrage.md) |
 | `vues-clients` | une vue partagée Teable par client, sans les champs internes, avec mot de passe | [vues-clients](docs/outils/vues-clients.md) |
 | `chantier-agence` | chantier interne non facturable : identité et site de l'agence | [chantier-agence](docs/outils/chantier-agence.md) |
 | `facture` | brouillons de factures Dolibarr depuis Kimai, au taux de chaque temps | [facture](docs/outils/facture.md) |
