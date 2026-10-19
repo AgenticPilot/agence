@@ -5,6 +5,8 @@ services/paperclip/memoire/**/*.lock
 services/paperclip/memoire/*/
 !services/paperclip/memoire/commun/
 !services/paperclip/memoire/reference/
-services/paperclip/memoire/reference/depot-*/
-services/paperclip/memoire/reference/identites/*.json
+services/paperclip/memoire/reference/*
+!services/paperclip/memoire/reference/_modele-fiche.md
+!services/paperclip/memoire/reference/identites/
+services/paperclip/memoire/reference/identites/*
 !services/paperclip/memoire/reference/identites/_modele.json
