@@ -263,7 +263,8 @@ note_publique = "\n\n".join(x for x in [
     f"Besoin : {propre(champs_longs.get('Description', ''), 2000)}" if champs_longs.get("Description") else "",
     f"Ce qui est prévu :\n{propre(champs_longs.get('Spécifications', ''), 4000)}" if champs_longs.get("Spécifications") else "",
     f"Hors périmètre :\n{propre(champs_longs.get('Hors périmètre', ''), 2000)}" if champs_longs.get("Hors périmètre") else "",
-    "Prix forfaitaire, sur ce périmètre." if MODE == "Forfait" else "Estimation : facturation au temps réellement passé.",
+    "Chantier interne de l'agence : estimation, non facturée." if client == "Agence"
+    else "Prix forfaitaire, sur ce périmètre." if MODE == "Forfait" else "Estimation : facturation au temps réellement passé.",
 ] if x)
 tiers = [t for t in doli("thirdparties?limit=500&mode=1") if t["name"].lower() == client.lower()]
 if not tiers:
