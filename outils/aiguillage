@@ -180,18 +180,20 @@ fi
 
 # 4. Facture à la validation du client : un ticket passé en « Validé client » ou « Fait » (par Humain) sans facture reçoit un
 #    brouillon, depuis son devis au forfait, depuis ses temps au réel ; Humain le relit et le valide dans Dolibarr. Ticket interne
-#    (client Agence, non facturable) : pas de facture, une ligne au Journal avec la valeur de ses runs, une seule fois.
+#    (client Agence, non facturable) : pas de facture, une ligne au Journal avec la valeur de ses runs, une seule fois. Puis le
+#    ticket passe « Fait » (ce qui lance le ticket chaîné derrière lui).
 FACTURE="$ICI/facture"
 while IFS=$'\t' read -r n _statut _prio client _reste; do
   [ -n "$n" ] || continue
   f=$(champs "$n")
   [ -z "$(jq -r '.["Facture"] // ""' <<< "$f")" ] || continue
   if [ "$client" = Agence ]; then
-    [ "$(jq -r --arg n "clos-$n" '.[$n] // ""' "$ETATS")" = 1 ] && continue
-    if [ -n "$ESSAI" ]; then noter "[essai] #$n interne clos → Journal"; continue; fi
-    cout=$(jq -r '.["Journal"] // ""' <<< "$f" | LC_ALL=C awk -F' · ' '$4 ~ / €$/ {s += $4} END {printf "%.2f", s}')
-    "$TICKET" journal "$n" "$(date '+%F %H:%M') · clos, non facturé · runs valorisés ${cout} € (coût API + marge)" >/dev/null \
-      && jq --arg n "clos-$n" '.[$n] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n interne clos (runs valorisés ${cout} €)"
+    if [ -n "$ESSAI" ]; then noter "[essai] #$n interne clos → Journal, Fait"; continue; fi
+    [ "$(jq -r --arg n "clos-$n" '.[$n] // ""' "$ETATS")" = 1 ] || {
+      cout=$(jq -r '.["Journal"] // ""' <<< "$f" | LC_ALL=C awk -F' · ' '$4 ~ / €$/ {s += $4} END {printf "%.2f", s}')
+      "$TICKET" journal "$n" "$(date '+%F %H:%M') · clos, non facturé · runs valorisés ${cout} € (coût API + marge)" >/dev/null \
+        && jq --arg n "clos-$n" '.[$n] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n interne clos (runs valorisés ${cout} €)"; }
+    [ "$_statut" = Fait ] || { "$TICKET" statut "$n" Fait >/dev/null && noter "#$n → Fait"; }
     continue
   fi
   if [ -n "$ESSAI" ]; then noter "[essai] #$n validé client → brouillon de facture ($(jq -r '.["Facturation"] // "Réel"' <<< "$f"))"; continue; fi
@@ -202,5 +204,6 @@ while IFS=$'\t' read -r n _statut _prio client _reste; do
   "$TICKET" lier "$n" --facture "$adresse" >/dev/null
   "$TICKET" commenter "$n" "[Aiguillage] facture brouillon à relire : $adresse ($(head -1 <<< "$sortie"))" >/dev/null
   noter "#$n validé client → $(head -1 <<< "$sortie")"
+  [ "$_statut" = Fait ] || { "$TICKET" statut "$n" Fait >/dev/null && noter "#$n → Fait"; }
 done < <("$TICKET" liste --statut "Validé client"; "$TICKET" liste --statut Fait)
 exit 0
