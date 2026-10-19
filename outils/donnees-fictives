@@ -325,6 +325,18 @@ def teable_schema(tid):
     if vue and not vue.get("group"):
         teable("PUT", f"table/{tid}/view/{vue['id']}/group", {"group": [{"fieldId": client, "order": "asc"}]})
         print("Teable : « Tous les tickets » groupée par client")
+    # Vue « À traiter » : les tickets qui attendent Humain (réponse, devis, validation), peu de colonnes, lignes hautes
+    statut = next(c["id"] for c in teable("GET", f"table/{tid}/field") if c["name"] == "Statut")
+    if not any(v["name"] == "À traiter" for v in teable("GET", f"table/{tid}/view")):
+        vue = teable("POST", f"table/{tid}/view", {"name": "À traiter", "type": "grid"})
+        teable("PUT", f"table/{tid}/view/{vue['id']}/filter", {"filter": {"conjunction": "and", "filterSet": [
+            {"fieldId": statut, "operator": "isAnyOf", "value": ["Retour client", "Devis à valider", "En relecture"]}]}})
+        visibles = ("Titre", "Numéro", "Client", "Statut", "Tâche Paperclip", "Questions", "Réponses")
+        teable("PUT", f"table/{tid}/view/{vue['id']}/column-meta",
+               [{"fieldId": i, "columnMeta": {"hidden": n not in visibles}} for n, i in champs_table.items()])
+        teable("PUT", f"table/{tid}/view/{vue['id']}/sort", {"sort": {"sortObjs": [{"fieldId": champs_table["Numéro"], "order": "asc"}]}})
+        teable("PATCH", f"table/{tid}/view/{vue['id']}/options", {"options": {"rowHeight": "tall"}})
+        print("Teable : vue « À traiter » créée")
 
 
 def teable_donnees(liens):
