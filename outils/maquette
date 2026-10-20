@@ -18,6 +18,7 @@
 #                                                       ajoute un texte libre ; style de l'échelle de la fiche (titre-1, titre-2, titre-3,
 #                                                       corps, legende ; corps par défaut), couleur « texte » de la fiche par défaut
 #   maquette remplir N "Écran" "Bloc" --couleur C       change la couleur d'un bloc
+#   maquette supprimer N "Écran" ["Nom"]                supprime l'écran et son contenu, ou tous ses objets portant ce nom
 #   Couleurs : celles de la liste ci-dessus, #RRGGBB, ou un rôle de la fiche d'identité du client (primaire, accent, fond, surface…).
 #   maquette bibliotheque FICHIER.penpot                importe une bibliothèque (export .penpot) dans le projet « Bibliothèques » de l'équipe
 #                                                       et la partage ; refusé si une bibliothèque du même nom existe (la remplacer casserait
@@ -273,6 +274,15 @@ def entier(v):
     return int(v)
 
 
+def descendance(objets, parent):
+    """Objets contenus dans parent, les plus profonds d'abord (ordre de suppression)."""
+    liste = []
+    for o in objets.values():
+        if o.get("parentId") == parent and o["id"] != parent:
+            liste += descendance(objets, o["id"]) + [o["id"]]
+    return liste
+
+
 def ecrans(objets):
     return [o for o in objets.values() if o["type"] == "frame" and o["id"] != RACINE]
 
@@ -426,6 +436,24 @@ elif cmd == "remplir":
         {"type": "mod-obj", "id": b["id"], "pageId": page, "operations": [{"type": "set", "attr": "fills",
                                                                          "val": [{"fillColor": couleur, "fillOpacity": 1}]}]}]})
     print(f"bloc « {nom_bloc} » : {couleur}")
+
+elif cmd == "supprimer":
+    if len(args) not in (2, 3):
+        erreur('usage : maquette supprimer N "Écran" ["Nom"]')
+    f, page, objets = fichier_du_ticket(args[0])
+    e = next((e for e in ecrans(objets) if e["name"] == args[1]), None) or erreur(f"écran introuvable : {args[1]}")
+    if len(args) == 3:
+        cibles = []
+        for o in objets.values():
+            if o.get("frameId") == e["id"] and o["id"] != e["id"] and o["name"] == args[2] and o["id"] not in cibles:
+                cibles += [i for i in descendance(objets, o["id"]) + [o["id"]] if i not in cibles]
+    else:
+        cibles = descendance(objets, e["id"]) + [e["id"]]
+    if not cibles:
+        erreur(f"rien à supprimer : aucun objet « {args[2]} » dans « {args[1]} »")
+    rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
+                        "changes": [{"type": "del-obj", "id": i, "pageId": page} for i in cibles]})
+    print(f"{len(cibles)} objet(s) supprimé(s) de « {args[1]} »" if len(args) == 3 else f"écran « {args[1]} » supprimé ({len(cibles)} objets)")
 
 elif cmd == "bibliotheque":
     if len(args) != 1:
