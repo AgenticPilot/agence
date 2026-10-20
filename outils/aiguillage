@@ -183,7 +183,8 @@ while IFS=$'\t' read -r n url; do
       && jq --arg k "rep-$iid" '.[$k] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n : réponses d'Humain recopiées"
   done < <(jq -r '.[] | select(.kind == "ask_user_questions" and .status == "answered") | .id' <<< "$inter")
   # Statut du ticket aligné sur la tâche tant qu'il en est au travail de l'agence : reprise après réponse → « Cadrage » (Cadreur)
-  # ou « En cours » ; bloquée, ou question en attente → « Retour client » ; rendue sans question ouverte → « En relecture ».
+  # ou « En cours » ; carte de questions en attente → « Retour client » (une tâche bloquée sur une dépendance reste « En cours ») ;
+  # rendue sans question ouverte → « En relecture ».
   # « Retour agence » attend que l'étape 2 bis transmette les réponses ; « Devis à valider », « Validé client » et « Fait » restent.
   fr=$(champs "$n"); st=$(jq -r '.Statut // ""' <<< "$fr"); statut_tache=${etat%%$'\t'*}
   nom_agent=$(jq -r --arg a "${etat#*$'\t'}" '.[] | select(.id == $a) | .name' <<< "$AGENTS")
@@ -194,7 +195,9 @@ while IFS=$'\t' read -r n url; do
     todo|in_progress)
       case $st in "Retour agence"|"En relecture") cible=x ;; "Retour client") [ "$attente" = 0 ] && [ "$ouvertes" = 0 ] && cible=x ;; esac
       [ "$cible" = x ] && { [ "$nom_agent" = Cadreur ] && cible=Cadrage || cible="En cours"; } ;;
-    blocked) case $st in Cadrage|"En cours"|"En relecture") cible="Retour client" ;; esac ;;
+    blocked)   # bloquée sur une dépendance ou un outil : pas une question pour Humain, sauf carte en attente
+      case $st in Cadrage|"En cours"|"En relecture") [ "$attente" -gt 0 ] && cible="Retour client" ;; esac
+      [ "$st" = "Retour client" ] && [ "$attente" = 0 ] && [ "$ouvertes" = 0 ] && { [ "$nom_agent" = Cadreur ] && cible=Cadrage || cible="En cours"; } ;;
     in_review|done)
       case $st in Cadrage|"En cours"|"Retour client"|"En relecture")
         if [ "$attente" -gt 0 ] || [ "$ouvertes" = 1 ]; then cible="Retour client"; else cible="En relecture"; fi ;;
