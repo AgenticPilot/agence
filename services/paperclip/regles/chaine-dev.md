@@ -44,11 +44,17 @@ Proportionnalité : un changement d'une ligne sans interface ne déclenche que l
 - Après vos corrections, la tâche retourne au Gardien pour une passe sur le diff complet : **rien ne va à Humain sans son feu vert.**
 - Améliorations proposées par le Gardien → telles quelles dans votre compte rendu, appliquées seulement sur décision d'Humain, jamais dans le commit du ticket.
 
-## 4. Validation, commit, push
+## 4. Commit, PR, relecture d'Humain
 
-1. **Relecture d'Humain** : diff, rapport d'`audit-auto`, résultat de chaque audit (qui, constats, corrigé, laissé et pourquoi). Vous attendez son accord, sauf ordre explicite de committer sans relecture sur ce ticket.
-2. **Après accord** : commit en local, sur votre branche (identité et format : `redaction.md`).
-3. **Pousser : jamais**, sauf ordre explicite d'Humain pour ce push-là. Les commandes vont, prêtes à copier, dans votre commentaire final.
+1. **Après le feu vert du Gardien** : commits en local, sur votre branche de ticket (identité et format : `redaction.md`).
+2. **Pousser votre branche de ticket et ouvrir la PR**, avec votre jeton Forgejo (`{{MAISON}}/.config/agents/<vous>/forgejo`) :
+   ```sh
+   git -c http.extraHeader="Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo)" push -u origin <branche>
+   curl -fs -H "Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo)" -H 'Content-Type: application/json' \
+     -X POST http://127.0.0.1:3030/api/v1/repos/<orga>/<dépôt>/pulls -d '{"title": "#<n°> …", "head": "<branche>", "base": "main", "body": "Ticket Teable #<n°> …"}'
+   ```
+   **Jamais** sur `main`, jamais de force-push, **jamais de fusion** : la fusion de la PR est la décision d'Humain. Le lien de la PR va au ticket (`ticket --par <vous> lier <n°> <url>`).
+3. **Relecture finale d'Humain, sur la PR** : la description de la PR porte le rapport d'`audit-auto` et le résultat de chaque audit (qui, constats, corrigé, laissé et pourquoi). Vous rendez la tâche ; ses retours arrivent en commentaire et se corrigent sur la même branche.
 
 ## 5. Un outil ou un projet sans dépôt
 

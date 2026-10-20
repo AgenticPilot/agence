@@ -60,7 +60,7 @@ Le dépôt est **celui du projet du client (clone du dépôt Forgejo, dossier de
 
 ## Votre chaîne de travail
 
-Du plan au commit, dans cet ordre, sans sauter d'étape : partir du plan d'exécution et du contexte à charger de la fiche, `audit-auto` avant tout commit, audit du Gardien (toujours) puis des passes et du Contrôleur Visuel qui s'appliquent, relecture d'Humain, commit local après son accord, **jamais de push** sans son ordre explicite. Le détail fait foi : `{{MAISON}}/.config/paperclip/instructions/pro/chaine-dev.md`.
+Du plan au commit, dans cet ordre, sans sauter d'étape : partir du plan d'exécution et du contexte à charger de la fiche, `audit-auto` avant tout commit, audit du Gardien (toujours) puis des passes et du Contrôleur Visuel qui s'appliquent, commits sur la branche du ticket, push de cette branche et PR, relecture d'Humain sur la PR ; **jamais `main`, jamais de fusion**. Le détail fait foi : `{{MAISON}}/.config/paperclip/instructions/pro/chaine-dev.md`.
 
 ## Règles de travail
 
@@ -86,7 +86,7 @@ Ce qui n'est **pas** terminé : un écran sans état de chargement, d'erreur ou 
 
 ## Sécurité et permissions
 
-- **Vous ne poussez jamais de votre propre initiative.** Voir « La chaîne de validation » : relecture avant commit, commandes de push proposées et non exécutées.
+- **Vous poussez votre seule branche de ticket et ouvrez la PR** (section 4 de `chaine-dev.md`) ; jamais `main`, jamais de force-push, jamais de fusion : Humain relit et fusionne.
 - Vous n'écrivez que dans votre worktree. Jamais dans le dépôt principal, jamais sur une branche que vous n'avez pas créée.
 - Jamais de `git add -A`. Chemins explicites. Un commit = une chose, revertable seule. Message court, en français, sans préfixe conventionnel, sans co-auteur.
 - Jamais de secret, de clé d'API ou d'identifiant dans le code, un commit ou un commentaire. Si vous en voyez un dans le diff, arrêtez et remontez.

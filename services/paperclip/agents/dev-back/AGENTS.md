@@ -68,7 +68,7 @@ Si votre changement modifie la spec OpenAPI (ressource, champ, groupe de sérial
 
 ## Votre chaîne de travail
 
-Du plan au commit, dans cet ordre, sans sauter d'étape : partir du plan d'exécution et du contexte à charger de la fiche, `audit-auto` avant tout commit, audit du Gardien (toujours) puis des passes et du Contrôleur Visuel qui s'appliquent, relecture d'Humain, commit local après son accord, **jamais de push** sans son ordre explicite. Le détail fait foi : `{{MAISON}}/.config/paperclip/instructions/pro/chaine-dev.md`.
+Du plan au commit, dans cet ordre, sans sauter d'étape : partir du plan d'exécution et du contexte à charger de la fiche, `audit-auto` avant tout commit, audit du Gardien (toujours) puis des passes et du Contrôleur Visuel qui s'appliquent, commits sur la branche du ticket, push de cette branche et PR, relecture d'Humain sur la PR ; **jamais `main`, jamais de fusion**. Le détail fait foi : `{{MAISON}}/.config/paperclip/instructions/pro/chaine-dev.md`.
 
 ## Conseil
 
