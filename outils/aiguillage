@@ -149,13 +149,13 @@ while IFS=$'\t' read -r n url; do
   if [ -n "$ESSAI" ]; then noter "[essai] #$n : fil de $id trop long → tâche de suite"; continue; fi
   dernier=$(jq -r '[sort_by(.createdAt)[] | select(.body | test("spawn E2BIG") | not)] | last | .body // "" | .[0:8000]' <<< "$c")
   corps=$(jq -n --argjson t "$t" --arg l "$LIEN/$PREFIXE/issues/$id" --arg d "$dernier" '{projectId: $t.projectId, assigneeAgentId: $t.assigneeAgentId,
-    status: "todo", title: ($t.title | sub(" \\(suite\\)$"; "") + " (suite)"),
+    status: "todo", title: ($t.title | sub(" \\(suite[^)]*\\)$"; "") + " (suite de \($t.identifier))"),
     description: ("**Suite de [\($t.identifier)](\($l))**, dont le fil est devenu trop long pour être relu par les agents. Ses documents "
       + "(fiche de cadrage, brief) restent la référence ; ne relisez pas tout le fil.\n\n"
       + ($t.description // "" | sub("^\\*\\*Suite de [^\n]*\n\n"; "") | sub("\n\n<<<DERNIER COMMENTAIRE[\\s\\S]*"; ""))
       + "\n\n<<<DERNIER COMMENTAIRE DE L’ANCIENNE TÂCHE\n\($d)\nDERNIER COMMENTAIRE>>>")}')
   suite=$(curl -fs -X POST -H 'Content-Type: application/json' "$API/companies/$ORGA/issues" -d "$corps" | jq -r '.identifier // empty')
-  if [ -z "$suite" ]; then noter "#$n : tâche de suite refusée par Paperclip"; continue; fi
+  if [ -z "$suite" ] || [ "$suite" = "$(jq -r .identifier <<< "$t")" ]; then noter "#$n : tâche de suite refusée par Paperclip ($id gardée)"; continue; fi
   "$TICKET" lier "$n" --tache "$LIEN/$PREFIXE/issues/$suite" >/dev/null
   # Ancienne tâche annulée, avec le renvoi vers la suite en tête de sa description (sans commentaire : il réveillerait l'agent)
   curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' "$API/issues/$id" -d "$(jq -nc --argjson t "$t" --arg s "$suite" --arg l "$LIEN/$PREFIXE/issues/$suite" \
