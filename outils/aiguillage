@@ -121,6 +121,48 @@ while IFS=$'\t' read -r n _statut _prio client assigne titre; do
   "$TICKET" statut "$n" "Cadrage" >/dev/null
 done < <("$TICKET" liste --statut "À faire")
 
+# 1 ter. Ticket chaîné dont la tâche attend, bloquée, la validation du précédent : quand celui-ci passe « Validé client » ou « Fait »,
+#        l'agent est prévenu une fois sur sa tâche, ce qui le réveille.
+while IFS=$'\t' read -r n url; do
+  [ "$(jq -r --arg k "reprise-$n" '.[$k] // ""' "$ETATS")" = 1 ] && continue
+  f=$(champs "$n"); apres=$(jq -r '.["Après le ticket"] // "" | tostring | sub("\\.0$"; "")' <<< "$f")
+  [ -n "$apres" ] || continue
+  case $(champs "$apres" | jq -r '.Statut // ""') in "Validé client"|Fait) ;; *) continue ;; esac
+  id=${url##*/}
+  [ "$(curl -fs "$API/issues/$id" | jq -r .status)" = blocked ] || continue
+  if [ -n "$ESSAI" ]; then noter "[essai] #$n : #$apres validé → $id prévenue"; continue; fi
+  jq -n --arg b "Le ticket #$apres est validé par Humain : la dépendance est levée, reprenez le travail de ce ticket." '{body: $b}' \
+    | curl -fs -o /dev/null -X POST -H 'Content-Type: application/json' --data @- "$API/issues/$id/comments" \
+    && jq --arg k "reprise-$n" '.[$k] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n : #$apres validé → $id prévenue"
+done < <("$TICKET" liste | cut -f1 | while read -r n; do champs "$n" | jq -r --arg n "$n" '.["Tâche Paperclip"] // empty | "\($n)\t\(.)"'; done)
+
+# 1 bis. Fil trop long (plus de 20 commentaires ou 80 Ko) : les agents ne peuvent plus le relire (spawn E2BIG). Tâche de suite
+#        (même projet, même agent, consigne d'origine, lien vers l'ancienne, dernier commentaire), ticket relié, ancienne tâche
+#        annulée. Seulement quand un agent la tient et qu'aucun run n'est en cours dessus.
+while IFS=$'\t' read -r n url; do
+  id=${url##*/}
+  t=$(curl -fs "$API/issues/$id") || continue
+  case $(jq -r .status <<< "$t") in done|cancelled) continue ;; esac
+  [ -n "$(jq -r '.assigneeAgentId // ""' <<< "$t")" ] && [ -z "$(jq -r '.checkoutRunId // .executionRunId // ""' <<< "$t")" ] || continue
+  c=$(curl -fs "$API/issues/$id/comments") || continue
+  [ "$(jq 'length > 20 or (map(.body | length) | add // 0) > 80000' <<< "$c")" = true ] || continue
+  if [ -n "$ESSAI" ]; then noter "[essai] #$n : fil de $id trop long → tâche de suite"; continue; fi
+  dernier=$(jq -r '[sort_by(.createdAt)[] | select(.body | test("spawn E2BIG") | not)] | last | .body // "" | .[0:8000]' <<< "$c")
+  corps=$(jq -n --argjson t "$t" --arg l "$LIEN/$PREFIXE/issues/$id" --arg d "$dernier" '{projectId: $t.projectId, assigneeAgentId: $t.assigneeAgentId,
+    status: "todo", title: ($t.title | sub(" \\(suite\\)$"; "") + " (suite)"),
+    description: ("**Suite de [\($t.identifier)](\($l))**, dont le fil est devenu trop long pour être relu par les agents. Ses documents "
+      + "(fiche de cadrage, brief) restent la référence ; ne relisez pas tout le fil.\n\n"
+      + ($t.description // "" | sub("^\\*\\*Suite de [^\n]*\n\n"; "") | sub("\n\n<<<DERNIER COMMENTAIRE[\\s\\S]*"; ""))
+      + "\n\n<<<DERNIER COMMENTAIRE DE L’ANCIENNE TÂCHE\n\($d)\nDERNIER COMMENTAIRE>>>")}')
+  suite=$(curl -fs -X POST -H 'Content-Type: application/json' "$API/companies/$ORGA/issues" -d "$corps" | jq -r '.identifier // empty')
+  if [ -z "$suite" ]; then noter "#$n : tâche de suite refusée par Paperclip"; continue; fi
+  "$TICKET" lier "$n" --tache "$LIEN/$PREFIXE/issues/$suite" >/dev/null
+  # Ancienne tâche annulée, avec le renvoi vers la suite en tête de sa description (sans commentaire : il réveillerait l'agent)
+  curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' "$API/issues/$id" -d "$(jq -nc --argjson t "$t" --arg s "$suite" --arg l "$LIEN/$PREFIXE/issues/$suite" \
+    '{status: "cancelled", description: ("**Suite : [\($s)](\($l))** — cette tâche est close parce que son fil était trop long ; le travail continue là-bas.\n\n" + ($t.description // ""))}')"
+  noter "#$n : fil de $id trop long → tâche de suite $suite"
+done < <("$TICKET" liste | cut -f1 | while read -r n; do champs "$n" | jq -r --arg n "$n" '.["Tâche Paperclip"] // empty | "\($n)\t\(.)"'; done)
+
 # 2. États des tâches recopiés en commentaire du ticket (une fois par changement)
 while IFS=$'\t' read -r n url; do
   id=${url##*/}
@@ -199,6 +241,26 @@ while IFS=$'\t' read -r n statut url; do
     && jq --arg k "reponses-$n" --arg e "$empreinte" '.[$k] = $e' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" \
     && noter "#$n : réponses du client transmises à $id"
 done < <("$TICKET" liste | while IFS=$'\t' read -r n statut _r; do champs "$n" | jq -r --arg n "$n" --arg s "$statut" '.["Tâche Paperclip"] // empty | "\($n)\t\($s)\t\(.)"'; done)
+
+# 2 ter. Devis validé par Humain dans Dolibarr (validé ou signé) : le ticket passe « En cours » et l'agent qui tient la tâche est
+#        prévenu une fois, pour exécuter le plan sans solliciter Humain avant la relecture finale. Devis refusé : « Retour client ».
+DOLI=${DOLIBARR_URL:-http://127.0.0.1:8020}/api/index.php; DJ=$(tr -d '\n' < "$MAISON/.config/dolibarr/jeton" 2>/dev/null)
+while IFS=$'\t' read -r n _reste; do
+  [ -n "$n" ] && [ -n "$DJ" ] || continue
+  f=$(champs "$n"); devis=$(jq -r '.Devis // "" | capture("[?&]id=(?<i>[0-9]+)").i // empty' <<< "$f")
+  [ -n "$devis" ] || continue
+  etat_devis=$(curl -fs -H "DOLAPIKEY: $DJ" "$DOLI/proposals/$devis" | jq -r '.statut // empty') || continue
+  case $etat_devis in 1|2) cible="En cours"; mot="validé" ;; 3) cible="Retour client"; mot="refusé" ;; *) continue ;; esac
+  if [ -n "$ESSAI" ]; then noter "[essai] #$n : devis $mot → $cible"; continue; fi
+  "$TICKET" statut "$n" "$cible" >/dev/null || continue
+  tache=$(jq -r '.["Tâche Paperclip"] // "" | split("/") | last' <<< "$f")
+  if [ -n "$tache" ]; then
+    if [ "$mot" = validé ]; then msg="Devis validé par Humain : le plan de la fiche est accordé. Exécutez-le (passation aux exécutants selon le plan), sans solliciter Humain avant la relecture finale (autonomie.md)."
+    else msg="Devis refusé par Humain dans Dolibarr : revoyez le périmètre ou le chiffrage avec lui avant toute exécution."; fi
+    jq -n --arg b "$msg" '{body: $b}' | curl -fs -o /dev/null -X POST -H 'Content-Type: application/json' --data @- "$API/issues/$tache/comments"
+  fi
+  noter "#$n : devis $mot → $cible${tache:+, $tache prévenue}"
+done < <("$TICKET" liste --statut "Devis à valider")
 
 # 3. Temps des agents : chaque run terminé devient un temps Kimai exact (coût API + marge), puis temps passé des tickets
 if [ -n "$ESSAI" ]; then "$ICI/temps-agents" --essai
