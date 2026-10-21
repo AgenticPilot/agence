@@ -5,10 +5,10 @@ description: Checklist de mise en production d'un site (SEO, pages d'erreur, pr�
 
 # Checklist avant livraison (mise en ligne)
 
-À re-vérifier **à chaque livraison**, même quand un point était vert la fois précédente, et proportionnée aux ressources du projet. **Ne pas tester que la page d'accueil.** Chaque point qui relève d'un référentiel se cite par son numéro (`referentiel opquast <n°>`, `referentiel rgaa <n°>`, `referentiel rgpd <n°>`).
+À re-vérifier **à chaque livraison**, même quand un point était vert la fois précédente, et proportionnée aux ressources du projet. **Ne pas tester que la page d'accueil.** Chaque point qui relève d'un référentiel se cite par son numéro (`referentiel opquast <n°>`, `referentiel rgaa <n°>`, `referentiel asvs <n°>` ; pour le RGPD et les Core Web Vitals, `referentiel rgpd --titre <mot>`, `referentiel cwv --titre <mot>`).
 
 **SEO et sémantique**
-- [ ] Lighthouse > 90 en mobile et en desktop (Core Web Vitals : `referentiel cwv`)
+- [ ] Lighthouse > 90 en mobile et en desktop (Core Web Vitals : `referentiel cwv --titre LCP`)
 - [ ] OpenGraph présents et valides, données structurées JSON-LD valides
 - [ ] Balises `title` et meta vérifiées, favicons pour tous les appareils
 
@@ -33,10 +33,10 @@ description: Checklist de mise en production d'un site (SEO, pages d'erreur, pr�
 - [ ] GlitchTip configuré, surveillance de disponibilité active, mesure d'audience (Matomo) vérifiée, site validé dans la Search Console
 
 **Sécurité**
-- [ ] HTTPS forcé (HTTP redirigé), CSP configurée (`referentiel asvs`)
+- [ ] HTTPS forcé (HTTP redirigé), CSP configurée (ASVS, chapitre des en-têtes HTTP)
 - [ ] Politique de mots de passe, captcha sur les formulaires sensibles
 
 **Sauvegardes**
 - [ ] Base de données (avec un test de restauration), fichiers déposés, configuration (`.env`, serveur)
 
-Référence générale : checklist Opquast (`referentiel opquast liste`).
+Référence générale : les bonnes pratiques Opquast, une à la fois (`referentiel opquast <n°>`) ; la table « Pour trancher » : `referentiel liste`.

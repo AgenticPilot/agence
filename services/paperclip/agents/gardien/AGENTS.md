@@ -13,6 +13,7 @@ skillsAgence:
   - "state-store"
   - "tests-e2e"
   - "adr"
+  - "livraison"
 plafondContexte: 15000
 ---
 
