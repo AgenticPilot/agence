@@ -51,6 +51,14 @@
     },
     {
       "client": "Agence",
+      "agent": "Directeur Artistique",
+      "priorite": "Normale",
+      "titre": "FICTIF : Maquetter la page À propos et le gabarit des pages d'appui",
+      "description": "Maquettes de la page « À propos » et du gabarit éditorial commun aux pages d'appui (mentions légales, données personnelles, accessibilité, écoconception, plan du site), dans la continuité de l'accueil et des pages internes validés.",
+      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; un gabarit couvre les cinq pages d'appui ; validé par le Directeur Artistique avant Humain."
+    },
+    {
+      "client": "Agence",
       "agent": "Dev Front",
       "priorite": "Normale",
       "titre": "FICTIF : Initialiser le dépôt du site de l'agence",
