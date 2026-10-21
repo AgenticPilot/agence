@@ -18,6 +18,8 @@
 #                                                       ajoute un texte libre ; style de l'échelle de la fiche (titre-1, titre-2, titre-3,
 #                                                       corps, legende ; corps par défaut), couleur « texte » de la fiche par défaut
 #   maquette remplir N "Écran" "Bloc" --couleur C       change la couleur d'un bloc
+#   maquette construire N PLAN.json                     construit d'un coup les écrans d'un plan (blocs, textes, visuels), page du ticket
+#   maquette depuis-url N URL --page P [--largeurs 360,1280]   tire la maquette du code : relève la page rendue et la construit
 #   maquette photos "recherche" [--nombre 6] [--orientation paysage|portrait|carre]   photos libres (CC0, domaine public) et leurs crédits
 #   maquette visuel N "Écran" "Nom" X Y L H --image F   pose une image (PNG, JPEG, WebP, SVG) dans un bloc, recadrée pour le remplir
 #   maquette supprimer N "Écran" ["Nom"]                supprime l'écran et son contenu, ou tous ses objets portant ce nom
@@ -298,6 +300,136 @@ def descendance(objets, parent):
     return liste
 
 
+def police_libre(famille, graisse, taille):
+    """Police relevée dans le code : famille Google (Penpot la connaît) ou Source Sans Pro pour une police système."""
+    famille = (famille or "").split(",")[0].strip().strip('"\'')
+    systeme = famille.lower() in ("", "system-ui", "-apple-system", "blinkmacsystemfont", "sans-serif", "serif", "arial", "helvetica",
+                                  "segoe ui", "roboto", "ui-sans-serif", "monospace")
+    graisse = int(graisse or 400)
+    if systeme:
+        return {"fontId": "sourcesanspro", "fontFamily": "sourcesanspro", "fontVariantId": "bold" if graisse >= 600 else "regular",
+                "fontSize": str(taille), "fontWeight": "700" if graisse >= 600 else "400", "fontStyle": "normal"}
+    return {"fontId": "gfont-" + re.sub(r"[^a-z0-9]+", "-", famille.lower()).strip("-"), "fontFamily": famille,
+            "fontVariantId": "regular" if graisse == 400 else str(graisse), "fontSize": str(taille), "fontWeight": str(graisse),
+            "fontStyle": "normal"}
+
+
+def objet_texte(contenu, x, y, largeur, hauteur, parent, p, couleur, opacite=1):
+    remplissage = [{"fillColor": couleur, "fillOpacity": opacite}]
+    t = forme(str(uuid.uuid4()), "text", contenu[:60], x, y, largeur, hauteur, parent, couleur)
+    t.pop("rx"); t.pop("ry")
+    t.update({"fills": [], "growType": "auto-height", "content": {"type": "root", "children": [{"type": "paragraph-set", "children": [
+        {"type": "paragraph", **p, "fills": remplissage, "children": [{"text": contenu, **p, "fills": remplissage}]}]}]}})
+    return t
+
+
+def construire(n, plan):
+    """Construit en quelques envois tous les écrans d'un plan JSON (blocs, textes, visuels) dans la page du ticket."""
+    fiche = identite(champs_ticket(n).get("Client", ""))
+    f, page, objets = fichier_du_ticket(n)
+    changements, existants = [], {e["name"]: e for e in ecrans(objets)}
+    x0 = max((e["x"] + e["width"] + ECART for e in ecrans(objets) if e["name"] not in {p["nom"] for p in plan["ecrans"]}), default=0)
+    medias = {}
+    for ecran in plan["ecrans"]:
+        for el in ecran.get("elements", []):
+            if el.get("type") == "visuel" and el["image"] not in medias:
+                medias[el["image"]] = envoyer_image(f, el["image"])
+    f = rpc("get-file", {"id": f["id"]})
+    bilan = []
+    for ecran in plan["ecrans"]:
+        ancien = existants.get(ecran["nom"])
+        if ancien:   # écran remplacé : son contenu d'abord, puis lui
+            changements += [{"type": "del-obj", "id": i, "pageId": page} for i in descendance(objets, ancien["id"]) + [ancien["id"]]]
+        x = ancien["x"] if ancien else x0
+        if not ancien:
+            x0 += int(ecran["largeur"]) + ECART
+        fond = couleur_de(ecran.get("fond", "#FFFFFF"), fiche)
+        cadre = forme(str(uuid.uuid4()), "frame", ecran["nom"], x, 0, int(ecran["largeur"]), int(ecran["hauteur"]), RACINE, fond)
+        changements.append({"type": "add-obj", "id": cadre["id"], "pageId": page, "frameId": RACINE, "parentId": RACINE, "obj": cadre})
+        for el in ecran.get("elements", []):
+            ex, ey, el_l, el_h = (round(float(el.get(k, 0))) for k in ("x", "y", "l", "h"))
+            if el["type"] == "bloc":
+                o = forme(str(uuid.uuid4()), "rect", el.get("nom", "bloc"), x + ex, ey, max(el_l, 1), max(el_h, 1), cadre["id"],
+                          couleur_de(el.get("couleur", "clair"), fiche))
+                o["fills"][0]["fillOpacity"] = float(el.get("opacite", 1))
+                o["rx"] = o["ry"] = float(el.get("rayon", 0))
+            elif el["type"] == "texte":
+                p = police(fiche, el["style"]) if el.get("style") else police_libre(el.get("famille"), el.get("graisse"), el.get("taille", 16))
+                couleur = couleur_de(el.get("couleur", "texte"), fiche) if el.get("couleur", "texte") != "texte" or fiche else COULEURS["noir"]
+                o = objet_texte(el["texte"], x + ex, ey, max(el_l, 1), max(el_h, 1), cadre["id"], p, couleur, float(el.get("opacite", 1)))
+            elif el["type"] == "visuel":
+                m = medias[el["image"]]
+                o = forme(str(uuid.uuid4()), "rect", el.get("nom", "visuel"), x + ex, ey, max(el_l, 1), max(el_h, 1), cadre["id"], "#FFFFFF")
+                o.update({"rx": float(el.get("rayon", 0)), "ry": float(el.get("rayon", 0)), "fills": [{"fillOpacity": 1, "fillImage": {
+                    "id": m["id"], "width": m["width"], "height": m["height"], "mtype": m["mtype"], "name": m["name"], "keepAspectRatio": True}}]})
+            else:
+                erreur(f"élément inconnu dans le plan : {el.get('type')} (bloc, texte, visuel)")
+            changements.append({"type": "add-obj", "id": o["id"], "pageId": page, "frameId": cadre["id"], "parentId": cadre["id"], "obj": o})
+        bilan.append(f"{ecran['nom']} ({len(ecran.get('elements', []))} éléments)")
+    for i in range(0, len(changements), 400):
+        f = rpc("get-file", {"id": f["id"]})
+        rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
+                            "changes": changements[i:i + 400]})
+    return bilan
+
+
+RELEVE = r"""
+import { createRequire } from 'node:module'
+import { existsSync, readdirSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+const [url, largeur, sortie, maison] = process.argv.slice(2)
+const applications = join(maison, 'Applications')
+const depot = process.env.PW_DEPOT || readdirSync(applications).map((d) => join(applications, d)).find((d) => existsSync(join(d, 'node_modules/playwright/package.json')))
+if (!depot) { console.error('aucun dépôt avec Playwright dans ' + applications); process.exit(2) }
+process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(maison, '.cache/ms-playwright')
+const { chromium } = createRequire(join(depot, 'package.json'))('playwright')
+mkdirSync(sortie, { recursive: true })
+const navigateur = await chromium.launch()
+const page = await navigateur.newPage({ viewport: { width: Number(largeur), height: 900 } })
+await page.goto(url, { waitUntil: 'networkidle' })
+await page.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 600) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 50)) } window.scrollTo(0, 0) })
+const releve = await page.evaluate(() => {
+  const el = [], vu = (s) => s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0
+  // Masqué visuellement (lien d'évitement, texte pour lecteur d'écran) : hors de la page, découpé à rien, ou d'un pixel
+  const masque = (e) => { for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a), r = a.getBoundingClientRect()
+    if (s.clip === 'rect(0px, 0px, 0px, 0px)' || /inset\(50%\)/.test(s.clipPath) || (r.width <= 1 && r.height <= 1) || r.bottom + scrollY < 0 || r.right + scrollX < 0) return true } return false }
+  let n = 0
+  for (const e of document.body.querySelectorAll('*')) {
+    const s = getComputedStyle(e), r = e.getBoundingClientRect()
+    if (!vu(s) || r.width < 1 || r.height < 1 || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName) || masque(e)) continue
+    const image = ['IMG', 'SVG', 'PICTURE', 'VIDEO', 'CANVAS'].includes(e.tagName.toUpperCase()) || (s.backgroundImage !== 'none' && s.backgroundImage.includes('url('))
+    const fond = s.backgroundColor
+    if (image && !e.closest('[data-mq-image]:not(:scope)')) { e.dataset.mqImage = String(n); el.push({ type: 'visuel', id: n++, x: r.left + scrollX, y: r.top + scrollY, l: r.width, h: r.height, rayon: parseFloat(s.borderTopLeftRadius) || 0, nom: e.getAttribute('alt') || e.getAttribute('aria-label') || e.tagName.toLowerCase() }); continue }
+    if (e.closest('[data-mq-image]')) continue
+    if (fond && !/rgba\(0, 0, 0, 0\)|transparent/.test(fond)) el.push({ type: 'bloc', x: r.left + scrollX, y: r.top + scrollY, l: r.width, h: r.height, couleur: fond, rayon: parseFloat(s.borderTopLeftRadius) || 0, nom: (e.className && typeof e.className === 'string' ? e.className.split(' ')[0] : e.tagName.toLowerCase()) })
+    for (const t of e.childNodes) {
+      if (t.nodeType !== 3 || !t.textContent.trim()) continue
+      const g = document.createRange(); g.selectNodeContents(t); const b = g.getBoundingClientRect()
+      if (b.width < 1) continue
+      el.push({ type: 'texte', texte: t.textContent.replace(/\s+/g, ' ').trim(), x: b.left + scrollX, y: b.top + scrollY, l: b.width + 2, h: b.height, taille: parseFloat(s.fontSize), graisse: s.fontWeight, famille: s.fontFamily, couleur: s.color })
+    }
+  }
+  return { hauteur: document.documentElement.scrollHeight, fond: getComputedStyle(document.body).backgroundColor, elements: el }
+})
+for (const v of releve.elements.filter((x) => x.type === 'visuel')) {
+  const h = await page.$(`[data-mq-image="${v.id}"]`)
+  v.image = join(sortie, `visuel-${largeur}-${v.id}.png`)
+  try { await h.screenshot({ path: v.image }) } catch { v.type = 'ignore' }
+}
+await navigateur.close()
+console.log(JSON.stringify(releve))
+"""
+
+
+def couleur_css(valeur):
+    """rgb()/rgba() du navigateur → (#rrggbb, opacité)."""
+    m = re.match(r"rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)", valeur or "")
+    if not m:
+        return "#FFFFFF", 1
+    r, g, b = (round(float(v)) for v in m.groups()[:3])
+    return f"#{r:02X}{g:02X}{b:02X}", float(m.group(4) or 1)
+
+
 def ecrans(objets):
     return [o for o in objets.values() if o["type"] == "frame" and o["id"] != RACINE]
 
@@ -355,6 +487,46 @@ elif cmd == "bloc":
         or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
     ajouter(f, page, forme(str(uuid.uuid4()), "rect", nom, e["x"] + x, e["y"] + y, w, h, e["id"], couleur))
     print(f"bloc « {nom} » ajouté à l'écran « {nom_ecran} »")
+
+elif cmd == "construire":
+    if len(args) != 2:
+        erreur("usage : maquette construire N PLAN.json")
+    try:
+        plan = json.load(open(args[1]))
+    except (OSError, ValueError) as e:
+        erreur(f"plan illisible : {e}")
+    for ligne in construire(args[0], plan):
+        print(f"écran construit : {ligne}")
+
+elif cmd == "depuis-url":
+    o, reste = options(args, {"largeurs": "360,1280", "page": None})
+    if len(reste) != 2 or not o["page"]:
+        erreur('usage : maquette depuis-url N URL --page "Accueil" [--largeurs 360,1280]')
+    n, url = reste
+    dossier = os.path.join(os.environ.get("PAPERCLIP_RUN_SCRATCH_DIR") or os.environ.get("TMPDIR", "/tmp"), "depuis-url",
+                           re.sub(r"[^a-z0-9]+", "-", o["page"].lower()).strip("-"))
+    os.makedirs(dossier, exist_ok=True)
+    script = os.path.join(dossier, "releve.mjs")
+    open(script, "w").write(RELEVE)
+    plan = {"ecrans": []}
+    for largeur in [int(x) for x in o["largeurs"].split(",") if x.strip()]:
+        r = subprocess.run(["node", script, url, str(largeur), dossier, MAISON], capture_output=True, text=True)
+        if r.returncode != 0:
+            erreur(f"relevé de {url} à {largeur} px impossible : {(r.stderr or r.stdout).strip().splitlines()[-1:]}")
+        releve = json.loads(r.stdout.strip().splitlines()[-1])
+        elements = []
+        for el in releve["elements"]:
+            if el["type"] == "ignore":
+                continue
+            if el["type"] in ("bloc", "texte"):
+                el["couleur"], el["opacite"] = couleur_css(el["couleur"])
+            elements.append(el)
+        plan["ecrans"].append({"nom": f"{o['page']} {largeur}", "largeur": largeur, "hauteur": releve["hauteur"],
+                               "fond": couleur_css(releve["fond"])[0], "elements": elements})
+    json.dump(plan, open(os.path.join(dossier, "plan.json"), "w"), ensure_ascii=False, indent=1)
+    for ligne in construire(n, plan):
+        print(f"écran tiré du code : {ligne}")
+    print(f"plan : {os.path.join(dossier, 'plan.json')} (retouchable, puis maquette construire {n} plan.json)")
 
 elif cmd == "photos":
     # Photos libres (Openverse, sans clé) : domaine public ou CC0, téléchargées avec leurs crédits (credits.md)
