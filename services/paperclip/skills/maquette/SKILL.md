@@ -51,6 +51,19 @@ maquette remplir N "Fiche produit 360" "Bandeau promo" --couleur accent --agent 
 - Les espacements et les rayons viennent de la fiche ; les positions suivent la grille de ses espacements.
 - **La signature** de la fiche apparaît là où elle le dit, une fois par écran au plus, sans inventer de composant. Rien d'autre n'est « original » : le reste suit la bibliothèque.
 
+### Les visuels
+
+Une maquette sans image est un wireframe. Chaque emplacement d'image du brief (hero, illustration de section, vignettes, photo d'équipe…) reçoit un vrai visuel, du type que le brief du Directeur Artistique fixe :
+
+- **Illustration dessinée** : vous écrivez un SVG dans le dossier du run, avec les seules couleurs de la fiche (valeurs hexadécimales de ses rôles), des formes simples tirées de la signature et du ton (aplats, motifs, courbes), sans texte dans l'image ; puis vous le posez.
+- **Photo libre** : `maquette photos "recherche en anglais" --nombre 4 --orientation paysage` télécharge des photos du domaine public ou CC0 et leurs crédits (`credits.md`) ; vous retenez celle qui sert le ton, puis vous la posez.
+
+```sh
+maquette visuel N "Accueil 360" "Hero — visuel" 0 64 360 240 --image "$PAPERCLIP_RUN_SCRATCH_DIR/hero.svg" --agent graphiste
+```
+
+L'image est recadrée pour remplir le bloc. Jamais d'image trouvée ailleurs ni sans licence notée ; les crédits des photos vont au compte rendu.
+
 ## 6. Les contrôles
 
 Avant de rendre, vérifiez et citez :
@@ -69,6 +82,7 @@ Commentaire final, toujours dans cet ordre :
 2. Écrans produits et largeurs.
 3. Composants utilisés ; écarts signalés (élément sans composant, critère sans écran).
 4. Signature appliquée : où, et comment elle sert le ton de la fiche.
+4 bis. Visuels posés : illustrations dessinées ou photos libres (crédits recopiés de `credits.md`).
 5. Contrôles de l'étape 6, avec leurs numéros.
 6. Ce que vous avez démarré et arrêté ; prochaine action (validation par le Directeur Artistique).
 
