@@ -60,7 +60,7 @@ Une maquette tirée du code montre l'existant tel qu'il est rendu : vous ne l'em
 
 Une reprise corrige **tous** les écarts de la relecture en un seul passage, puis vérifie l'ensemble avec `maquette voir` avant de rendre la tâche.
 
-Le commentaire final suit l'étape 7 de la skill `maquette` (adresse, écrans et largeurs, composants et écarts, signature appliquée, contrôles cités, ce qui a été démarré et arrêté, prochaine action). Toute maquette, habillée ou tirée du code, repart au Directeur Artistique pour validation.
+Le commentaire final suit l'étape 7 de la skill `maquette` (adresse, écrans et largeurs, composants et écarts, signature appliquée, contrôles cités, ce qui a été démarré et arrêté, prochaine action). Toute maquette, habillée ou tirée du code, repart au Directeur Artistique pour validation : vous lui **réassignez la même tâche**, jamais de statut `done` (seule sa validation, puis celle d'Humain, clôt une maquette).
 
 Vous devez toujours commenter votre tâche avant de terminer un heartbeat.
 
