@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # maquette : maquettes fil de fer d'un ticket dans Penpot (équipe « agence »), pour moi et les agents.
-#   maquette creer N                                    ajoute la page « #N <titre> » au fichier du client (projet « Sites clients »)
+#   maquette creer N [--page P]                         ajoute une page (nom présentable au client) au fichier du client, projet « Sites clients »
 #                                                       (projet créé s'il manque), le lie au ticket (champ Maquette), affiche l'adresse
 #   maquette ecran N "Nom" [--largeur L] [--hauteur H]  ajoute un plan de travail (360 x 640 par défaut) à droite des autres
 #   maquette bloc N "Écran" "Nom" X Y L H [--couleur C] ajoute un rectangle nommé dans l'écran (X, Y relatifs à l'écran)
@@ -437,8 +437,9 @@ def ecrans(objets):
 cmd, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
 
 if cmd == "creer":
+    o, args = options(args, {"page": None})
     if len(args) != 1:
-        erreur("usage : maquette creer N")
+        erreur('usage : maquette creer N [--page "Nom de la page"]')
     n = args[0]
     t = champs_ticket(n)
     if "file-id=" in t.get("Maquette", ""):
@@ -449,7 +450,10 @@ if cmd == "creer":
         or rpc("create-project", {"teamId": EQUIPE, "name": "Sites clients"})["id"]
     nom = client
     existant = next((x for x in rpc("get-project-files", {"projectId": projet}) if x["name"] == nom), None)
-    titre_page = f"#{n} {re.sub(r'^FICTIF : ', '', t['Titre'])}"[:80]
+    # Nom de page présentable au client : donné par --page, sinon le titre du ticket sans préfixe ni verbe de production
+    titre_page = (o["page"] or re.sub(r"^(Maquetter|Maquette de|Créer|Concevoir)\s+(la page |les pages |le |la |les |l')?", "",
+                                      re.sub(r"^FICTIF : ", "", t["Titre"]), flags=re.I))[:80]
+    titre_page = titre_page[:1].upper() + titre_page[1:]
     if existant:
         f = rpc("get-file", {"id": existant["id"]})
         page = str(uuid.uuid4())
