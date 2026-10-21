@@ -2,7 +2,7 @@
 
 ## Ce que c'est
 
-Chaque run terminé d'un agent du Paperclip de l'agence devient un temps Kimai à son nom : début et fin réels du run, sans arrondi, quel que soit le jour ou l'heure. Son prix (montant fixe) est le coût API du run, relevé par Paperclip en dollars, converti au taux de référence de la BCE du jour, augmenté de la marge de `donnees/tarifs.conf`. La rémunération d'Humain est portée par ticket, en « Pilotage et relecture » (voir [devis](devis.md) et [facture](facture.md)). Le ticket se relie par le `#N` en tête du titre de la tâche, le client par le projet Paperclip ; une tâche sans projet ou un agent interne (l'intendant) donne un temps non facturable. Les agents ne chronomètrent donc plus eux-mêmes. `--essai` dit ce qui serait créé.
+Chaque run terminé d'un agent du Paperclip de l'agence (réussi, en échec, ou annulé avec un coût : Paperclip annule le run d'un agent qui passe la main en fin de travail) devient un temps Kimai à son nom : début et fin réels du run, sans arrondi, quel que soit le jour ou l'heure. Son prix (montant fixe) est le coût API du run, relevé par Paperclip en dollars, converti au taux de référence de la BCE du jour, augmenté de la marge de `donnees/tarifs.conf`. La rémunération d'Humain est portée par ticket, en « Pilotage et relecture » (voir [devis](devis.md) et [facture](facture.md)). Le ticket se relie par le `#N` en tête du titre de la tâche, le client par le projet Paperclip ; une tâche sans projet ou un agent interne (l'intendant) donne un temps non facturable. Les agents ne chronomètrent donc plus eux-mêmes. `--essai` dit ce qui serait créé.
 
 ## Installé comment
 

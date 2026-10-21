@@ -84,7 +84,9 @@ orga = next(c["id"] for c in appel(f"{PAPERCLIP}/companies") if c["name"] == "Ag
 agents = {a["id"]: a["urlKey"] for a in appel(f"{PAPERCLIP}/companies/{orga}/agents")}
 projets_pc = {p["id"]: p["name"] for p in appel(f"{PAPERCLIP}/companies/{orga}/projects")}
 runs = [r for r in appel(f"{PAPERCLIP}/companies/{orga}/heartbeat-runs?limit=500")
-        if r.get("finishedAt") and r.get("startedAt") and r["id"] not in releves and r.get("status") in ("succeeded", "failed")]
+        if r.get("finishedAt") and r.get("startedAt") and r["id"] not in releves
+        # « cancelled » : un agent qui passe la main en fin de run voit son run annulé, son travail fait et payé
+        and (r.get("status") in ("succeeded", "failed") or (r.get("status") == "cancelled" and ((r.get("usageJson") or {}).get("costUsd") or 0) > 0))]
 if not runs:
     sys.exit(0)
 
