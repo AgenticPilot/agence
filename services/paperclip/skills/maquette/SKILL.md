@@ -36,6 +36,26 @@ maquette identite N --agent graphiste     # couleurs et styles de texte de la fi
 
 ## 5. La construction, mobile d'abord
 
+**Code source fourni : la maquette se tire du code.** Si la page existe déjà en code (dépôt du ticket, serveur de développement ou préprod), ne la redessinez pas :
+
+```sh
+maquette depuis-url N http://127.0.0.1:3130/services/ --page "Services" --largeurs 360,1280 --agent graphiste
+```
+
+L'outil relève la page rendue (blocs, textes, images) à chaque largeur et construit les écrans d'un coup ; le plan écrit (`plan.json`) se retouche puis se reconstruit (`maquette construire N plan.json`). Vous corrigez ensuite ce que le brief demande de changer, sans tout reprendre.
+
+**Sans code : un plan, construit d'un coup.** Écrivez la page entière dans un `plan.json`, puis `maquette construire N plan.json` : un envoi pour tous les écrans, au lieu d'une commande par forme.
+
+```json
+{"ecrans": [{"nom": "Accueil 360", "largeur": 360, "hauteur": 2400, "fond": "fond", "elements": [
+  {"type": "bloc", "nom": "Hero — fond", "x": 0, "y": 0, "l": 360, "h": 520, "couleur": "primaire"},
+  {"type": "texte", "texte": "Titre exact de la fiche", "x": 16, "y": 96, "l": 328, "h": 80, "style": "titre-1", "couleur": "surface"},
+  {"type": "visuel", "nom": "Hero — visuel", "x": 0, "y": 240, "l": 360, "h": 280, "image": "hero.svg"}]}]}
+```
+
+Un écran du plan qui existe déjà est remplacé. Les commandes unitaires (`bloc`, `texte`, `visuel`, `composant`, `remplir`) servent aux retouches.
+
+
 Un écran par point de rupture du projet (ligne « Points de rupture » de la carte du dépôt), plus une largeur mobile sous le premier, nommé `<page> <largeur>`.
 
 ```sh
