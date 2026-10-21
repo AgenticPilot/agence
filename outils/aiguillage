@@ -160,6 +160,13 @@ while IFS=$'\t' read -r n url; do
   # Ancienne tâche annulée, avec le renvoi vers la suite en tête de sa description (sans commentaire : il réveillerait l'agent)
   curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' "$API/issues/$id" -d "$(jq -nc --argjson t "$t" --arg s "$suite" --arg l "$LIEN/$PREFIXE/issues/$suite" \
     '{status: "cancelled", description: ("**Suite : [\($s)](\($l))** — cette tâche est close parce que son fil était trop long ; le travail continue là-bas.\n\n" + ($t.description // ""))}')"
+  # Les tâches qui dépendaient de l'ancienne dépendent de la suite (une dépendance annulée resterait non résolue)
+  nid=$(curl -fs "$API/issues/$suite" | jq -r .id); vid=$(jq -r .id <<< "$t")
+  for o in $(curl -fs "$API/companies/$ORGA/issues" | jq -r '.[] | select(.status != "done" and .status != "cancelled") | .id'); do
+    curl -fs "$API/issues/$o" | jq -e --arg v "$vid" 'any(.blockedBy[]?; .id == $v)' >/dev/null || continue
+    curl -fs "$API/issues/$o" | jq -c --arg v "$vid" --arg n "$nid" '{blockedByIssueIds: [.blockedBy[].id | if . == $v then $n else . end]}' \
+      | curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' --data @- "$API/issues/$o"
+  done
   noter "#$n : fil de $id trop long → tâche de suite $suite"
 done < <("$TICKET" liste | cut -f1 | while read -r n; do champs "$n" | jq -r --arg n "$n" '.["Tâche Paperclip"] // empty | "\($n)\t\(.)"'; done)
 
@@ -277,6 +284,11 @@ fi
 #    (client Agence, non facturable) : pas de facture, une ligne au Journal avec la valeur de ses runs, une seule fois. Puis le
 #    ticket passe « Fait » (ce qui lance le ticket chaîné derrière lui).
 FACTURE="$ICI/facture"
+tache_finie() {   # tache_finie <champs du ticket> : la tâche Paperclip d'un ticket fait passe « done » (lève les dépendances)
+  local t; t=$(jq -r '.["Tâche Paperclip"] // "" | split("/") | last' <<< "$1"); [ -n "$t" ] || return 0
+  case $(curl -fs "$API/issues/$t" | jq -r .status) in done|cancelled|"") return 0 ;; esac
+  curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' "$API/issues/$t" -d '{"status": "done"}' && noter "$t → done (ticket fait)"
+}
 while IFS=$'\t' read -r n _statut _prio client _reste; do
   [ -n "$n" ] || continue
   f=$(champs "$n")
@@ -288,6 +300,7 @@ while IFS=$'\t' read -r n _statut _prio client _reste; do
       "$TICKET" journal "$n" "$(date '+%F %H:%M') · clos, non facturé · runs valorisés ${cout} € (coût API + marge)" >/dev/null \
         && jq --arg n "clos-$n" '.[$n] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n interne clos (runs valorisés ${cout} €)"; }
     [ "$_statut" = Fait ] || { "$TICKET" statut "$n" Fait >/dev/null && noter "#$n → Fait"; }
+    tache_finie "$f"
     continue
   fi
   if [ -n "$ESSAI" ]; then noter "[essai] #$n validé client → brouillon de facture ($(jq -r '.["Facturation"] // "Réel"' <<< "$f"))"; continue; fi
@@ -299,5 +312,6 @@ while IFS=$'\t' read -r n _statut _prio client _reste; do
   "$TICKET" commenter "$n" "[Aiguillage] facture brouillon à relire : $adresse ($(head -1 <<< "$sortie"))" >/dev/null
   noter "#$n validé client → $(head -1 <<< "$sortie")"
   [ "$_statut" = Fait ] || { "$TICKET" statut "$n" Fait >/dev/null && noter "#$n → Fait"; }
+  tache_finie "$f"
 done < <("$TICKET" liste --statut "Validé client"; "$TICKET" liste --statut Fait)
 exit 0
