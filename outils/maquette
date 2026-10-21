@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # maquette : maquettes fil de fer d'un ticket dans Penpot (équipe « agence »), pour moi et les agents.
-#   maquette creer N                                    crée le fichier « #N <titre> » dans le projet du client du ticket
+#   maquette creer N                                    ajoute la page « #N <titre> » au fichier du client (projet « Sites clients »)
 #                                                       (projet créé s'il manque), le lie au ticket (champ Maquette), affiche l'adresse
 #   maquette ecran N "Nom" [--largeur L] [--hauteur H]  ajoute un plan de travail (360 x 640 par défaut) à droite des autres
 #   maquette bloc N "Écran" "Nom" X Y L H [--couleur C] ajoute un rectangle nommé dans l'écran (X, Y relatifs à l'écran)
@@ -18,6 +18,8 @@
 #                                                       ajoute un texte libre ; style de l'échelle de la fiche (titre-1, titre-2, titre-3,
 #                                                       corps, legende ; corps par défaut), couleur « texte » de la fiche par défaut
 #   maquette remplir N "Écran" "Bloc" --couleur C       change la couleur d'un bloc
+#   maquette photos "recherche" [--nombre 6] [--orientation paysage|portrait|carre]   photos libres (CC0, domaine public) et leurs crédits
+#   maquette visuel N "Écran" "Nom" X Y L H --image F   pose une image (PNG, JPEG, WebP, SVG) dans un bloc, recadrée pour le remplir
 #   maquette supprimer N "Écran" ["Nom"]                supprime l'écran et son contenu, ou tous ses objets portant ce nom
 #   Couleurs : celles de la liste ci-dessus, #RRGGBB, ou un rôle de la fiche d'identité du client (primaire, accent, fond, surface…).
 #   maquette bibliotheque FICHIER.penpot                importe une bibliothèque (export .penpot) dans le projet « Bibliothèques » de l'équipe
@@ -35,6 +37,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -104,11 +107,14 @@ def champs_ticket(n):
 
 
 def fichier_du_ticket(n):
-    m = re.search(r"file-id=([0-9a-f-]+)", champs_ticket(n).get("Maquette", ""))
+    """Fichier Penpot du client et page du ticket (page-id du lien ; à défaut, la première page)."""
+    lien = champs_ticket(n).get("Maquette", "")
+    m = re.search(r"file-id=([0-9a-f-]+)", lien)
     if not m:
         erreur(f"le ticket {n} n'a pas de maquette Penpot (maquette creer {n})")
     f = rpc("get-file", {"id": m.group(1)})
-    page = f["data"]["pages"][0]
+    p = re.search(r"page-id=([0-9a-f-]+)", lien)
+    page = p.group(1) if p and p.group(1) in f["data"]["pagesIndex"] else f["data"]["pages"][0]
     return f, page, f["data"]["pagesIndex"][page]["objects"]
 
 
@@ -129,19 +135,28 @@ def ajouter(f, page, obj):
 
 
 def envoyer_image(f, chemin):
-    """Image PNG déposée dans le fichier (média local) ; renvoie le média créé par Penpot."""
+    """Image PNG, JPEG, WebP ou SVG déposée dans le fichier (média local) ; renvoie le média créé par Penpot."""
     try:
         contenu = open(chemin, "rb").read()
     except OSError:
         erreur(f"image illisible : {chemin}")
-    if contenu[:8] != b"\x89PNG\r\n\x1a\n":
-        erreur(f"PNG attendu : {chemin}")
+    debut = contenu[:256].lstrip()
+    if contenu[:8] == b"\x89PNG\r\n\x1a\n":
+        mtype = "image/png"
+    elif contenu[:3] == b"\xff\xd8\xff":
+        mtype = "image/jpeg"
+    elif contenu[:4] == b"RIFF" and contenu[8:12] == b"WEBP":
+        mtype = "image/webp"
+    elif debut.startswith(b"<svg") or (debut.startswith(b"<?xml") and b"<svg" in contenu[:1024]):
+        mtype = "image/svg+xml"
+    else:
+        erreur(f"PNG, JPEG, WebP ou SVG attendu : {chemin}")
     limite = uuid.uuid4().hex
     nom = os.path.basename(chemin)
     corps = b"".join(f'--{limite}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
                      for k, v in {"file-id": f["id"], "is-local": "true", "name": nom}.items())
     corps += (f'--{limite}\r\nContent-Disposition: form-data; name="content"; filename="{nom}"\r\n'
-              f"Content-Type: image/png\r\n\r\n").encode() + contenu + f"\r\n--{limite}--\r\n".encode()
+              f"Content-Type: {mtype}\r\n\r\n").encode() + contenu + f"\r\n--{limite}--\r\n".encode()
     return rpc("upload-file-media-object", None, corps, f"multipart/form-data; boundary={limite}")
 
 
@@ -297,10 +312,24 @@ if cmd == "creer":
     if "file-id=" in t.get("Maquette", ""):
         erreur(f"le ticket {n} a déjà une maquette : {t['Maquette']}")
     client = t.get("Client") or erreur(f"le ticket {n} n'a pas de client")
-    projet = next((p["id"] for p in rpc("get-projects", {"teamId": EQUIPE}) if p["name"] == client), None) \
-        or rpc("create-project", {"teamId": EQUIPE, "name": client})["id"]
-    f = rpc("create-file", {"projectId": projet, "name": f"#{n} {t['Titre']}"})
-    adresse = f"{LIEN}/#/workspace?team-id={EQUIPE}&file-id={f['id']}&page-id={f['data']['pages'][0]}"
+    # Un seul fichier par client, à son nom, dans le projet « Sites clients » (les maquettes des sites ensemble) ; une page par ticket
+    projet = next((p["id"] for p in rpc("get-projects", {"teamId": EQUIPE}) if p["name"] == "Sites clients"), None) \
+        or rpc("create-project", {"teamId": EQUIPE, "name": "Sites clients"})["id"]
+    nom = client
+    existant = next((x for x in rpc("get-project-files", {"projectId": projet}) if x["name"] == nom), None)
+    titre_page = f"#{n} {re.sub(r'^FICTIF : ', '', t['Titre'])}"[:80]
+    if existant:
+        f = rpc("get-file", {"id": existant["id"]})
+        page = str(uuid.uuid4())
+        rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
+                            "changes": [{"type": "add-page", "id": page, "name": titre_page}]})
+    else:
+        f = rpc("create-file", {"projectId": projet, "name": nom})
+        page = f["data"]["pages"][0]
+        f = rpc("get-file", {"id": f["id"]})
+        rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0),
+                            "changes": [{"type": "mod-page", "id": page, "name": titre_page}]})
+    adresse = f"{LIEN}/#/workspace?team-id={EQUIPE}&file-id={f['id']}&page-id={page}"
     ticket("lier", n, "--maquette", adresse)
     print(adresse)
 
@@ -326,6 +355,63 @@ elif cmd == "bloc":
         or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
     ajouter(f, page, forme(str(uuid.uuid4()), "rect", nom, e["x"] + x, e["y"] + y, w, h, e["id"], couleur))
     print(f"bloc « {nom} » ajouté à l'écran « {nom_ecran} »")
+
+elif cmd == "photos":
+    # Photos libres (Openverse, sans clé) : domaine public ou CC0, téléchargées avec leurs crédits (credits.md)
+    o, reste = options(args, {"nombre": "6", "sortie": "", "orientation": ""})
+    if len(reste) != 1:
+        erreur('usage : maquette photos "recherche" [--nombre 6] [--sortie DOSSIER] [--orientation paysage|portrait|carre]')
+    recherche, nombre = reste[0], int(o["nombre"])
+    sortie = o["sortie"] or os.path.join(os.environ.get("PAPERCLIP_RUN_SCRATCH_DIR") or os.environ.get("TMPDIR", "/tmp"), "photos",
+                                         re.sub(r"[^a-z0-9]+", "-", recherche.lower()).strip("-") or "photos")
+    parametres = {"q": recherche, "license": "cc0,pdm", "page_size": str(min(nombre * 3, 50)), "mature": "false"}
+    if o["orientation"]:
+        parametres["aspect_ratio"] = {"paysage": "wide", "portrait": "tall", "carre": "square"}.get(o["orientation"], "wide")
+    entetes = {"User-Agent": "agence-maquette/1.0"}
+    try:
+        with urllib.request.urlopen(urllib.request.Request("https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(parametres),
+                                                           headers=entetes), timeout=90) as r:
+            resultats = json.load(r).get("results", [])
+    except OSError as e:
+        erreur(f"Openverse injoignable : {e}")
+    os.makedirs(sortie, exist_ok=True)
+    credits, vus = [], set()
+    for img in resultats:
+        titre = (img.get("title") or "sans titre").strip()
+        ext = {"jpeg": "jpg"}.get((img.get("filetype") or "jpg").lower(), (img.get("filetype") or "jpg").lower())
+        if len(credits) >= nombre or (titre, img.get("creator")) in vus or ext not in ("jpg", "png", "webp"):
+            continue
+        chemin = os.path.join(sortie, f"{len(credits) + 1:02d}-{re.sub(r'[^a-z0-9]+', '-', titre.lower()).strip('-')[:40] or 'photo'}.{ext}")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(img["url"], headers=entetes), timeout=90) as r, open(chemin, "wb") as w:
+                w.write(r.read())
+        except OSError:
+            continue
+        vus.add((titre, img.get("creator")))
+        credits.append(f"- `{os.path.basename(chemin)}` ({img.get('width')} x {img.get('height')}) : « {titre} », {img.get('creator') or 'auteur inconnu'}, "
+                       f"{'domaine public' if img.get('license') == 'pdm' else 'CC0'}, {img.get('foreign_landing_url') or img['url']}")
+    if not credits:
+        erreur(f"aucune photo libre pour « {recherche} » (essayez en anglais, ou un mot plus général)")
+    with open(os.path.join(sortie, "credits.md"), "w") as w:
+        w.write(f"# Photos libres : {recherche}\n\nOpenverse, CC0 et domaine public (aucune attribution exigée, crédit noté par principe).\n\n"
+                + "\n".join(credits) + "\n")
+    print(f"{len(credits)} photo(s) dans {sortie} (crédits : credits.md)\n" + "\n".join(credits))
+
+elif cmd == "visuel":
+    o, reste = options(args, {"image": None})
+    if len(reste) != 7 or not o["image"]:
+        erreur('usage : maquette visuel N "Écran" "Nom" X Y L H --image FICHIER')
+    n, nom_ecran, nom, x, y, w, h = reste[0], reste[1], reste[2], *map(entier, reste[3:])
+    f, page, objets = fichier_du_ticket(n)
+    e = next((e for e in ecrans(objets) if e["name"] == nom_ecran), None) \
+        or erreur(f"écran introuvable : {nom_ecran} (possibles : {', '.join(e['name'] for e in ecrans(objets))})")
+    m = envoyer_image(f, o["image"])
+    f = rpc("get-file", {"id": f["id"]})   # révision avancée par le dépôt du média
+    b = forme(str(uuid.uuid4()), "rect", nom, e["x"] + x, e["y"] + y, w, h, e["id"], "#FFFFFF")
+    b.update({"rx": 0, "ry": 0, "fills": [{"fillOpacity": 1, "fillImage": {"id": m["id"], "width": m["width"], "height": m["height"],
+                                                                           "mtype": m["mtype"], "name": m["name"], "keepAspectRatio": True}}]})
+    ajouter(f, page, b)
+    print(f"visuel « {nom} » ({os.path.basename(o['image'])}) ajouté à l'écran « {nom_ecran} »")
 
 elif cmd == "image":
     if len(args) != 3:
