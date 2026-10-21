@@ -56,7 +56,7 @@ L'outil relève la page rendue (blocs, textes, images) à chaque largeur et cons
 Un écran du plan qui existe déjà est remplacé. Les commandes unitaires (`bloc`, `texte`, `visuel`, `composant`, `remplir`) servent aux retouches.
 
 
-Un écran par point de rupture du projet (ligne « Points de rupture » de la carte du dépôt), plus une largeur mobile sous le premier, nommé `<page> <largeur>`.
+**Une planche par point de rupture déclaré dans le thème du projet**, sans en omettre aucun (ligne « Points de rupture » de `carte-depot <dépôt>`, tirée du thème : variables, `@media`, MUI, Tailwind), plus une largeur mobile sous le premier, chaque planche nommée `<page> <largeur>`. Exemple pour des points de rupture à 640 et 1024 px : `Accueil 360`, `Accueil 640`, `Accueil 1024`. Avec `maquette depuis-url`, passez ces mêmes largeurs (`--largeurs 360,640,1024`).
 
 ```sh
 maquette ecran N "Fiche produit 360" --largeur 360 --hauteur 1600 --agent graphiste
@@ -70,6 +70,15 @@ maquette remplir N "Fiche produit 360" "Bandeau promo" --couleur accent --agent 
 - Les couleurs sont des **rôles** de la fiche (`primaire`, `accent`, `surface`…), jamais une valeur inventée.
 - Les espacements et les rayons viennent de la fiche ; les positions suivent la grille de ses espacements.
 - **La signature** de la fiche apparaît là où elle le dit, une fois par écran au plus, sans inventer de composant. Rien d'autre n'est « original » : le reste suit la bibliothèque.
+
+### Une maquette présentable au client
+
+Le fichier se partage tel quel avec le client : **les noms se lisent comme un site, pas comme un ticket**.
+
+- Pages : le nom de la section du site (`Accueil`, `Services, réalisations et contact`), jamais un numéro de ticket ni un verbe de production (`maquette creer N --page "Accueil"`).
+- Écrans : `<page> <largeur>`, avec accents (`Réalisations 360`, `À propos 1280`).
+- Éléments : un nom qui dit ce que c'est (`Hero — visuel`, `Carte réalisation`), jamais `Rectangle 12` ni un nom d'essai.
+- Notes, conventions et essais de travail : sur la page `Notes internes (agence)`, jamais sur une page du client ; un écran d'essai se supprime avant de rendre la tâche.
 
 ### Les visuels
 
