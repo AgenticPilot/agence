@@ -84,7 +84,7 @@ Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accuei
 | `audit-auto` | contrôles d'un dépôt, rapport réduit aux échecs | [audit-auto](docs/outils/audit-auto.md) |
 | `capture-ecarts` | captures par largeur et écarts avec la maquette | [capture-ecarts](docs/outils/capture-ecarts.md) |
 | `contraste` | contraste des couleurs d'une fiche d'identité (WCAG) | [contraste](docs/outils/contraste.md) |
-| `aiguillage` | ticket Teable assigné → tâche Paperclip, toutes les 5 minutes | [aiguillage](docs/outils/aiguillage.md) |
+| `aiguillage` | ticket Teable assigné → tâche Paperclip, toutes les minutes | [aiguillage](docs/outils/aiguillage.md) |
 | `devis` | brouillon de devis Dolibarr depuis la fiche de cadrage, au forfait ou au réel | [devis](docs/outils/devis.md) |
 | `temps-agents` | chaque run d'agent devient un temps Kimai exact, au prix coût API + marge | [temps-agents](docs/outils/temps-agents.md) |
 | `calibrage` | facteurs de correction des estimations, d'après le réel | [calibrage](docs/outils/calibrage.md) |

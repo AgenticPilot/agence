@@ -5,7 +5,7 @@
 # ensuite en commentaire du ticket chaque changement d'état de la tâche (jamais le statut Teable, qui reste à Humain), puis relève
 # les temps des agents (temps-agents), recalcule le temps passé des tickets, et fait le brouillon de facture d'un ticket passé en
 # « Validé client » ou « Fait » (forfait : depuis son devis ; réel : depuis ses temps ; interne : une ligne au Journal).
-#   aiguillage                 un passage (ce que lance le minuteur, toutes les 5 minutes)
+#   aiguillage                 un passage (ce que lance le minuteur, toutes les minutes)
 #   aiguillage --essai         un passage sans rien écrire : dit ce qui serait fait
 #   aiguillage --installer     installe et démarre le minuteur systemd utilisateur (aiguillage.timer)
 #   aiguillage --retirer       arrête et retire le minuteur
@@ -38,7 +38,7 @@ case ${1:-} in
       systemctl --user daemon-reload; echo "minuteur retiré"; exit 0
     fi
     printf '[Unit]\nDescription=Aiguillage des tickets Teable vers Paperclip (agence)\n\n[Service]\nType=oneshot\nExecStart=%s\n' "$(readlink -f "$0")" > "$U/aiguillage.service"
-    printf '[Unit]\nDescription=Aiguillage toutes les 5 minutes\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=5min\n\n[Install]\nWantedBy=timers.target\n' > "$U/aiguillage.timer"
+    printf '[Unit]\nDescription=Aiguillage toutes les minutes\n\n[Timer]\nOnBootSec=2min\nOnUnitActiveSec=1min\n\n[Install]\nWantedBy=timers.target\n' > "$U/aiguillage.timer"
     systemctl --user daemon-reload && systemctl --user enable --now aiguillage.timer && echo "minuteur installé : systemctl --user status aiguillage.timer"
     exit ;;
   "") ;;

@@ -10,7 +10,7 @@ Script maison, versionné dans [`outils/`](../../outils/), avec un lien symboliq
 
 ## Où sont les fichiers
 
-Minuteur `~/.config/systemd/user/aiguillage.timer` (toutes les 5 minutes, posé par `aiguillage --installer`, retiré par `--retirer`) ; journal `~/.local/state/agence/aiguillage.log` ; clones `~/.cache/agence/depots/`.
+Minuteur `~/.config/systemd/user/aiguillage.timer` (toutes les minutes, posé par `aiguillage --installer`, retiré par `--retirer`) ; journal `~/.local/state/agence/aiguillage.log` ; clones `~/.cache/agence/depots/`.
 
 ## Le retirer
 
