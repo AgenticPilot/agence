@@ -29,7 +29,7 @@
 #                                                       Paperclip) : statut « En cours » ou « En relecture », modifier --specs/--ca/
 #                                                       --hors, commenter (préfixé de son nom), lier (PR ou --maquette) ;
 #                                                       création, Fait, assignation, facturation et temps restent à Humain
-# Jeton : ~/.config/teable/jeton (une ligne, droits 600). Adresse : TEABLE_URL, par défaut http://127.0.0.1:8040.
+# Jeton : ~/.config/teable/jeton (une ligne, droits 600) ; avec --par, celui de l'agent (~/.config/agents/<agent>/teable) s'il existe. Adresse : TEABLE_URL, par défaut http://127.0.0.1:8040.
 # Liens écrits ou affichés : KIMAI_LIEN et TEABLE_LIEN, par défaut le nom MagicDNS de la machine.
 # Table : TEABLE_TABLE, par défaut la table « Tickets » de la base « Production » de l'espace « Agence », retrouvée par son nom.
 # Les valeurs de Client, Statut, Priorité et Assigné à doivent exister dans la table : rien n'est créé à la volée.
@@ -42,6 +42,11 @@ MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_M
 NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
 URL="${TEABLE_URL:-http://127.0.0.1:8040}"
 JETON_FICHIER="${TEABLE_JETON:-$MAISON/.config/teable/jeton}"
+# Au nom d'un agent : son propre jeton Teable s'il en a un (outils/jetons), pour que ses écritures portent son nom
+if [ "${1:-}" = --par ] && [ -n "${2:-}" ] && [ -z "${TEABLE_JETON:-}" ]; then
+  cle=$(printf '%s' "$2" | sed 's/ô/o/g; s/Ô/o/g; s/é/e/g; s/è/e/g; s/ê/e/g; s/É/e/g; s/à/a/g; s/â/a/g' | tr 'A-Z ' 'a-z-' | sed 's/^contr-leur/controleur/')
+  [ -r "$MAISON/.config/agents/$cle/teable" ] && JETON_FICHIER="$MAISON/.config/agents/$cle/teable"
+fi
 
 erreur() { printf 'ticket : %s\n' "$*" >&2; exit 1; }
 [ -r "$JETON_FICHIER" ] || erreur "jeton absent : $JETON_FICHIER"

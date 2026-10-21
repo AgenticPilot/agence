@@ -3,8 +3,8 @@
 # répond encore est gardé, un compte qui existe n'est pas recréé.
 #   Humain (compte administrateur de chaque outil) : ~/.config/<outil>/jeton (kimai, teable, penpot, forgejo, dolibarr, mattermost,
 #   glitchtip, matomo)
-#   Agents (AGENTS_OUTILS de machine.conf) : comptes Kimai, Forgejo, Mattermost, Penpot, jetons dans ~/.config/agents/<id>/<outil>
-# Lancé par install.sh après les services. Les jetons restent des fichiers (droits 600), lus par temps, ticket, maquette, facture.
+#   Agents (AGENTS_OUTILS de machine.conf) : comptes Kimai, Forgejo, Teable, Mattermost, Penpot, jetons dans ~/.config/agents/<id>/<outil>
+# `jetons teable` (ou plusieurs noms) ne traite que ces outils. Lancé par install.sh après les services. Les jetons restent des fichiers (droits 600), lus par temps, ticket, maquette, facture.
 set -uo pipefail
 # shellcheck disable=SC1090
 [ -f ~/.config/installation/machine.conf ] && . ~/.config/installation/machine.conf
@@ -19,7 +19,8 @@ vert()  { printf '\033[1;32m%s\033[0m\n' "$*"; }
 rouge() { printf '\033[1;31m%s\033[0m\n' "$*"; }
 mdp()   { sed -n 's/^ADMIN_PASSWORD=//p' "$DONNEES/$1/secrets.env"; }
 gen()   { tr -dc 'a-f0-9' </dev/urandom | head -c 40; }
-lancer(){ [ -f "$DONNEES/$1/secrets.env" ]; }
+DEMANDES=" $* "   # jetons [outil…] : seulement ces outils (ex. jetons teable), sinon tous
+lancer(){ [ -f "$DONNEES/$1/secrets.env" ] && { [ "$DEMANDES" = "  " ] || [[ $DEMANDES == *" $1 "* ]]; }; }
 ecrire() {   # ecrire <fichier> <jeton>
   [ -n "$2" ] || return 1
   mkdir -p "$(dirname "$1")" && chmod 700 "$(dirname "$1")"
@@ -104,6 +105,33 @@ if lancer teable; then
     rm -f "$k"
   fi
   bilan admin ~/.config/teable/jeton
+  # Agents : un compte chacun (<agent>@agents.local), collaborateur « editor » de l'espace Agence (sa seule base : Production), jeton limité aux tickets
+  # (lire, modifier, commenter) ; ticket --par <agent> écrit ainsi sous son nom. Mot de passe : ~/.config/agents/<agent>/teable-mdp.
+  TA=$(head -1 ~/.config/teable/jeton 2>/dev/null)
+  ESPACE=$(curl -fs -H "Authorization: Bearer $TA" http://127.0.0.1:8040/api/space | python3 -c 'import json,sys; print(next(e["id"] for e in json.load(sys.stdin) if e["name"] == "Agence"))' 2>/dev/null)
+  BASE=$(curl -fs -H "Authorization: Bearer $TA" "http://127.0.0.1:8040/api/space/$ESPACE/base" | python3 -c 'import json,sys; print(next(b["id"] for b in json.load(sys.stdin) if b["name"] == "Production"))' 2>/dev/null)
+  tagent() { curl -fs -o /dev/null -H "Authorization: Bearer $1" "http://127.0.0.1:8040/api/base/$BASE"; }
+  for a in "${AGENTS[@]}"; do
+    [ -n "$BASE" ] || break
+    garder ~/.config/agents/"$a"/teable tagent {} && { bilan "$a" ~/.config/agents/"$a"/teable; continue; }
+    m=~/.config/agents/"$a"/teable-mdp; [ -s "$m" ] || ecrire "$m" "A1$(gen)"
+    k=$(mktemp); corps="{\"email\":\"$a@agents.local\",\"password\":\"$(head -1 "$m")\"}"
+    # Compte absent : inscription, ouverte le temps de cette seule requête (l'instance refuse les inscriptions)
+    if ! curl -fs -c "$k" -o /dev/null -H "$J" -d "$corps" http://127.0.0.1:8040/api/auth/signin; then
+      curl -fs -o /dev/null -X PATCH -H "Authorization: Bearer $TA" -H "$J" -d '{"disallowSignUp":false}' http://127.0.0.1:8040/api/admin/setting
+      curl -fs -c "$k" -o /dev/null -H "$J" -d "${corps%\}},\"defaultSpaceName\":\"$a\"}" http://127.0.0.1:8040/api/auth/signup
+      curl -fs -o /dev/null -X PATCH -H "Authorization: Bearer $TA" -H "$J" -d '{"disallowSignUp":true}' http://127.0.0.1:8040/api/admin/setting
+    fi
+    uid=$(curl -fs -b "$k" http://127.0.0.1:8040/api/auth/user/me | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' 2>/dev/null)
+    if [ -n "$uid" ]; then
+      curl -fs -o /dev/null -H "Authorization: Bearer $TA" -H "$J" -d "{\"collaborators\":[{\"principalId\":\"$uid\",\"principalType\":\"user\"}],\"role\":\"editor\"}" \
+        "http://127.0.0.1:8040/api/space/$ESPACE/collaborator" || true
+      ecrire ~/.config/agents/"$a"/teable "$(curl -fs -b "$k" -H "$J" -d "{\"name\":\"tickets\",\"spaceIds\":[\"$ESPACE\"],\"expiredTime\":\"$(date -d '+1 year' +%F)\",\"scopes\":[\"space|read\",\"base|read\",\"table|read\",\"field|read\",\"view|read\",\"record|read\",\"record|update\",\"record|comment\"]}" \
+        http://127.0.0.1:8040/api/access-token | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+    fi
+    rm -f "$k"
+    bilan "$a" ~/.config/agents/"$a"/teable
+  done
 fi
 
 # --- Penpot : jeton d'accès du compte administrateur ---
