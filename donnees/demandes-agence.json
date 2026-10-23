@@ -36,26 +36,10 @@
     {
       "client": "Agence",
       "agent": "Directeur Artistique",
-      "priorite": "Normale",
-      "titre": "FICTIF : Maquetter l'accueil du site de l'agence",
-      "description": "Maquette de la page d'accueil d'après la fiche de cadrage et l'identité de l'agence, mobile puis desktop. Validation par le Directeur Artistique.",
-      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; Procédé de la skill maquette suivi ; signature appliquée une fois par écran ; contrôles cités ; validation du Directeur Artistique en commentaire."
-    },
-    {
-      "client": "Agence",
-      "agent": "Directeur Artistique",
-      "priorite": "Normale",
-      "titre": "FICTIF : Maquetter les pages services, réalisations et contact",
-      "description": "Maquettes des pages services, réalisations et contact, dans la continuité de l'accueil validé.",
-      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; Mêmes contrôles ; réutilisation des écrans et composants de l'accueil ; validation du Directeur Artistique."
-    },
-    {
-      "client": "Agence",
-      "agent": "Directeur Artistique",
-      "priorite": "Normale",
-      "titre": "FICTIF : Maquetter la page À propos et le gabarit des pages d'appui",
-      "description": "Maquettes de la page « À propos » et du gabarit éditorial commun aux pages d'appui (mentions légales, données personnelles, accessibilité, écoconception, plan du site), dans la continuité de l'accueil et des pages internes validés.",
-      "attendu": "Brief du Directeur Artistique, puis maquette du Graphiste ; un gabarit couvre les cinq pages d'appui ; validé par le Directeur Artistique avant Humain."
+      "priorite": "Haute",
+      "titre": "FICTIF : Maquetter les pages du site de l'agence",
+      "description": "Maquettes de toutes les pages du site de l'agence, dans un seul fichier Penpot présentable au client : accueil, services, réalisations, contact, à propos et gabarit des pages d'appui ; une planche par point de rupture du thème, avec leurs visuels (illustrations dessinées ou photos libres). Tirées du code quand il existe, sinon construites d'après le plan du Directeur Artistique.",
+      "attendu": "Brief du Directeur Artistique sous forme de plan ; maquettes construites en une passe par le Graphiste ; une relecture du Directeur Artistique ; rendu à Humain."
     },
     {
       "client": "Agence",
