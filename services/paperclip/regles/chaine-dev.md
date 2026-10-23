@@ -46,10 +46,18 @@ Proportionnalité : un changement d'une ligne sans interface ne déclenche que l
 
 ## 4. Commit, PR, relecture d'Humain
 
+**Toute commande git qui contacte Forgejo** (`fetch`, `pull`, `clone`, `push`) passe votre jeton, sinon elle échoue (« could not read Username ») :
+
+```sh
+J="Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo)"
+git -c http.extraHeader="$J" fetch origin
+git -c http.extraHeader="$J" worktree add -b <branche> <chemin> origin/main
+```
+
 1. **Après le feu vert du Gardien** : commits en local, sur votre branche de ticket (identité et format : `redaction.md`).
 2. **Pousser votre branche de ticket et ouvrir la PR**, avec votre jeton Forgejo (`{{MAISON}}/.config/agents/<vous>/forgejo`) :
    ```sh
-   git -c http.extraHeader="Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo)" push -u origin <branche>
+   git -c http.extraHeader="$J" push -u origin <branche>
    curl -fs -H "Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo)" -H 'Content-Type: application/json' \
      -X POST http://127.0.0.1:3030/api/v1/repos/<orga>/<dépôt>/pulls -d '{"title": "#<n°> …", "head": "<branche>", "base": "main", "body": "Ticket Teable #<n°> …"}'
    ```
