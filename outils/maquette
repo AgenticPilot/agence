@@ -20,6 +20,7 @@
 #   maquette remplir N "Écran" "Bloc" --couleur C       change la couleur d'un bloc
 #   maquette construire N PLAN.json                     construit d'un coup les écrans d'un plan (blocs, textes, visuels), page du ticket
 #   maquette depuis-url N URL --page P [--largeurs 360,1280]   tire la maquette du code : relève la page rendue et la construit
+#   maquette chevauchements N                           liste les éléments d'un écran qui se recouvrent (code 1 s'il y en a)
 #   maquette photos "recherche" [--nombre 6] [--orientation paysage|portrait|carre]   photos libres (CC0, domaine public) et leurs crédits
 #   maquette visuel N "Écran" "Nom" X Y L H --image F   pose une image (PNG, JPEG, WebP, SVG) dans un bloc, recadrée pour le remplir
 #   maquette supprimer N "Écran" ["Nom"]                supprime l'écran et son contenu, ou tous ses objets portant ce nom
@@ -531,6 +532,28 @@ elif cmd == "depuis-url":
     for ligne in construire(n, plan):
         print(f"écran tiré du code : {ligne}")
     print(f"plan : {os.path.join(dossier, 'plan.json')} (retouchable, puis maquette construire {n} plan.json)")
+
+elif cmd == "chevauchements":
+    # Éléments d'un même écran qui se recouvrent sans que l'un contienne l'autre (texte sur texte, bloc qui mord un texte…)
+    if len(args) != 1:
+        erreur("usage : maquette chevauchements N")
+    f, page, objets = fichier_du_ticket(args[0])
+    total = 0
+    for e in sorted(ecrans(objets), key=lambda e: e["x"]):
+        enfants = [o for o in objets.values() if o.get("parentId") == e["id"] and o["id"] != e["id"]]
+        def boite(o):
+            return o["x"], o["y"], o["x"] + o["width"], o["y"] + o["height"]
+        def contient(a, b):
+            return a[0] <= b[0] + 1 and a[1] <= b[1] + 1 and a[2] >= b[2] - 1 and a[3] >= b[3] - 1
+        for i, a_ in enumerate(enfants):
+            for b_ in enfants[i + 1:]:
+                A, B = boite(a_), boite(b_)
+                l, h = min(A[2], B[2]) - max(A[0], B[0]), min(A[3], B[3]) - max(A[1], B[1])
+                if l > 4 and h > 4 and not contient(A, B) and not contient(B, A):   # coins d'anneau de focus (3 px) : voulus
+                    total += 1
+                    print(f"{e['name']}\t« {a_['name'][:40]} » × « {b_['name'][:40]} »\t{round(l)} x {round(h)} px")
+    print(f"{total} chevauchement(s)" if total else "aucun chevauchement")
+    sys.exit(1 if total else 0)
 
 elif cmd == "photos":
     # Photos libres (Openverse, sans clé) : domaine public ou CC0, téléchargées avec leurs crédits (credits.md)
