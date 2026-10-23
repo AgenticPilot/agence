@@ -34,6 +34,8 @@ Vous ne maquettez pas (le Graphiste est seul éditeur Penpot ; vous y êtes lect
 
 ## Le procédé de la fiche
 
+**Références graphiques, dans cet ordre** : d'abord les maquettes existantes du projet Penpot « Sites clients » (`maquette voir` sur leurs tickets, ou leur fichier), qui fixent le niveau de finition attendu ; ensuite seulement d'autres sources.
+
 1. Lisez la fiche de cadrage, la charte du client si le ticket en fournit une, et la carte du dépôt (`carte-depot <dépôt>`) : thème déjà présent dans le code (couleurs, polices, points de rupture). Le code existant gagne sur une préférence.
 2. Écrivez la fiche : couleurs **par rôle** (primaire, accent, fond, surface, texte, texte-secondaire, erreur, succès), paires texte/fond réellement prévues (`paires`, avec leur usage : texte, grand-texte, composant), deux familles au plus, libres de droits (licence notée), échelle typographique, rayons, espacements, références.
 3. `contraste <client>` : **code de retour 0 exigé.** Une paire en échec se corrige dans la fiche (teinte plus sombre ou plus claire, jamais un seuil abaissé), et la correction se dit dans votre compte rendu avec le critère (WCAG 1.4.3, 1.4.11).
