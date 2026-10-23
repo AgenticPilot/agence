@@ -195,7 +195,8 @@ while IFS=$'\t' read -r n url; do
   # « Retour agence » attend que l'étape 2 bis transmette les réponses ; « Devis à valider », « Validé client » et « Fait » restent.
   fr=$(champs "$n"); st=$(jq -r '.Statut // ""' <<< "$fr"); statut_tache=${etat%%$'\t'*}
   nom_agent=$(jq -r --arg a "${etat#*$'\t'}" '.[] | select(.id == $a) | .name' <<< "$AGENTS")
-  attente=$(jq '[.[] | select(.status == "pending")] | length' <<< "$inter")
+  # Carte de questions en attente = retour client ; une demande de confirmation (clôture) relève de la relecture
+  attente=$(jq '[.[] | select(.status == "pending" and .kind != "request_confirmation")] | length' <<< "$inter")
   ouvertes=$(jq -r 'if (.Questions // "") != "" and (.["Réponses"] // "") == "" then 1 else 0 end' <<< "$fr")
   cible=""
   case $statut_tache in
@@ -263,6 +264,10 @@ while IFS=$'\t' read -r n _reste; do
   case $etat_devis in 1|2) cible="En cours"; mot="validé" ;; 3) cible="Retour client"; mot="refusé" ;; *) continue ;; esac
   if [ -n "$ESSAI" ]; then noter "[essai] #$n : devis $mot → $cible"; continue; fi
   "$TICKET" statut "$n" "$cible" >/dev/null || continue
+  # Devis validé sans réponse écrite aux questions : les recommandations du Cadreur sont retenues (la question n'est plus ouverte)
+  if [ "$mot" = validé ] && [ -n "$(jq -r '.Questions // ""' <<< "$f")" ] && [ -z "$(jq -r '.["Réponses"] // ""' <<< "$f")" ]; then
+    "$TICKET" modifier "$n" --reponses "Recommandations retenues : devis validé par Humain le $(date '+%F')." >/dev/null
+  fi
   tache=$(jq -r '.["Tâche Paperclip"] // "" | split("/") | last' <<< "$f")
   if [ -n "$tache" ]; then
     if [ "$mot" = validé ]; then msg="Devis validé par Humain : le plan de la fiche est accordé. Passez la main une fois à l’exécutant du premier lot, puis ne reprenez plus la tâche : chaque exécutant passe au suivant, le dernier la rend à Humain (autonomie.md)."
