@@ -20,6 +20,15 @@ Le plan confie le ticket à **un seul exécutant**, de bout en bout : le Dev Fro
 
 Un livrable = un ticket (« les maquettes du site », pas une page par ticket). Un ticket chaîné à un programme déjà cadré et validé ne refait ni questions ni devis séparé : un plan d'exécution court suffit, chiffré dans le devis du programme.
 
+## L'écoconception : un repère, pas un veto
+
+L'écoconception ne se pousse pas à l'extrême : elle ne justifie **jamais** de retirer ou d'appauvrir ce que le plan validé demande (photos, illustrations, contenus). Le travail se fait tel que demandé, au mieux (images optimisées, poids mesuré). **Chaque écart** à un repère (budget de poids, nombre de requêtes, critère RGESN) devient une **piste d'amélioration** : une issue Forgejo sur le dépôt du projet, titre « Piste écoconception : … », avec le numéro du critère, la mesure et l'amélioration possible.
+
+```sh
+curl -fs -H "Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo)" -H 'Content-Type: application/json' \
+  -X POST http://127.0.0.1:3030/api/v1/repos/<orga>/<dépôt>/issues -d '{"title": "Piste écoconception : …", "body": "Critère, mesure, amélioration possible."}'
+```
+
 ## Des comptes rendus courts
 
 **Quinze lignes au plus par commentaire** : ce qui est fait, ce qui reste, la prochaine action. Le détail (relevés, tableaux, arbitrages) va dans un **document** de la tâche, relu à la demande. Chaque run relit tout le fil : un fil court coûte moins et ne casse pas.
