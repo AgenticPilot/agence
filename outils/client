@@ -110,7 +110,7 @@ EN_TETE = """# Liens du client dans ses outils : dossier « Clients » du naviga
 # Les liens des outils sont réécrits par `client marque-pages` ; ajouter les autres à la main (site, recette, admin…), ils sont gardés.
 """
 # Liens propres au client, proposés en commentaire tant qu'ils ne sont pas renseignés : décommenter la ligne et mettre l'adresse
-MODELES = ["Site", "Recette", "Admin du site", "Espace de ticketing du client"]
+LIENS_A_RENSEIGNER = ["Site", "Recette", "Admin du site", "Espace de ticketing du client"]
 
 
 def liens_outils(nom):
@@ -160,7 +160,7 @@ def marque_pages(nom):
             if ligne and not ligne.startswith("#") and ligne.split("\t", 1)[0] not in connus:
                 gardes.append(ligne)
     renseignes = {g.split("\t", 1)[0] for g in gardes}
-    modeles = "".join(f"# {m}\thttps://…\n" for m in MODELES if m not in renseignes)
+    modeles = "".join(f"# {m}\thttps://…\n" for m in LIENS_A_RENSEIGNER if m not in renseignes)
     MARQUE_PAGES.mkdir(exist_ok=True)
     chemin.write_text(EN_TETE + "".join(f"{l}\t{a}\n" for l, a in outils) + "".join(f"{g}\n" for g in gardes) + modeles)
     return chemin
