@@ -122,22 +122,26 @@ while IFS=$'\t' read -r n _statut _prio client assigne titre; do
 done < <("$TICKET" liste --statut "À faire")
 
 # 1 quater. Blocages signalés : une tâche bloquée, ou qui n'avance plus (aucun run en cours, rien depuis 10 minutes), est signalée une
-#          fois à Humain, en commentaire du ticket et dans le canal Mattermost « alertes » (mention @admin, postée par le compte de
-#          l'intendant pour que la notification arrive), avec la première ligne du dernier commentaire de la tâche.
+#          fois à Humain : commentaire du ticket, ntfy (lien vers la tâche) et Mattermost, avec la première ligne du dernier
+#          commentaire de la tâche.
+# Notifications : ntfy de la machine (sujet NTFY_SUJET de machine.conf ; à défaut NTFY_URL de ~/.config/ntfy/env) et canal
+# Mattermost « alertes » de l'équipe agence (mention @admin, posté par le compte de l'intendant pour que la notification arrive)
+NTFY_SUJET=$(sed -n 's/^NTFY_SUJET=//p' "$MAISON/.config/installation/machine.conf" 2>/dev/null)
+[ -f "$MAISON/.config/ntfy/env" ] && . "$MAISON/.config/ntfy/env"
 MM=http://127.0.0.1:8065/api/v4; MMA=$(head -1 "$MAISON/.config/mattermost/jeton" 2>/dev/null); MMB=$(head -1 "$MAISON/.config/agents/intendant/mattermost" 2>/dev/null)
-alerter() {   # alerter <texte> : canal « alertes » de l'équipe agence, créé s'il manque
+alerter() {   # alerter <titre> <texte> <lien>
+  local equipe canal moi
+  { [ -n "$NTFY_SUJET" ] && curl -fsS -m 10 -H "Title: $1" -H "Tags: warning" -H "Priority: high" -H "Click: $3" -d "$2" "http://127.0.0.1:8092/$NTFY_SUJET" >/dev/null 2>&1; } \
+    || { [ -n "${NTFY_URL:-}" ] && curl -fsS -m 10 -H "Title: $1" -H "Tags: warning" -H "Priority: high" -H "Click: $3" -d "$2" "$NTFY_URL" >/dev/null 2>&1; } || true
   [ -n "$MMA" ] && [ -n "$MMB" ] || return 0
-  local equipe canal
   equipe=$(curl -fs -H "Authorization: Bearer $MMA" "$MM/teams/name/agence" | jq -r '.id // empty') || return 0
   canal=$(curl -fs -H "Authorization: Bearer $MMA" "$MM/teams/$equipe/channels/name/alertes" | jq -r '.id // empty')
-  if [ -z "$canal" ]; then
-    canal=$(curl -fs -H "Authorization: Bearer $MMA" -H 'Content-Type: application/json' "$MM/channels" \
-      -d "$(jq -nc --arg t "$equipe" '{team_id: $t, name: "alertes", display_name: "Alertes de l’agence", type: "O", purpose: "Blocages des tâches des agents, signalés par l’aiguillage"}')" | jq -r '.id // empty')
-  fi
+  [ -n "$canal" ] || canal=$(curl -fs -H "Authorization: Bearer $MMA" -H 'Content-Type: application/json' "$MM/channels" \
+      -d "$(jq -nc --arg t "$equipe" '{team_id: $t, name: "alertes", display_name: "Alertes de l’agence", type: "O"}')" | jq -r '.id // empty')
   [ -n "$canal" ] || return 0
   moi=$(curl -fs -H "Authorization: Bearer $MMB" "$MM/users/me" | jq -r .id)
   curl -fs -o /dev/null -H "Authorization: Bearer $MMA" -H 'Content-Type: application/json' "$MM/channels/$canal/members" -d "{\"user_id\": \"$moi\"}" || true
-  curl -fs -o /dev/null -H "Authorization: Bearer $MMB" -H 'Content-Type: application/json' "$MM/posts" -d "$(jq -nc --arg c "$canal" --arg m "@admin $1" '{channel_id: $c, message: $m}')"
+  curl -fs -o /dev/null -H "Authorization: Bearer $MMB" -H 'Content-Type: application/json' "$MM/posts" -d "$(jq -nc --arg c "$canal" --arg m "@admin **$1** : $2 $3" '{channel_id: $c, message: $m}')"
 }
 ACTIFS=$(curl -fs "$API/companies/$ORGA/heartbeat-runs?limit=50" | jq -c '[.[] | select(.status == "running" or .status == "queued") | .contextSnapshot.issueId]')
 while IFS=$'\t' read -r n url; do
@@ -152,7 +156,7 @@ while IFS=$'\t' read -r n url; do
   texte="#$n : tâche $id $( [ "$st" = blocked ] && echo bloquée || echo "sans run depuis $age min" ) (${agent:-personne}). Dernier mot : ${dernier:-—}"
   if [ -n "$ESSAI" ]; then noter "[essai] alerte : $texte"; continue; fi
   "$TICKET" commenter "$n" "[Aiguillage] $texte" >/dev/null
-  alerter "$texte $LIEN/$PREFIXE/issues/$id"
+  alerter "Agence : #$n bloqué" "$texte" "$LIEN/$PREFIXE/issues/$id"
   jq --arg k "$cle" '.[$k] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "alerte : $texte"
 done < <("$TICKET" liste | cut -f1 | while read -r n; do champs "$n" | jq -r --arg n "$n" '.["Tâche Paperclip"] // empty | "\($n)\t\(.)"'; done)
 
