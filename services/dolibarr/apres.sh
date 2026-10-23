@@ -11,3 +11,9 @@ compose dolibarr exec -T -w /var/www/scripts app php -r '
 require_once "../htdocs/master.inc.php"; require_once DOL_DOCUMENT_ROOT."/core/lib/admin.lib.php";
 foreach (["PRODUIT_DESC_IN_FORM", "PRODUIT_DESC_IN_FORM_ACCORDING_TO_DEVICE"] as $c) { if (!getDolGlobalInt($c)) { dolibarr_set_const($db, $c, "1", "chaine", 0, "", $conf->entity); echo "Dolibarr : $c activé\n"; } }' \
   || jaune "Dolibarr : affichage des descriptions non réglé (conteneur pas prêt)"
+# Lignes des devis et factures : chaque cellule alignée en haut, le prix en face du titre du bloc et non au milieu de sa description
+compose dolibarr exec -T -w /var/www/scripts app php -r '
+require_once "../htdocs/master.inc.php"; require_once DOL_DOCUMENT_ROOT."/core/lib/admin.lib.php";
+$css = "#tablelines tr[id^=\"row-\"] > td { vertical-align: top; }";
+if (getDolGlobalString("THEME_CUSTOM_CSS") !== $css) { dolibarr_set_const($db, "THEME_CUSTOM_CSS", $css, "chaine", 0, "", $conf->entity); echo "Dolibarr : prix des lignes alignés en haut\n"; }' \
+  || jaune "Dolibarr : alignement des lignes non réglé (conteneur pas prêt)"
