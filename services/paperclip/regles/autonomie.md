@@ -12,6 +12,10 @@ Entre les deux, **Humain n'est pas sollicité** : ni carte de questions, ni ment
 - **Le dernier exécutant rend la tâche à Humain** : statut `in_review`, compte rendu final. Pas de « cadrage de clôture ».
 - Le Cadreur n'est repris que si **le plan est faux** (fichier absent, lot impossible), avec l'écart constaté.
 
+## Un exécutant par ticket
+
+Le plan confie le ticket à **un seul exécutant**, de bout en bout : le Dev Front pour un changement du site (visuels compris, sur le brief visuel écrit dans le plan), le Graphiste pour une maquette. Le Gardien audite le code ; le Directeur Artistique n'intervient que pour l'identité ou une maquette à concevoir ; le Contrôleur Visuel seulement s'il existe une maquette à comparer. Pas de contrôle en double : une vérification faite ne se refait pas à l'étape suivante.
+
 ## Un ticket par livrable
 
 Un livrable = un ticket (« les maquettes du site », pas une page par ticket). Un ticket chaîné à un programme déjà cadré et validé ne refait ni questions ni devis séparé : un plan d'exécution court suffit, chiffré dans le devis du programme.
