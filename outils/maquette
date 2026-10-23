@@ -20,6 +20,7 @@
 #   maquette remplir N "Écran" "Bloc" --couleur C       change la couleur d'un bloc
 #   maquette construire N PLAN.json                     construit d'un coup les écrans d'un plan (blocs, textes, visuels), page du ticket
 #   maquette depuis-url N URL --page P [--largeurs 360,1280]   tire la maquette du code : relève la page rendue et la construit
+#   maquette ranger N [--ordre "A,B"]                  range les planches : une ligne par page du site (dans l'ordre donné), largeurs croissantes
 #   maquette chevauchements N                           liste les éléments d'un écran qui se recouvrent (code 1 s'il y en a)
 #   maquette photos "recherche" [--nombre 6] [--orientation paysage|portrait|carre]   photos libres (CC0, domaine public) et leurs crédits
 #   maquette visuel N "Écran" "Nom" X Y L H --image F   pose une image (PNG, JPEG, WebP, SVG) dans un bloc, recadrée pour le remplir
@@ -393,7 +394,7 @@ const releve = await page.evaluate(() => {
   const el = [], vu = (s) => s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > 0
   // Masqué visuellement (lien d'évitement, texte pour lecteur d'écran) : hors de la page, découpé à rien, ou d'un pixel
   const masque = (e) => { for (let a = e; a && a !== document.body; a = a.parentElement) { const s = getComputedStyle(a), r = a.getBoundingClientRect()
-    if (s.clip === 'rect(0px, 0px, 0px, 0px)' || /inset\(50%\)/.test(s.clipPath) || (r.width <= 1 && r.height <= 1) || r.bottom + scrollY < 0 || r.right + scrollX < 0) return true } return false }
+    if ((a.parentElement && a.parentElement.tagName === 'DETAILS' && !a.parentElement.open && a.tagName !== 'SUMMARY') || s.clip === 'rect(0px, 0px, 0px, 0px)' || /inset\(50%\)/.test(s.clipPath) || (r.width <= 1 && r.height <= 1) || r.bottom + scrollY < 0 || r.right + scrollX < 0) return true } return false }
   let n = 0
   for (const e of document.body.querySelectorAll('*')) {
     const s = getComputedStyle(e), r = e.getBoundingClientRect()
@@ -403,6 +404,15 @@ const releve = await page.evaluate(() => {
     if (image && !e.closest('[data-mq-image]:not(:scope)')) { e.dataset.mqImage = String(n); el.push({ type: 'visuel', id: n++, x: r.left + scrollX, y: r.top + scrollY, l: r.width, h: r.height, rayon: parseFloat(s.borderTopLeftRadius) || 0, nom: e.getAttribute('alt') || e.getAttribute('aria-label') || e.tagName.toLowerCase() }); continue }
     if (e.closest('[data-mq-image]')) continue
     if (fond && !/rgba\(0, 0, 0, 0\)|transparent/.test(fond)) el.push({ type: 'bloc', x: r.left + scrollX, y: r.top + scrollY, l: r.width, h: r.height, couleur: fond, rayon: parseFloat(s.borderTopLeftRadius) || 0, nom: (e.className && typeof e.className === 'string' ? e.className.split(' ')[0] : e.tagName.toLowerCase()) })
+    if (e.closest('[data-mq-texte]')) continue
+    // Bloc de texte pur (texte et éléments en ligne sans fond : liens, emphases) : un seul texte, boîte du bloc
+    const enLigne = (c) => { const cs = getComputedStyle(c); return cs.display === 'inline' && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor) && !c.querySelector('img, svg') }
+    if (s.display !== 'inline' && e.innerText && e.innerText.trim() && [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && [...e.children].every(enLigne)) {
+      e.dataset.mqTexte = '1'
+      const pl = parseFloat(s.paddingLeft) || 0, pt = parseFloat(s.paddingTop) || 0, pr = parseFloat(s.paddingRight) || 0, pb = parseFloat(s.paddingBottom) || 0
+      el.push({ type: 'texte', texte: e.innerText.replace(/\s+/g, ' ').trim(), x: r.left + scrollX + pl, y: r.top + scrollY + pt, l: r.width - pl - pr + 2, h: r.height - pt - pb, taille: parseFloat(s.fontSize), graisse: s.fontWeight, famille: s.fontFamily, couleur: s.color })
+      continue
+    }
     for (const t of e.childNodes) {
       if (t.nodeType !== 3 || !t.textContent.trim()) continue
       const g = document.createRange(); g.selectNodeContents(t); const b = g.getBoundingClientRect()
@@ -532,6 +542,37 @@ elif cmd == "depuis-url":
     for ligne in construire(n, plan):
         print(f"écran tiré du code : {ligne}")
     print(f"plan : {os.path.join(dossier, 'plan.json')} (retouchable, puis maquette construire {n} plan.json)")
+
+elif cmd == "ranger":
+    # Planches rangées pour la lecture : une ligne par page du site (« Accueil », « Services »…), largeurs croissantes
+    o_ranger, args = options(args, {"ordre": ""})
+    if len(args) != 1:
+        erreur('usage : maquette ranger N [--ordre "Accueil,Services,…"]')
+    f, page, objets = fichier_du_ticket(args[0])
+    groupes = {}
+    for e in ecrans(objets):
+        m = re.match(r"^(.*?)\s+(\d+)$", e["name"])
+        groupes.setdefault(m.group(1) if m else e["name"], []).append(e)
+    voulu = [x.strip() for x in o_ranger["ordre"].split(",")] if o_ranger["ordre"] else []
+    ordre = sorted(groupes.items(), key=lambda g: (voulu.index(g[0]) if g[0] in voulu else len(voulu), min(e["x"] + e["y"] * 10000 for e in g[1])))
+    changements, y = [], 0
+    for _, liste in ordre:
+        x = 0
+        for e in sorted(liste, key=lambda e: e["width"]):
+            dx, dy = x - e["x"], y - e["y"]
+            if dx or dy:   # planche retirée puis remise à sa place (Penpot refuse la géométrie modifiée objet par objet)
+                ids = descendance(objets, e["id"])
+                lot = [{"type": "del-obj", "id": i, "pageId": page} for i in ids + [e["id"]]]
+                for i in [e["id"]] + list(reversed(ids)):
+                    o = json.loads(json.dumps(objets[i])); decaler(o, dx, dy)
+                    lot.append({"type": "add-obj", "id": i, "pageId": page, "frameId": o.get("frameId"), "parentId": o.get("parentId"), "obj": o})
+                changements.append(lot)
+            x += e["width"] + 80
+        y += max(e["height"] for e in liste) + 200
+    for lot in changements:   # un envoi par planche : retrait et remise ensemble
+        f = rpc("get-file", {"id": f["id"]})
+        rpc("update-file", {"id": f["id"], "sessionId": str(uuid.uuid4()), "revn": f["revn"], "vern": f.get("vern", 0), "changes": lot})
+    print(f"{len(groupes)} page(s) rangée(s), {len(changements)} planche(s) déplacée(s) : " + ", ".join(g for g, _ in ordre))
 
 elif cmd == "chevauchements":
     # Éléments d'un même écran qui se recouvrent sans que l'un contienne l'autre (texte sur texte, bloc qui mord un texte…)
