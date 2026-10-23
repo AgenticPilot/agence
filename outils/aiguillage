@@ -121,6 +121,41 @@ while IFS=$'\t' read -r n _statut _prio client assigne titre; do
   "$TICKET" statut "$n" "Cadrage" >/dev/null
 done < <("$TICKET" liste --statut "À faire")
 
+# 1 quater. Blocages signalés : une tâche bloquée, ou qui n'avance plus (aucun run en cours, rien depuis 10 minutes), est signalée une
+#          fois à Humain, en commentaire du ticket et dans le canal Mattermost « alertes » (mention @admin, postée par le compte de
+#          l'intendant pour que la notification arrive), avec la première ligne du dernier commentaire de la tâche.
+MM=http://127.0.0.1:8065/api/v4; MMA=$(head -1 "$MAISON/.config/mattermost/jeton" 2>/dev/null); MMB=$(head -1 "$MAISON/.config/agents/intendant/mattermost" 2>/dev/null)
+alerter() {   # alerter <texte> : canal « alertes » de l'équipe agence, créé s'il manque
+  [ -n "$MMA" ] && [ -n "$MMB" ] || return 0
+  local equipe canal
+  equipe=$(curl -fs -H "Authorization: Bearer $MMA" "$MM/teams/name/agence" | jq -r '.id // empty') || return 0
+  canal=$(curl -fs -H "Authorization: Bearer $MMA" "$MM/teams/$equipe/channels/name/alertes" | jq -r '.id // empty')
+  if [ -z "$canal" ]; then
+    canal=$(curl -fs -H "Authorization: Bearer $MMA" -H 'Content-Type: application/json' "$MM/channels" \
+      -d "$(jq -nc --arg t "$equipe" '{team_id: $t, name: "alertes", display_name: "Alertes de l’agence", type: "O", purpose: "Blocages des tâches des agents, signalés par l’aiguillage"}')" | jq -r '.id // empty')
+  fi
+  [ -n "$canal" ] || return 0
+  moi=$(curl -fs -H "Authorization: Bearer $MMB" "$MM/users/me" | jq -r .id)
+  curl -fs -o /dev/null -H "Authorization: Bearer $MMA" -H 'Content-Type: application/json' "$MM/channels/$canal/members" -d "{\"user_id\": \"$moi\"}" || true
+  curl -fs -o /dev/null -H "Authorization: Bearer $MMB" -H 'Content-Type: application/json' "$MM/posts" -d "$(jq -nc --arg c "$canal" --arg m "@admin $1" '{channel_id: $c, message: $m}')"
+}
+ACTIFS=$(curl -fs "$API/companies/$ORGA/heartbeat-runs?limit=50" | jq -c '[.[] | select(.status == "running" or .status == "queued") | .contextSnapshot.issueId]')
+while IFS=$'\t' read -r n url; do
+  id=${url##*/}
+  t=$(curl -fs "$API/issues/$id") || continue
+  read -r st ref age < <(jq -r --argjson a "$ACTIFS" '[.status, .id, ((now - (.updatedAt | sub("\\.[0-9]+Z$"; "Z") | fromdate)) / 60 | floor)] | @tsv' <<< "$t")
+  case $st in blocked) ;; todo|in_progress) jq -e --arg r "$ref" 'index($r) == null' <<< "$ACTIFS" >/dev/null && [ "$age" -ge 10 ] || continue ;; *) continue ;; esac
+  cle="alerte-$ref-$(jq -r .updatedAt <<< "$t")"
+  [ "$(jq -r --arg k "$cle" '.[$k] // ""' "$ETATS")" = 1 ] && continue
+  agent=$(jq -r --arg a "$(jq -r '.assigneeAgentId // ""' <<< "$t")" '.[] | select(.id == $a) | .name' <<< "$AGENTS")
+  dernier=$(curl -fs "$API/issues/$id/comments" | jq -r '[sort_by(.createdAt)[] | .body | gsub("^#+ *"; "") | split("\n")[0]] | last // ""' | cut -c1-200)
+  texte="#$n : tâche $id $( [ "$st" = blocked ] && echo bloquée || echo "sans run depuis $age min" ) (${agent:-personne}). Dernier mot : ${dernier:-—}"
+  if [ -n "$ESSAI" ]; then noter "[essai] alerte : $texte"; continue; fi
+  "$TICKET" commenter "$n" "[Aiguillage] $texte" >/dev/null
+  alerter "$texte $LIEN/$PREFIXE/issues/$id"
+  jq --arg k "$cle" '.[$k] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "alerte : $texte"
+done < <("$TICKET" liste | cut -f1 | while read -r n; do champs "$n" | jq -r --arg n "$n" '.["Tâche Paperclip"] // empty | "\($n)\t\(.)"'; done)
+
 # 1 ter. Ticket chaîné dont la tâche attend, bloquée, la validation du précédent : quand celui-ci passe « Validé client » ou « Fait »,
 #        l'agent est prévenu une fois sur sa tâche, ce qui le réveille.
 while IFS=$'\t' read -r n url; do
