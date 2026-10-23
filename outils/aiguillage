@@ -265,7 +265,7 @@ while IFS=$'\t' read -r n _reste; do
   "$TICKET" statut "$n" "$cible" >/dev/null || continue
   tache=$(jq -r '.["Tâche Paperclip"] // "" | split("/") | last' <<< "$f")
   if [ -n "$tache" ]; then
-    if [ "$mot" = validé ]; then msg="Devis validé par Humain : le plan de la fiche est accordé. Exécutez-le (passation aux exécutants selon le plan), sans solliciter Humain avant la relecture finale (autonomie.md)."
+    if [ "$mot" = validé ]; then msg="Devis validé par Humain : le plan de la fiche est accordé. Passez la main une fois à l’exécutant du premier lot, puis ne reprenez plus la tâche : chaque exécutant passe au suivant, le dernier la rend à Humain (autonomie.md)."
     else msg="Devis refusé par Humain dans Dolibarr : revoyez le périmètre ou le chiffrage avec lui avant toute exécution."; fi
     jq -n --arg b "$msg" '{body: $b}' | curl -fs -o /dev/null -X POST -H 'Content-Type: application/json' --data @- "$API/issues/$tache/comments"
   fi

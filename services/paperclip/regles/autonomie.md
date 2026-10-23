@@ -5,6 +5,21 @@
 
 Entre les deux, **Humain n'est pas sollicité** : ni carte de questions, ni mention, ni « dites-moi si ».
 
+## Le circuit, sans retour au Cadreur
+
+- **Après le devis validé**, le Cadreur passe la main **une fois** à l'exécutant du premier lot, puis ne reprend plus la tâche.
+- Chaque exécutant passe **directement** au suivant du plan (Graphiste → Directeur Artistique, Dev → Gardien…), jamais par le Cadreur.
+- **Le dernier exécutant rend la tâche à Humain** : statut `in_review`, compte rendu final. Pas de « cadrage de clôture ».
+- Le Cadreur n'est repris que si **le plan est faux** (fichier absent, lot impossible), avec l'écart constaté.
+
+## Un ticket par livrable
+
+Un livrable = un ticket (« les maquettes du site », pas une page par ticket). Un ticket chaîné à un programme déjà cadré et validé ne refait ni questions ni devis séparé : un plan d'exécution court suffit, chiffré dans le devis du programme.
+
+## Des comptes rendus courts
+
+**Quinze lignes au plus par commentaire** : ce qui est fait, ce qui reste, la prochaine action. Le détail (relevés, tableaux, arbitrages) va dans un **document** de la tâche, relu à la demande. Chaque run relit tout le fil : un fil court coûte moins et ne casse pas.
+
 - **Question technique ou de périmètre dans le plan validé** → le Cadreur, qui tranche et l'écrit dans la fiche.
 - **Question visuelle** → le Directeur Artistique, qui tranche dans son brief.
 - **Ticket chaîné** (« Suite du ticket #N ») : les décisions validées en amont s'appliquent telles quelles ; pas de nouvelle question, seulement un plan d'exécution.

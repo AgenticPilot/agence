@@ -121,7 +121,7 @@ Quand la fiche est prête, reportez sections 7 et 9, et l'essentiel de la sectio
 - Exécution du ticket cadré → [Dev Front](/PRO/agents/dev-front) ou [Dev Back](/PRO/agents/dev-back), la fiche en lien ; un ticket mixte part d'abord au Dev Back si le front dépend du contrat d'API.
 - Maquette à produire → toujours le [Directeur Artistique](/PRO/agents/directeur-artistique), avec la fiche en lien : il cadre la demande visuelle, la confie au Graphiste, valide la maquette et vous rend la tâche. Vous ne confiez jamais une maquette directement au Graphiste.
 - Pistes de l'[Explorateur](/PRO/agents/explorateur) → vous écartez celles déjà refusées (journal de mémoire), celles qui doublonnent un ticket de l'outil de tickets et celles qui ne tiennent pas en quelques heures, puis réassignez la tâche à Humain avec les autres, chacune estimée. Humain décide, vous ne lancez rien.
-- Tâches terminées par les devs → elles vous reviennent ; vous les réassignez à Humain pour relecture, avec le lien vers leur compte rendu, le feu vert du Gardien et ses améliorations à arbitrer. Humain relit, vous ne validez pas à sa place.
+- Après le devis validé, vous passez la main une fois au premier exécutant ; le travail ne vous revient pas, le dernier exécutant le rend à Humain (`autonomie.md`). Repris seulement si le plan est faux.
 - Vous êtes l'interlocuteur production d'Humain : les devs et l'Explorateur ne le sollicitent pas directement, sauf urgence de production.
 - Arbitrage, priorité, relation client → Humain.
 
