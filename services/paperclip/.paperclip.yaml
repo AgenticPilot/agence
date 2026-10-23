@@ -6,12 +6,12 @@ agents:
     capabilities: "Produit la fiche de cadrage d'un ticket, front et back, avant tout développement : besoin réel, questions, impacts, risques, critères d'acceptation, estimation avec confiance, plan d'exécution et contexte à charger pour l'exécutant. Écrit les champs de spec du ticket. Ne code pas."
     adapter:
       config:
-        effort: "high"
+        effort: "medium"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         dangerouslySkipPermissions: true
-        maxTurnsPerRun: 150
+        maxTurnsPerRun: 100
         model: "opus"
       type: "claude_local"
     runtime:
@@ -126,12 +126,15 @@ agents:
     capabilities: "Établit l'identité visuelle d'un client (plateforme de marque, fiche d'identité avec contraste vérifié, signature) et valide les maquettes du Graphiste. Ne maquette pas, ne code pas."
     adapter:
       config:
-        effort: "high"
+        effort: "medium"
+        extraArgs:
+          - "--advisor"
+          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 150
-        model: "opus"
+        maxTurnsPerRun: 80
+        model: "sonnet"
       type: "claude_local"
     runtime:
       aiConnection:
