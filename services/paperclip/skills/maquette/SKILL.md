@@ -95,6 +95,8 @@ L'image est recadrée pour remplir le bloc. Jamais d'image trouvée ailleurs ni 
 
 ## 6. Les contrôles
 
+- **Aucun chevauchement** : `maquette chevauchements N` doit répondre « aucun chevauchement » avant de rendre la tâche (texte qui déborde de sa carte, bloc qui mord un texte).
+
 Avant de rendre, vérifiez et citez :
 
 - contraste des paires réellement utilisées : `contraste "#xxxxxx" "#yyyyyy"` pour une paire absente de la fiche ;
