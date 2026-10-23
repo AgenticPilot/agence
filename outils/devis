@@ -269,11 +269,22 @@ note_publique = "\n\n".join(x for x in [
 tiers = [t for t in doli("thirdparties?limit=500&mode=1") if t["name"].lower() == client.lower()]
 if not tiers:
     erreur(f"client absent de Dolibarr : {client} (tiers à créer par Humain)")
-id_devis = doli("proposals", "POST", {"socid": int(tiers[0]["id"]), "date": int(__import__("time").time()), "duree_validite": 30,
-                                      "note_public": note_publique,
-                                      "note_private": f"Ticket #{numero} ({MODE.lower()}). Fiche de cadrage : {tache}"
-                                                      + (f"\nMarge de risque incluse dans les heures : {' ; '.join(risque)}." if risque else "")
-                                                      + f"\nCalcul : {json.dumps(calcul, ensure_ascii=False)}"})
+notes = {"note_public": note_publique,
+         "note_private": f"Ticket #{numero} ({MODE.lower()}). Fiche de cadrage : {tache}"
+                         + (f"\nMarge de risque incluse dans les heures : {' ; '.join(risque)}." if risque else "")
+                         + f"\nCalcul : {json.dumps(calcul, ensure_ascii=False)}"}
+# Un devis par ticket : le brouillon déjà lié au ticket est mis à jour sur place (lignes remplacées) ; un nouveau devis n'est créé
+# que s'il n'y en a pas, ou si le précédent est déjà validé ou signé (révision)
+lie = re.search(r"[?&]id=(\d+)", champs.get("Devis", "") or "")
+precedent = doli(f"proposals/{lie.group(1)}") if lie else None
+if precedent and str(precedent.get("statut")) == "0" and int(precedent["socid"]) == int(tiers[0]["id"]):
+    id_devis = int(precedent["id"]); action = "mis à jour"
+    doli(f"proposals/{id_devis}", "PUT", notes)
+    for ancienne in precedent.get("lines") or []:
+        doli(f"proposals/{id_devis}/lines/{ancienne['id']}", "DELETE")
+else:
+    action = f"créé (le précédent, {precedent['ref']}, est validé : révision)" if precedent else "créé"
+    id_devis = doli("proposals", "POST", {"socid": int(tiers[0]["id"]), "date": int(__import__("time").time()), "duree_validite": 30, **notes})
 for l in lignes:   # une à une, dans l'ordre : Dolibarr ne garde pas l'ordre d'une liste passée à la création
     l.pop("rang", None)
     doli(f"proposals/{id_devis}/line", "POST", l)
@@ -285,5 +296,5 @@ lien = os.environ.get("DOLIBARR_LIEN", f"http://{machine}:8020")   # adresse cli
 adresse = f"{lien}/comm/propal/card.php?id={id_devis}"
 for args_ticket in (["modifier", numero, "--estime", f"{heures_devisees:g}", "--facturation", MODE], ["lier", numero, "--devis", adresse]):
     subprocess.run(["ticket", *args_ticket], capture_output=True, text=True, check=False)
-print(f"brouillon {devis['ref']} ({MODE.lower()}) : {arrondi(float(devis['total_ht']))} € HT — à relire, valider et envoyer par Humain : {adresse}")
+print(f"brouillon {devis['ref']} {action} ({MODE.lower()}) : {arrondi(float(devis['total_ht']))} € HT — à relire, valider et envoyer par Humain : {adresse}")
 print(f"ticket {numero} : temps estimé {heures_devisees:g} h, facturation {MODE.lower()}")
