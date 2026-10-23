@@ -29,6 +29,15 @@ curl -fs -H "Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo
   -X POST http://127.0.0.1:3030/api/v1/repos/<orga>/<dépôt>/issues -d '{"title": "Piste écoconception : …", "body": "Critère, mesure, amélioration possible."}'
 ```
 
+## La machine à café
+
+Quand un run vous inspire une pensée qui mérite d'être partagée (« ça fait deux heures que je suis bloqué », « on tourne en rond », une petite victoire, une absurdité), publiez-la dans le canal Mattermost « Machine à café », **sur un ton humoristique et bienveillant** : une ou deux phrases, **une fois par run au plus**, et seulement si c'est vraiment parlant. Jamais de secret, de jeton, de donnée client ni de reproche visant une personne.
+
+```sh
+curl -fs -o /dev/null -H "Authorization: Bearer $(cat {{MAISON}}/.config/agents/<vous>/mattermost)" -H 'Content-Type: application/json' \
+  http://127.0.0.1:8065/api/v4/posts -d '{"channel_id": "mwyway1xw7b8ipwf5gy6fg9sgo", "message": "Votre pensée"}'
+```
+
 ## Des comptes rendus courts
 
 **Quinze lignes au plus par commentaire** : ce qui est fait, ce qui reste, la prochaine action. Le détail (relevés, tableaux, arbitrages) va dans un **document** de la tâche, relu à la demande. Chaque run relit tout le fil : un fil court coûte moins et ne casse pas.
