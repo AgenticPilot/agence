@@ -33,6 +33,15 @@ curl -fs -H "Authorization: token $(cat {{MAISON}}/.config/agents/<vous>/forgejo
 
 Quand un run vous inspire une pensée qui mérite d'être partagée (« ça fait deux heures que je suis bloqué », « on tourne en rond », une petite victoire, une absurdité), publiez-la dans le canal Mattermost « Machine à café », **sur un ton humoristique et bienveillant** : une ou deux phrases, **une fois par run au plus**, et seulement si c'est vraiment parlant. Jamais de secret, de jeton, de donnée client ni de reproche visant une personne.
 
+Certains événements y remontent **toujours**, par l'agent qui les vit, dans le même ton :
+
+- un nouveau client ou un nouveau projet (le Cadreur, au premier cadrage) ;
+- un projet qui sort de l'ordinaire de l'agence : autre chose qu'un site vitrine ou un e-commerce (le Cadreur au cadrage, l'exécutant à son premier run) ;
+- un devis validé, et le premier run d'un exécutant sur un ticket (l'agent qui démarre) ;
+- une PR ouverte pour une itération ou un ticket entier, et un ticket rendu à Humain.
+
+Le nom du client et le titre du ticket peuvent y figurer (le canal est interne à l'agence) ; le contenu du ticket, les montants et les données personnelles, non.
+
 ```sh
 curl -fs -o /dev/null -H "Authorization: Bearer $(cat {{MAISON}}/.config/agents/<vous>/mattermost)" -H 'Content-Type: application/json' \
   http://127.0.0.1:8065/api/v4/posts -d '{"channel_id": "mwyway1xw7b8ipwf5gy6fg9sgo", "message": "Votre pensée"}'
