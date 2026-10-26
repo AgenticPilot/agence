@@ -66,3 +66,35 @@ services:
       - "${MAISON}/.config/controle-visuel:/home/humain/.config/controle-visuel"
       - "${MAISON}/.local/share/controle-visuel:/home/humain/.local/share/controle-visuel"
       - "${MAISON}/.cache/ms-playwright:/home/humain/.cache/ms-playwright:ro"
+      - "dind-socket:/var/run/dind"   # socket du démon du service docker, vue comme /var/run/docker.sock (Dockerfile)
+    depends_on:
+      - docker
+
+  # Démon Docker des agents, séparé de celui de la machine : leurs `docker compose run` (QA, e2e, Lighthouse, hook de commit)
+  # y tournent sans accès au Docker de l'hôte. Privilégié (exigence de docker:dind). Réseau à lui : les conteneurs des agents ne
+  # prennent aucun port de la machine, et ne joignent pas ses services en 127.0.0.1 (API de test 8090 et 8091 comprises).
+  # Les dépôts sont montés aux mêmes chemins que dans le conteneur app, pour que les montages `.:/app` des dépôts s'y résolvent.
+  docker:
+    image: docker:27.5.1-dind
+    restart: unless-stopped
+    privileged: true
+    command: ["dockerd", "--host=unix:///var/run/dind/docker.sock", "--group=${PGID}"]   # socket lisible par les agents (groupe de l'utilisateur)
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - "dind-socket:/var/run/dind"
+      - "dind-donnees:/var/lib/docker"
+      - "${MAISON}/Applications:/home/humain/Applications"
+      - "${MAISON}/.cache/agence/depots:/home/humain/.cache/agence/depots"
+
+volumes:
+  dind-socket:
+  dind-donnees:
+
+# Réseau du service docker (app est sur celui de la machine). Sous-réseau explicite : les plages par défaut du Docker de la
+# machine sont toutes prises par les autres services.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.201.0.0/24
