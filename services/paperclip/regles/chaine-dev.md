@@ -19,6 +19,7 @@ audit-auto <worktree> --complet --ticket <n°>    # avant de demander l'audit : 
 ```
 
 - `audit-auto` lance les cibles `qa` du Makefile (ou les scripts du `package.json`, l'outillage PHP) : ce sont ceux de la CI. Une cible qui exige la stack du dépôt (`service … is not running`) : démarrez-la avec son script, arrêtez-la à la fin, jamais un conteneur que vous n'avez pas lancé.
+- **Docker et `make` sont dans votre environnement**, servis par un démon réservé aux agents : les cibles du Makefile (`make qa`, `make qa-full`, e2e, Lighthouse) et le hook de commit tournent comme chez Humain. Premier passage sur un dépôt : `make install` (image et dépendances, quelques minutes). **`--no-verify` est interdit** : un hook rouge se corrige. Les conteneurs de ce démon ne joignent pas les services de la machine en 127.0.0.1 (API de test 8090 et 8091) : un e2e qui en dépend échoue pour cette raison, dites-le au lieu de le compter comme une régression.
 - Ajoutez ou mettez à jour le test qui couvre votre changement. Un correctif sans test qui le prouve n'est pas terminé.
 - Un contrôle rouge bloque le commit : vous corrigez, ou vous prouvez que l'échec est préexistant (le même contrôle rouge sur la base d'intégration).
 - Pendant le développement, la plus petite vérification utile ; avant le commit, la batterie complète.
