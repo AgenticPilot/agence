@@ -354,6 +354,25 @@ while IFS=$'\t' read -r n _reste; do
   fi
 done < <("$TICKET" liste --statut "Itération validée")
 
+# 2 quinquies. Lot suivant : un exécutant qui a fini un lot remet sa tâche en « todo », commente et s'arrête (un lot par run,
+#        chaine-dev.md). Tâche « todo » tenue par un agent, sans run, dont le dernier commentaire est le sien : réveil dans une
+#        session neuve (forceFreshSession ; un réveil par commentaire reprendrait la session et tout son contexte), une fois.
+while IFS=$'\t' read -r n url; do
+  id=${url##*/}
+  t=$(curl -fs "$API/issues/$id") || continue
+  [ "$(jq -r .status <<< "$t")" = todo ] || continue
+  agent=$(jq -r '.assigneeAgentId // empty' <<< "$t"); [ -n "$agent" ] || continue
+  [ -z "$(jq -r '.checkoutRunId // .executionRunId // ""' <<< "$t")" ] || continue
+  dernier=$(curl -fs "$API/issues/$id/comments" | jq -c 'sort_by(.createdAt) | last // {}') || continue
+  [ "$(jq -r '.authorAgentId // ""' <<< "$dernier")" = "$agent" ] || continue
+  cle="lot-$(jq -r .id <<< "$dernier")"
+  [ "$(jq -r --arg k "$cle" '.[$k] // ""' "$ETATS")" = 1 ] && continue
+  if [ -n "$ESSAI" ]; then noter "[essai] #$n : $id en todo après un lot → réveil à session neuve"; continue; fi
+  jq -nc --arg i "$(jq -r .id <<< "$t")" '{source: "automation", triggerDetail: "system", reason: "Lot suivant (un lot par run)", forceFreshSession: true, payload: {issueId: $i}}' \
+    | curl -fs -o /dev/null -X POST -H 'Content-Type: application/json' --data @- "$API/agents/$agent/wakeup" \
+    && jq --arg k "$cle" '.[$k] = 1' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS" && noter "#$n : $id, lot suivant → réveil à session neuve"
+done < <("$TICKET" liste | cut -f1 | while read -r n; do champs "$n" | jq -r --arg n "$n" '.["Tâche Paperclip"] // empty | "\($n)\t\(.)"'; done)
+
 # 3. Temps des agents : chaque run terminé devient un temps Kimai exact (coût API + marge), puis temps passé des tickets
 if [ -n "$ESSAI" ]; then "$ICI/temps-agents" --essai
 else
