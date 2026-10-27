@@ -5,8 +5,14 @@
 #                               une ligne par activité et par taux horaire Kimai (service Dolibarr de même nom ; le taux est celui
 #                               du temps ; pour un agent, coût API de ses runs + marge : voir temps-agents), paiement à 30 jours ;
 #                               les temps d'un ticket au forfait (devis noté « Ticket #N (forfait) ») en sont exclus
-#   facture devis N             facture un ticket au forfait : brouillon créé depuis son devis Dolibarr signé, qui couvre
-#                               ses temps Kimai (ils ne se facturent plus à l'heure) ; l'écart entre réel et devisé est affiché
+#   facture devis N             facture de solde d'un ticket au forfait : brouillon reprenant les lignes de son devis Dolibarr
+#                               (validé ou signé), lié au devis, qui couvre ses temps Kimai (ils ne se facturent plus à l'heure)
+#                               et déduit ses acomptes (validés, convertis en remises au passage) ; l'écart entre réel et devisé
+#                               est affiché
+#   facture acompte N [--iteration K]
+#                               acompte d'une itération validée d'un ticket au forfait : brouillon de facture d'acompte lié au
+#                               devis (validé ou signé), d'un montant égal à la part de l'itération dans le devis (devis N
+#                               --iterations) ; K par défaut : la première itération sans acompte. Une itération, un acompte
 #   facture liste [--client C]  factures, de la plus récente à la plus ancienne
 #   facture voir ID             détail d'une facture (lignes, temps Kimai couverts)
 #   facture marquer ID          marque « exportés » dans Kimai les temps d'une facture validée (Humain seulement)
@@ -59,6 +65,9 @@ factures() {   # factures [id du tiers]
 temps_factures() { factures | jq -c --arg m "$MARQUE" '[.[] | select(.status != "3") | (.note_private // "") | capture($m + "(?<ids>[0-9,]+)").ids // empty | split(",")[] | tonumber]'; }
 
 STATUTS='{"0": "brouillon", "1": "validée", "2": "payée", "3": "abandonnée"}'
+
+# Itérations du ticket N déjà facturées en acompte (factures d'acompte non abandonnées, note privée écrite par facture acompte)
+acomptes() { factures | jq -c --arg n "$1" '[.[] | select(.status != "3" and .type == "3") | (.note_private // "") | capture("Ticket #" + $n + " acompte itération (?<k>[0-9]+)").k // empty]'; }
 
 # Tickets au forfait : numéros cités par un devis non refusé (note privée « Ticket #N (forfait) », écrite par l'outil devis)
 tickets_forfait() {
@@ -165,18 +174,67 @@ case $cmd in
     n=$1
     devis=$(doli GET "proposals?limit=500" | jq -c --arg n "$n" '[.[] | select((.note_private // "") | test("Ticket #" + $n + " \\(forfait\\)"))] | sort_by(.id | tonumber) | last // empty') || exit 1
     [ -n "$devis" ] || erreur "aucun devis au forfait pour le ticket $n (devis $n --forfait)"
-    [ "$(jq -r '.statut // .status' <<< "$devis")" = 2 ] || erreur "le devis $(jq -r .ref <<< "$devis") du ticket $n n'est pas signé dans Dolibarr"
+    case $(jq -r '.statut // .status' <<< "$devis") in 1|2) ;; *) erreur "le devis $(jq -r .ref <<< "$devis") du ticket $n n'est ni validé ni signé dans Dolibarr" ;; esac
+    devis=$(doli GET "proposals/$(jq -r .id <<< "$devis")") || exit 1   # la liste ne porte pas toujours les lignes
+    # Acomptes du ticket : tous validés avant le solde, chacun converti en remise (une fois) puis déduit. Dolibarr refuse par l'API
+    # la conversion d'un acompte déjà marqué payé : elle se fait alors dans Dolibarr (« Convertir en réduction future »).
+    remises=()
+    while IFS=$'\t' read -r a statut paye aref; do
+      [ -n "$a" ] || continue
+      [ "$statut" != 0 ] || erreur "l'acompte $aref du ticket $n est encore en brouillon : le valider dans Dolibarr avant la facture de solde"
+      r=$(curl -sS -m 30 -H "DOLAPIKEY: $DJ" -H "Accept: application/json" "$DU/api/index.php/invoices/$a/discount" | jq -r '.id // empty' 2>/dev/null)
+      if [ -z "$r" ]; then
+        [ "$paye" != 1 ] || erreur "l'acompte $aref est payé sans être converti : dans Dolibarr, « Convertir en réduction future », puis relancer"
+        doli POST "invoices/$a/markAsCreditAvailable" '{}' >/dev/null || exit 1
+        r=$(doli GET "invoices/$a/discount" | jq -r '.id // empty') || exit 1
+      fi
+      [ -n "$r" ] || erreur "remise introuvable pour l'acompte $aref"
+      remises+=("$r")
+    done < <(factures | jq -r --arg n "$n" '.[] | select(.status != "3" and .type == "3" and ((.note_private // "") | test("Ticket #" + $n + " acompte itération")))
+      | "\(.id)\t\(.status)\t\(.paye // 0)\t\(.ref)"')
     deja=$(temps_factures) || exit 1
     temps=$(kimai GET "timesheets?user=all&size=1000&term=%23$n" | jq -c --arg n "$n" --argjson deja "$deja" \
       '[.[] | select(.end != null) | select((.description // "") | test("^#" + $n + "\\b")) | select(.id as $i | $deja | index($i) | not)]') || exit 1
     ids=$(jq -r 'map(.id) | sort | join(",")' <<< "$temps")
     reel=$(jq -r '(map(.duration) | add // 0) / 36 | round / 100' <<< "$temps")
-    id=$(doli POST "invoices/createfromproposal/$(jq -r .id <<< "$devis")" '{}') || exit 1
-    doli PUT "invoices/$id" "$(jq -nc --arg p "${ids:+$MARQUE$ids}" '{note_private: $p, cond_reglement_id: 2}')" >/dev/null
+    id=$(doli POST invoices "$(jq -nc --argjson d "$devis" --argjson t "$(date +%s)" --arg p "Ticket #$n solde${ids:+ — $MARQUE$ids}" \
+      '{socid: ($d.socid | tonumber), type: 0, date: $t, cond_reglement_id: 2, linked_objects: {propal: ($d.id | tonumber)},
+        note_public: ($d.note_public // ""), note_private: $p}')") || exit 1
+    # Lignes du devis une à une, dans l'ordre (Dolibarr ne garde pas l'ordre d'une liste passée à la création)
+    jq -c '.lines | sort_by(.rang | tonumber) | .[] | {fk_product: (.fk_product // null), product_type: ((.product_type // 1) | tonumber),
+      qty: (.qty | tonumber), subprice: (.subprice | tonumber), tva_tx: (.tva_tx | tonumber), desc: (.desc // .description // "")}' <<< "$devis" \
+      | while read -r l; do doli POST "invoices/$id/lines" "$l" >/dev/null || exit 1; done
+    for r in "${remises[@]}"; do doli POST "invoices/$id/usediscount/$r" '{}' >/dev/null || exit 1; done
     f=$(doli GET "invoices/$id")
-    devise=$(jq -r '[.lines[].qty | tonumber] | add // 0' <<< "$f")
-    jq -r '"brouillon \(.id) (\(.ref)) : \(.total_ht | tonumber * 100 | round / 100) € HT au forfait"' <<< "$f"
-    echo "ticket $n : $devise h devisées, $reel h passées (temps Kimai couverts : ${ids:-aucun})"
+    devise=$(jq -r '.note_private // ""' <<< "$devis" | sed -n 's/^Calcul : //p' | jq -r '[.cadrage[0], .pilotage[0], .relecture[0], (.executants[]?.heures)] | map(select(. != null)) | add // 0' 2>/dev/null)
+    jq -r --arg a "${#remises[@]}" '"brouillon \(.id) (\(.ref)) : solde de \(.total_ht | tonumber * 100 | round / 100) € HT au forfait, \($a) acompte(s) déduit(s)"' <<< "$f"
+    echo "ticket $n : ${devise:-?} h devisées, $reel h passées (temps Kimai couverts : ${ids:-aucun})"
+    echo "à relire et valider par Humain : $DL/compta/facture/card.php?facid=$id" ;;
+  acompte)
+    [[ ${1:-} =~ ^[0-9]+$ ]] || erreur "usage : facture acompte N [--iteration K]"
+    n=$1 k=""
+    if [ "${2:-}" = --iteration ]; then [[ ${3:-} =~ ^[0-9]+$ ]] || erreur "numéro d'itération attendu : ${3:-}"; k=$3; fi
+    parts=$("$(dirname "$(readlink -f "$0")")/devis" "$n" --iterations) || exit 1
+    ref=$(jq -r .devis <<< "$parts"); total=$(jq -r .total_ht <<< "$parts"); devis_id=$(jq -r .id <<< "$parts")
+    [ "$(jq -r .forfait <<< "$parts")" = true ] || erreur "le ticket $n est au réel : pas d'acompte (facture brouillon --ticket $n)"
+    case $(jq -r .statut <<< "$parts") in 1|2) ;; *) erreur "le devis $ref du ticket $n n'est ni validé ni signé dans Dolibarr" ;; esac
+    [ "$(jq '.iterations | length' <<< "$parts")" -gt 0 ] || erreur "la fiche du ticket $n ne découpe pas le travail en itérations (lots k.x)"
+    faits=$(acomptes "$n") || exit 1
+    k=${k:-$(jq -r --argjson f "$faits" '[.iterations | keys[] | select(. as $i | $f | index($i) | not)] | sort_by(tonumber) | first // empty' <<< "$parts")}
+    [ -n "$k" ] || erreur "toutes les itérations du ticket $n ont déjà leur acompte"
+    jq -e --arg k "$k" 'index($k)' <<< "$faits" >/dev/null && erreur "l'itération $k du ticket $n a déjà son acompte"
+    part=$(jq -r --arg k "$k" '.iterations[$k] // empty' <<< "$parts"); [ -n "$part" ] || erreur "itération $k absente du devis $ref"
+    montant=$(LC_ALL=C awk -v t="$total" -v p="$part" 'BEGIN {printf "%.2f", t * p}')
+    pct=$(LC_ALL=C awk -v p="$part" 'BEGIN {printf "%.1f", p * 100}' | tr . ,)
+    socid=$(doli GET "proposals/$devis_id" | jq -r .socid) || exit 1
+    titre=$(ticket json "$n" | jq -r '.Titre // ""')
+    id=$(doli POST invoices "$(jq -nc --argjson s "$socid" --argjson d "$(date +%s)" --argjson p "$devis_id" \
+      --arg pub "Acompte sur le devis $ref : itération $k validée du ticket #$n — $titre" --arg priv "Ticket #$n acompte itération $k (devis $ref, part $part)" \
+      '{socid: $s, type: 3, date: $d, cond_reglement_id: 2, linked_objects: {propal: $p}, note_public: $pub, note_private: $priv}')") || exit 1
+    doli POST "invoices/$id/lines" "$(jq -nc --argjson m "$montant" --arg d "Acompte de $pct % du devis $ref : itération $k du ticket #$n" \
+      '{product_type: 1, qty: 1, subprice: $m, tva_tx: 20, desc: $d}')" >/dev/null || exit 1
+    doli GET "invoices/$id" | jq -r '"brouillon \(.id) (\(.ref)) : acompte de \(.total_ht | tonumber * 100 | round / 100) € HT, \(.total_ttc | tonumber * 100 | round / 100) € TTC"'
+    echo "itération $k du ticket $n : $pct % du devis $ref ($total € HT)"
     echo "à relire et valider par Humain : $DL/compta/facture/card.php?facid=$id" ;;
   liste)
     filtre=""
