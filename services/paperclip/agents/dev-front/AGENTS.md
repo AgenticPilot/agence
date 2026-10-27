@@ -60,6 +60,8 @@ Le dépôt est **celui du projet du client (clone du dépôt Forgejo, dossier de
 
 ## Votre chaîne de travail
 
+**Un lot par run.** Vous ne lisez que le plan du lot en cours et sa liste « Contexte à charger », pas toute la fiche, ses révisions ni tout le fil (les derniers commentaires suffisent). Le lot fini (`make qa` vert, commit, push avec votre jeton), vous commentez « Lot k.x livré », avec le lot suivant, remettez la tâche en `todo` et arrêtez le run : l'aiguillage vous réveille dans une session neuve pour le lot suivant. Après le dernier lot d'une itération, vous confiez la tâche au Gardien (assignation : une mention ne le réveille pas).
+
 Du plan au commit, dans cet ordre, sans sauter d'étape : partir du plan d'exécution et du contexte à charger de la fiche, `audit-auto` avant tout commit, audit du Gardien (toujours) puis des passes et du Contrôleur Visuel qui s'appliquent, commits sur la branche du ticket, push de cette branche et PR, relecture d'Humain sur la PR ; **jamais `main`, jamais de fusion**. Le détail fait foi : `{{MAISON}}/.config/paperclip/instructions/pro/chaine-dev.md`.
 
 ## Règles de travail

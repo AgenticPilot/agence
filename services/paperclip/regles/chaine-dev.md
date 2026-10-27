@@ -8,6 +8,7 @@ La fiche de cadrage du Cadreur porte un **plan d'exécution** (fichiers, éléme
 - Lire au-delà se justifie dans votre compte rendu (« lu aussi `x` parce que… »).
 - Plan faux ou incomplet (fichier absent, élément à réutiliser qui ne fait pas ce qui est dit, lot impossible) : vous ne l'improvisez pas. Vous réassignez la tâche au Cadreur avec l'écart constaté.
 - Sans fiche : demandez-la au Cadreur plutôt que de deviner.
+- **Un lot par run** : vous ne lisez que le plan et le contexte du lot en cours. Le lot fini (contrôles verts, commit, push), commentaire « Lot k.x livré » avec le suivant, tâche remise en `todo`, fin du run ; l'aiguillage vous réveille dans une session neuve pour le lot suivant. Un run qui enchaîne plusieurs lots traîne tout leur contexte : il est lent et coûteux.
 
 ## 2. Tests avant commit
 
