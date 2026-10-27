@@ -10,8 +10,8 @@
 #                [--questions Q] [--reponses R] [--cadrage C]     Questions et Réponses sont visibles du client, Cadrage est interne
 #                [--echeance AAAA-MM-JJ] [--estime H] [--apres N]   remplace les champs donnés, laisse les autres
 #                                                       --apres N : l'aiguillage ne lance le ticket qu'après validation du N
-#   ticket statut N S                                   change le statut : « À faire », « En cours », « En relecture », « Validé client »
-#                                                       (Humain : déclenche la facture), « Fait »
+#   ticket statut N S                                   change le statut : « À faire », « En cours », « En relecture », « Itération validée »
+#                                                       (Humain : acompte, itération suivante), « Validé client » (Humain : facture ou solde), « Fait »
 #   ticket assigner N A                                 assigne à Humain ou à un agent (nom affiché, ex. « Dev Front »)
 #   ticket commenter N "texte"                          ajoute un commentaire au ticket
 #   ticket journal N "ligne"                            ajoute une ligne au Journal (interne) : sessions des agents, écrit par les outils

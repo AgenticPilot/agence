@@ -143,6 +143,10 @@
      "color": "blueBright"
     },
     {
+     "name": "Itération validée",
+     "color": "greenLight1"
+    },
+    {
      "name": "Validé client",
      "color": "greenDark1"
     },

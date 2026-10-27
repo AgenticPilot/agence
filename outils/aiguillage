@@ -3,8 +3,9 @@
 # (le Cadreur d'ordinaire), l'aiguillage clone ou met à jour le dépôt du client, régénère sa carte (carte-depot), crée la tâche
 # dans le projet du client du Paperclip de l'agence, l'assigne à cet agent et écrit son adresse dans le champ « Tâche Paperclip ». Il recopie
 # ensuite en commentaire du ticket chaque changement d'état de la tâche (jamais le statut Teable, qui reste à Humain), puis relève
-# les temps des agents (temps-agents), recalcule le temps passé des tickets, et fait le brouillon de facture d'un ticket passé en
-# « Validé client » ou « Fait » (forfait : depuis son devis ; réel : depuis ses temps ; interne : une ligne au Journal).
+# les temps des agents (temps-agents), recalcule le temps passé des tickets, fait le brouillon d'acompte d'un ticket passé en
+# « Itération validée » (et lance l'itération suivante), et le brouillon de facture d'un ticket passé en « Validé client » ou « Fait »
+# (forfait : solde depuis son devis, acomptes déduits ; réel : depuis ses temps ; interne : une ligne au Journal).
 #   aiguillage                 un passage (ce que lance le minuteur, toutes les minutes)
 #   aiguillage --essai         un passage sans rien écrire : dit ce qui serait fait
 #   aiguillage --installer     installe et démarre le minuteur systemd utilisateur (aiguillage.timer)
@@ -315,6 +316,43 @@ while IFS=$'\t' read -r n _reste; do
   fi
   noter "#$n : devis $mot → $cible${tache:+, $tache prévenue}"
 done < <("$TICKET" liste --statut "Devis à valider")
+
+# 2 quater. Itération validée par Humain (projet au forfait livré en itérations, lots « k.x » de la fiche) : brouillon de facture
+#        d'acompte de l'itération (facture acompte), lien en commentaire et ligne au Journal, ticket repassé « En cours », tâche
+#        Paperclip confiée au premier exécutant de l'itération suivante et réveillée par un seul appel. Ni « Fait », ni tâche
+#        « done » : seul « Validé client », en fin de projet, clôt le ticket et fait la facture de solde. Un échec est signalé une
+#        fois au ticket, le statut reste, Humain corrige.
+while IFS=$'\t' read -r n _reste; do
+  [ -n "$n" ] || continue
+  if [ -n "$ESSAI" ]; then noter "[essai] #$n itération validée → acompte, En cours, tâche à l'itération suivante"; continue; fi
+  f=$(champs "$n")
+  sortie=$("$ICI/facture" acompte "$n" 2>&1)
+  adresse=$(sed -n 's/^à relire et valider par Humain : //p' <<< "$sortie")
+  if [ -z "$adresse" ]; then
+    motif=$(tail -1 <<< "$sortie")
+    [ "$(jq -r --arg k "acompte-$n" '.[$k] // ""' "$ETATS")" = "$motif" ] && continue
+    "$TICKET" commenter "$n" "[Aiguillage] itération validée, acompte non créé : $motif" >/dev/null
+    jq --arg k "acompte-$n" --arg m "$motif" '.[$k] = $m' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS"
+    noter "#$n itération validée, acompte non créé : $motif"; continue
+  fi
+  jq --arg k "acompte-$n" 'del(.[$k])' "$ETATS" > "$ETATS.tmp" && mv "$ETATS.tmp" "$ETATS"
+  k=$(sed -n 's/^itération \([0-9]*\) du ticket.*/\1/p' <<< "$sortie")
+  "$TICKET" commenter "$n" "[Aiguillage] itération $k validée : acompte brouillon à relire : $adresse ($(head -1 <<< "$sortie"))" >/dev/null
+  "$TICKET" journal "$n" "$(date '+%F %H:%M') · itération $k validée · $(head -1 <<< "$sortie")" >/dev/null
+  "$TICKET" statut "$n" "En cours" >/dev/null
+  # Premier exécutant de l'itération suivante : premier lot « k+1.x » de la section 8 de la fiche (copie du ticket)
+  executant=$(jq -r '.Cadrage // ""' <<< "$f" | awk -F'|' -v s="$((k + 1))" '$2 ~ "^[ *]*" s "\\.[0-9]" {gsub(/^ +| +$/, "", $3); print $3; exit}')
+  agent=$(jq -r --arg e "$executant" '[.[] | select(.status != "terminated") | select(.name as $a | $e == $a or ($e | contains($a)))][0] | .id // empty' <<< "$AGENTS")
+  tache=$(jq -r '.["Tâche Paperclip"] // "" | split("/") | last' <<< "$f")
+  if [ -n "$tache" ] && [ -n "$agent" ]; then
+    msg="Itération $k validée par Humain, son acompte est facturé. Passez à l’itération $((k + 1)) : lots $((k + 1)).x de la fiche de cadrage (section 8, relais de la section 13), sur une branche neuve depuis main à jour. La tâche reste ouverte : seul « Validé client », en fin de projet, la clôt."
+    curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' "$API/issues/$tache" \
+      -d "$(jq -nc --arg a "$agent" --arg c "$msg" '{assigneeAgentId: $a, status: "todo", comment: $c}')" \
+      && noter "#$n itération $k validée → acompte, En cours, $tache à $executant (itération $((k + 1)))"
+  else
+    noter "#$n itération $k validée → acompte, En cours ; pas d'itération $((k + 1)) à lancer${executant:+ (exécutant $executant sans agent)} : « Validé client » pour le solde"
+  fi
+done < <("$TICKET" liste --statut "Itération validée")
 
 # 3. Temps des agents : chaque run terminé devient un temps Kimai exact (coût API + marge), puis temps passé des tickets
 if [ -n "$ESSAI" ]; then "$ICI/temps-agents" --essai
