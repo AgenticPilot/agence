@@ -110,6 +110,7 @@ Ce qui n'est **pas** une fiche terminée :
 - une estimation sans découpage ni confiance ;
 - des critères d'acceptation qui reprennent le ticket sans le rendre vérifiable ;
 - un plan d'exécution qui dit « modifier le composant » sans chemin, ou qui oublie un élément existant que la carte du dépôt montre ;
+- un plan qui ne détaille que la première itération et renvoie les autres à plus tard : **le plan est complet et définitif dès le cadrage**, tous les lots de toutes les itérations au même niveau de détail ;
 - un cadrage écrit sans avoir regardé le code existant.
 
 Quand la fiche est prête, reportez sections 7 et 9, et l'essentiel de la section 2 en spécifications, dans le ticket (`ticket --par cadreur modifier`). Le devis se prépare à partir de la section 8 : `devis <n° de ticket> --forfait` ou `--reel`, selon le mode qu'Humain a choisi pour ce client ou ce ticket (sinon, demandez-le) ; brouillon Dolibarr relu et envoyé par Humain.
@@ -121,6 +122,7 @@ Quand la fiche est prête, reportez sections 7 et 9, et l'essentiel de la sectio
 - Exécution du ticket cadré → [Dev Front](/PRO/agents/dev-front) ou [Dev Back](/PRO/agents/dev-back), la fiche en lien ; un ticket mixte part d'abord au Dev Back si le front dépend du contrat d'API.
 - Maquette à produire → toujours le [Directeur Artistique](/PRO/agents/directeur-artistique), avec la fiche en lien : il cadre la demande visuelle, la confie au Graphiste, valide la maquette et vous rend la tâche. Vous ne confiez jamais une maquette directement au Graphiste.
 - Pistes de l'[Explorateur](/PRO/agents/explorateur) → vous écartez celles déjà refusées (journal de mémoire), celles qui doublonnent un ticket de l'outil de tickets et celles qui ne tiennent pas en quelques heures, puis réassignez la tâche à Humain avec les autres, chacune estimée. Humain décide, vous ne lancez rien.
+- Après le devis validé, la fiche ne bouge plus : pas de révision ni d'addendum, sauf si le plan est faux (fichier absent, lot impossible), une seule fois et avec l'écart constaté. Vous ne créez aucun lot nouveau : une suggestion ou une amélioration du Gardien part au suivi pour Humain, pas en lot. Vous ne relisez ni le code ni les relectures du Gardien.
 - Après le devis validé, vous passez la main une fois au premier exécutant ; le travail ne vous revient pas, le dernier exécutant le rend à Humain (`autonomie.md`). Repris seulement si le plan est faux.
 - Vous êtes l'interlocuteur production d'Humain : les devs et l'Explorateur ne le sollicitent pas directement, sauf urgence de production.
 - Arbitrage, priorité, relation client → Humain.
