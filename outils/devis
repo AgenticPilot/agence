@@ -4,6 +4,7 @@
   devis <n° de ticket> --forfait  devis au forfait : le montant fait foi, le ticket se facture au devis (facture devis N)
   devis <n° de ticket> --reel     devis estimatif : le ticket se facture au temps passé (facture brouillon)
   devis <n° de ticket> … --essai  affiche les lignes sans rien créer
+  devis <n° de ticket> --iterations  part de chaque itération dans le devis lié au ticket (JSON), lue par facture acompte
 
 La fiche est le document « fiche-de-cadrage » de la tâche Paperclip du ticket (champ « Tâche Paperclip »). Sa section 8 porte
 un tableau | Lot | Exécutant | Heures | Confiance |. Chaque lot donne une ligne : heures (majorées de la marge de sa confiance au
@@ -69,9 +70,10 @@ def arrondi(x):
     return float(Decimal(str(x)).quantize(Decimal("0.01"), ROUND_HALF_UP))
 
 
-args = [a for a in sys.argv[1:] if a not in ("--essai", "--forfait", "--reel")]
-if len(args) != 1 or not args[0].isdigit() or MODE is None:
-    erreur("usage : devis <n° de ticket> --forfait|--reel [--essai]")
+ITERATIONS = "--iterations" in sys.argv
+args = [a for a in sys.argv[1:] if a not in ("--essai", "--forfait", "--reel", "--iterations")]
+if len(args) != 1 or not args[0].isdigit() or (MODE is None and not ITERATIONS):
+    erreur("usage : devis <n° de ticket> --forfait|--reel [--essai], ou devis <n° de ticket> --iterations")
 numero = args[0]
 
 # Ticket : client et tâche Paperclip
@@ -82,8 +84,12 @@ champs = {k: str(v) for k, v in json.loads(voir.stdout).items()}
 client, tache = champs.get("Client", ""), champs.get("Tâche Paperclip", "")
 if not tache:
     erreur(f"ticket {numero} sans tâche Paperclip : pas de fiche de cadrage à lire")
-fiche = appel(f"{PAPERCLIP}/issues/{tache.rstrip('/').split('/')[-1]}/documents/fiche-de-cadrage")
-texte = fiche.get("body") or fiche.get("latestBody") or ""
+try:
+    with urllib.request.urlopen(f"{PAPERCLIP}/issues/{tache.rstrip('/').split('/')[-1]}/documents/fiche-de-cadrage", timeout=30) as r:
+        fiche = json.loads(r.read() or b"{}")
+    texte = fiche.get("body") or fiche.get("latestBody") or ""
+except urllib.error.HTTPError:   # tâche de suite (fil trop long) : sans documents, la copie de la fiche dans le ticket fait foi
+    texte = champs.get("Cadrage", "")
 
 # Section 8 : tableau des lots
 section = re.search(r"^#+\s*8\.?[^\n]*\n(.*?)(?=^#+\s*9\.?|\Z)", texte, re.S | re.M)
@@ -108,6 +114,52 @@ for ligne in (ICI / "donnees/devis.conf").read_text().splitlines():
     elif champs_conf[:1] == ["executant"]:
         executants[champs_conf[1].lower()] = (champs_conf[2], champs_conf[3])
         noms_executants[champs_conf[1].lower()] = champs_conf[1]
+
+
+def nom_executant(lot):
+    """Exécutant de devis.conf qui porte le lot (« Dev Back + Humain » : le premier reconnu), None s'il n'y en a pas."""
+    e = lot["executant"].lower()
+    connu = e if e in executants else next((x for x in executants if x in e), None)
+    return noms_executants[connu] if connu else None
+
+
+def parts_iterations(taux):
+    """Part de chaque itération dans le devis, pour les acomptes : valeur de ses lots « k.x » (heures, marge de risque comprise au
+    forfait, × prix horaire de l'exécutant) rapportée à la valeur de tous les lots d'itération. Les lots communs (0.x) et les
+    forfaits fixes (cadrage, pilotage, relecture, recette automatisée) se répartissent ainsi au prorata. {} sans itérations."""
+    valeurs = {}
+    for lot in lots:
+        m, executant = re.match(r"^\**\s*(\d+)\.\d+", lot["lot"]), nom_executant(lot)
+        if not m or int(m.group(1)) == 0 or executant not in taux:
+            continue
+        marge = 0 if executant == "Humain" or MODE != "Forfait" else marges.get((lot["confiance"].split() or [""])[0], marges.get("basse", 50))
+        valeurs[int(m.group(1))] = valeurs.get(int(m.group(1)), 0) + lot["heures"] * (1 + marge / 100) * taux[executant]
+    total = sum(valeurs.values())
+    if not total:
+        return {}
+    parts = {str(k): round(v / total, 4) for k, v in sorted(valeurs.items())}
+    parts[max(parts, key=int)] = round(1 - sum(p for k, p in parts.items() if k != max(parts, key=int)), 4)   # somme exacte à 1
+    return parts
+
+
+if ITERATIONS:   # devis déjà fait : parts recalculées avec les prix horaires de son calcul (note privée), pas ceux d'aujourd'hui
+    lie = re.search(r"[?&]id=(\d+)", champs.get("Devis", "") or "")
+    if not lie:
+        erreur(f"ticket {numero} sans devis lié")
+    devis_lie = doli(f"proposals/{lie.group(1)}")
+    note = devis_lie.get("note_private") or ""
+    lu = re.search(r"Calcul : (\{.*\})", note)
+    if not lu:
+        erreur(f"devis {devis_lie['ref']} sans calcul en note privée : parts des itérations impossibles")
+    calcul_lu = json.loads(lu.group(1))
+    MODE = "Forfait" if f"Ticket #{numero} (forfait)" in note else "Réel"
+    if "iterations" not in calcul_lu:
+        calcul_lu["iterations"] = parts_iterations({**{e: v["taux"] for e, v in calcul_lu.get("executants", {}).items()},
+                                                    "Humain": calcul_lu["pilotage"][1]})
+    print(json.dumps({"devis": devis_lie["ref"], "id": int(devis_lie["id"]), "statut": int(devis_lie["statut"]),
+                      "total_ht": arrondi(float(devis_lie["total_ht"])), "forfait": MODE == "Forfait",
+                      "iterations": calcul_lu["iterations"]}, ensure_ascii=False))
+    sys.exit(0)
 agents = yaml.safe_load((ICI / "services/paperclip/.paperclip.yaml").read_text())["agents"]
 UTILISATEURS = {"contr-leur-visuel": "controleur-visuel"}
 debut = __import__("datetime").date.today() - __import__("datetime").timedelta(days=60)
@@ -207,6 +259,7 @@ def propre(texte, limite=140):
 # pilotage = minimum + ses lots de la fiche + une part par question posée ; relecture = minimum + une part par lot d'agent ; plafonnés
 nb_questions = len(set(re.findall(r"^\|\s*\*{0,2}Q(\d+)", texte, re.M)))
 nb_lots_agents = sum(len(g["lots"]) for e, g in groupes.items() if e != "Humain")
+iterations = parts_iterations({e: g["taux"] for e, g in groupes.items()})
 lots_humain = groupes.pop("Humain", {"lots": [], "heures": 0.0})
 pilotage = arrondi(min(pilotage_min + lots_humain["heures"] + nb_questions * tarifs.get("pilotage-par-question", 0.1),
                        tarifs.get("pilotage-maximal", 2)))
@@ -218,6 +271,8 @@ METIERS = {"Dev Front": "Développement front", "Dev Back": "Développement back
            "Contrôleur Visuel": "Contrôle visuel des écrans", "Cadreur": "Cadrage"}
 demande = propre(champs.get("Description", ""), 1200)
 lignes, risque, calcul = [], [], {"pilotage": [pilotage, taux_relecture], "relecture": [relecture, taux_relecture], "executants": {}}
+if iterations:
+    calcul["iterations"] = iterations
 # Cadrage : travail du Cadreur déjà fait sur le ticket (ses runs relevés, coût API + marge), forfait d'agent d'au moins agent-minimal heures
 taux_cadrage = cadrage_fait[0] / cadrage_fait[1] if cadrage_fait[1] else prix_horaire("cadreur")[0] or 0
 heures_cadrage = arrondi(max(cadrage_fait[1], agent_min))
