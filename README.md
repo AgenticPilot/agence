@@ -69,6 +69,10 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`code-server`](services/code-server/) | VS Code dans le navigateur | 8070 | [code-server](docs/services/code-server.md) |
 | [`storybook`](services/storybook/) | composants de boilerplates-ui, la bibliothèque commune des sites | 6016 | [Storybook](docs/services/storybook.md) |
 | [`matomo`](services/matomo/) | mesure d'audience des sites des clients, comme Google Analytics | 8030 | [Matomo](docs/services/matomo.md) |
+| [`n8n`](services/n8n/) | flux automatisés entre les outils, comme Zapier | 5678 | [n8n](docs/services/n8n.md) |
+| [`onyx`](services/onyx/) | assistant branché sur les sources de l'agence, recherche RAG | 8050 | [Onyx](docs/services/onyx.md) |
+| [`laya`](services/laya/) | décisions typées sur un texte (tri, routage), API seule | 8060 | [Laya](docs/services/laya.md) |
+| [`ia-locale`](services/ia-locale/) | discussion avec les modèles locaux (Ollama, LM Studio) | 8093 | [Open WebUI](docs/services/open-webui.md) |
 
 Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accueil, groupe, sous-groupe et rang, identifiant du compte, lu par `install.sh`, et par la page d'accueil, le navigateur « Agence » et `coffre-outils` du dépôt installation), `preparer.sh` (dossiers et secrets), au besoin `compte.sh` (compte et réglages de premier démarrage) et `apres.sh` (après chaque démarrage).
 

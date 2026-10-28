@@ -6,7 +6,7 @@ NOM_MACHINE=localhost                   # nom sur le réseau Tailscale (nom comp
 # COURRIEL=admin@outils.local             # adresse des comptes administrateur créés d'office (fictive, lue dans Mailpit)
 # INSCRIPTIONS=non                        # Penpot : non ferme les inscriptions (les comptes sont créés d'office)
 # Services lancés (par défaut : tous ceux de services/). Paperclip à part tant qu'un autre Paperclip porte l'organisation.
-# AGENCE_SERVICES="code-server dolibarr forgejo glitchtip kimai mailpit matomo mattermost penpot teable"
+# AGENCE_SERVICES="code-server dolibarr forgejo glitchtip kimai ia-locale laya mailpit matomo mattermost n8n onyx penpot teable"
 # Agents : un compte et des jetons chacun dans Kimai, Forgejo et Mattermost (outils/jetons)
 # AGENTS_OUTILS="cadreur dev-front dev-back gardien controleur-visuel explorateur graphiste"
 # Forgejo : compte GitHub dont les dépôts modèles publics sont copiés, et dépôts à copier en miroir (privés : jeton requis)

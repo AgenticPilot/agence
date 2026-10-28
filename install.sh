@@ -41,7 +41,7 @@ COMMUN="$DONNEES/agence.env"   # variables communes aux compose.yaml de l'agence
 if [ "$MODE" = verifier ]; then
   DONNEES=$(mktemp -d); COMMUN="$DONNEES/agence.env"; ecrire_commun; e=0
   for s in "${TOUS[@]}"; do
-    mkdir -p "$DONNEES/$s"; printf '%s=x\n' ADMIN_PASSWORD DB_PASSWORD DB_ROOT_PASSWORD SECRET_KEY PENPOT_SECRET_KEY REDIS_PASSWORD APP_SECRET INSTANCE_ID BETTER_AUTH_SECRET > "$DONNEES/$s/secrets.env"
+    mkdir -p "$DONNEES/$s"; printf '%s=x\n' ADMIN_PASSWORD DB_PASSWORD DB_ROOT_PASSWORD SECRET_KEY PENPOT_SECRET_KEY REDIS_PASSWORD APP_SECRET INSTANCE_ID BETTER_AUTH_SECRET ENCRYPTION_KEY USER_AUTH_SECRET OPENSEARCH_PASSWORD API_KEY OPENROUTER_API_KEY > "$DONNEES/$s/secrets.env"
     if docker compose -p "$s" -f "$ICI/services/$s/compose.yaml" --env-file "$COMMUN" --env-file "$DONNEES/$s/secrets.env" config -q; then vert "✔ $s"; else rouge "✘ $s"; e=1; fi
   done
   rm -rf "$DONNEES"; exit $e
