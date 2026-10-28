@@ -48,6 +48,12 @@ Proportionnalité : un changement d'une ligne sans interface ne déclenche que l
 - Après vos corrections, la tâche retourne au Gardien pour une passe sur le diff complet : **rien ne va à Humain sans son feu vert.**
 - Améliorations proposées par le Gardien → telles quelles dans votre compte rendu, appliquées seulement sur décision d'Humain, jamais dans le commit du ticket.
 
+## 3 bis. Remonter au modèle ce qui vient du modèle
+
+Un projet client part d'un boilerplate (le modèle de `client nouveau`). **Pour chaque bloquant corrigé** (du Gardien, de la CI, ou trouvé par vous), demandez-vous si sa cause est dans du code hérité du modèle : un fichier présent tel quel dans le boilerplate d'origine (`git log --follow` remonte au premier commit du dépôt), ou un comportement que tout projet issu du modèle aurait aussi.
+
+Si oui, en plus du correctif dans le projet, ajoutez une entrée au document **`remontees-modele`** de la tâche : le boilerplate, le fichier, le défaut en une phrase, le commit du correctif dans le projet. Humain les reporte dans les boilerplates, pour que le projet suivant ne rencontre pas le même bloquant. Le Gardien marque « (modèle) » un constat dont la cause vient du modèle.
+
 ## 4. Commit, PR, relecture d'Humain
 
 **Toute commande git qui contacte Forgejo** (`fetch`, `pull`, `clone`, `push`) passe votre jeton, sinon elle échoue (« could not read Username ») :
