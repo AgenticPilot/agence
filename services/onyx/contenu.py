@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """Contenu d'Onyx, relançable : ce qui existe déjà (même nom) est laissé tel quel.
 
-- fournisseur LLM « Ollama » (modèles locaux, par le relais passerelle-ollama) et modèle par défaut
-- sources indexées : textes officiels, fiches de révision, documentation de l'agence (Markdown seulement), une par ensemble de documents
-- agents : Référent accessibilité, Guide de l'agence, Coach de révision
+- fournisseur LLM « Ollama » (modèles locaux seulement, contexte plafonné, par le relais passerelle-ollama) et modèle par défaut ;
+  relancé, il remet la liste des modèles et leur contexte à jour
+- interface en français par défaut (réglage de l'espace, chaque compte peut en changer)
+- moteur de recherche web « SearXNG » (dépôt installation, par le relais passerelle-searxng), activé
+- sources indexées : textes officiels, fiches de révision, documentation de l'agence, environnement de dev (dépôt installation),
+  Markdown seulement, une par ensemble de documents
+- agents : Référent accessibilité, Guide de l'agence, Coach de révision, Guide de l'environnement
 
-Usage : python3 services/onyx/contenu.py [modèle par défaut, ministral-3:8b sinon]
+Usage : python3 services/onyx/contenu.py [--actualiser] [modèle par défaut, qwen3.5:4b sinon]
+  --actualiser   renvoie les fichiers des sources déjà indexées et relance leur indexation (après une modification de la doc ;
+                 un fichier supprimé reste dans l'index)
 Compte : COURRIEL de ~/services/agence.env (.local remplacé par .example.com), mot de passe ADMIN_PASSWORD de ~/services/onyx/secrets.env.
 """
 import http.cookiejar
@@ -21,7 +27,14 @@ from pathlib import Path
 
 API = "http://127.0.0.1:8050/api"
 OLLAMA = "http://10.204.0.1:11434"   # passerelle du réseau d'Onyx, voir compose.yaml
-MODELE = sys.argv[1] if len(sys.argv) > 1 else "ministral-3:8b"
+SEARXNG = "http://10.204.0.1:8888"
+ACTUALISER = "--actualiser" in sys.argv[1:]
+# Petit modèle par défaut : tient entier dans les 6 Go de mémoire graphique, environ 60 tokens/s
+MODELE = next((a for a in sys.argv[1:] if not a.startswith("--")), "qwen3.5:4b")
+# Onyx envoie à Ollama la taille de contexte déclarée du modèle (num_ctx) : celle d'origine (jusqu'à 262 144 tokens pour
+# Ministral et Qwen 3.5) fait réserver plus de 12 Go de RAM et la machine tue Ollama. 8192 : contexte par défaut du service ollama
+# (installation, logiciels/ia/ollama/reglages.conf), qui ménage le GPU portable.
+CONTEXTE = 8192
 MAISON = Path.home()
 AGENCE = Path(__file__).resolve().parents[2]
 
@@ -33,6 +46,12 @@ SOURCES = [
      MAISON / "Documents/dev/revisions", ["**/*.md"]),
     ("Agence", "Fonctionnement de l'agence : services, commandes des agents, organisation Paperclip, skills et règles",
      AGENCE, ["README.md", "docs/**/*.md", "services/*/README.md", "services/paperclip/skills/**/*.md", "services/paperclip/regles/**/*.md"]),
+    # Sans serveur/paperclip-perso (agents et routines personnels) ni loisirs
+    ("Environnement de dev", "Installation et réglages du poste : logiciels, outils de développement, IA locale, services auto-hébergés, "
+     "scripts maison, réseau, commandes et dépannage", MAISON / "Documents/dev/installation",
+     ["README.md", "install-*.md", "scripts/*.md", "serveur/README.md", "logiciels/*.md", "logiciels/developpement/**/*.md",
+      "logiciels/ia/**/*.md", "logiciels/systeme/**/*.md", "logiciels/scripts-maison/**/*.md", "logiciels/auto-heberge/**/*.md",
+      "logiciels/reseau-et-synchro/**/*.md"]),
 ]
 
 AGENTS = [
@@ -82,6 +101,24 @@ AGENTS = [
             ("Sécurité web", "QCM sur l'OWASP ASVS et les failles courantes"),
         ],
     },
+    {
+        "name": "Guide de l'environnement",
+        "description": "Récapitule l'environnement de dev : logiciels, services, commandes utiles et dépannage, d'après la doc des dépôts.",
+        "sources": ["Environnement de dev", "Agence"],
+        "system_prompt": (
+            "Tu es le guide de l'environnement de développement de cette machine : logiciels installés, services auto-hébergés et de "
+            "l'agence, ports, commandes, sauvegardes, IA locale. Tu réponds en français, court, à partir des seuls documents trouvés par la "
+            "recherche, et tu cites le fichier (chemin) de chaque réponse. Une commande se donne dans un bloc de code, prête à copier. "
+            "Pour un problème, tu réponds dans l'ordre : symptôme, cause probable, commande de vérification, correctif. Si la "
+            "documentation ne couvre pas le cas, dis-le au lieu d'inventer."
+        ),
+        "starters": [
+            ("Récapitulatif", "Récapitule mon environnement de dev : outils, services avec leurs ports, et où sont les données."),
+            ("Commandes utiles", "Quelles sont les commandes utiles au quotidien (installer, arrêter, relancer, état, sauvegarde) ?"),
+            ("Dépannage", "Un service de l'agence ne répond plus : comment je diagnostique et je le relance ?"),
+            ("Réinstaller", "Comment réinstaller entièrement la machine depuis les dépôts ?"),
+        ],
+    },
 ]
 
 
@@ -114,20 +151,43 @@ def connexion():
 
 
 def fournisseur():
-    if any(p["name"] == "Ollama" for p in appel("GET", "/admin/llm/provider")["providers"]):
-        return print("Ollama : déjà configuré")
+    """Crée le fournisseur Ollama, ou remet à jour ses modèles (contexte plafonné, modèles cloud payants écartés)."""
+    existant = next((p for p in appel("GET", "/admin/llm/provider")["providers"] if p["name"] == "Ollama"), None)
     try:
         modeles = appel("POST", "/admin/llm/ollama/available-models", {"api_base": OLLAMA})
     except SystemExit as e:
         return print(f"Ollama injoignable depuis Onyx (pare-feu ? voir services/onyx/apres.sh) : {e}")
-    configs = [{"name": m["name"], "is_visible": True, "display_name": m["display_name"], "max_input_tokens": m["max_input_tokens"],
-                "supports_image_input": m["supports_image_input"]} for m in modeles if not m["name"].endswith(":cloud")]
-    vue = appel("PUT", "/admin/llm/provider?is_creation=true",
-                {"name": "Ollama", "provider": "ollama_chat", "api_base": OLLAMA, "is_public": True, "model_configurations": configs})
+    configs = [{"name": m["name"], "is_visible": True, "display_name": m["display_name"],
+                "max_input_tokens": min(m["max_input_tokens"] or CONTEXTE, CONTEXTE), "supports_image_input": m["supports_image_input"]}
+               for m in modeles if "cloud" not in m["name"].split(":")[-1]]
+    corps = {"name": "Ollama", "provider": "ollama_chat", "api_base": OLLAMA, "is_public": True, "model_configurations": configs}
+    if existant:
+        vue = appel("PUT", "/admin/llm/provider", {**corps, "id": existant["id"]})
+    else:
+        vue = appel("PUT", "/admin/llm/provider?is_creation=true", corps)
     noms = [c["name"] for c in configs]
     choisi = MODELE if MODELE in noms else noms[0]
     appel("POST", "/admin/llm/default", {"provider_id": vue["id"], "model_name": choisi})
-    print(f"Ollama : {len(noms)} modèles, par défaut {choisi}")
+    print(f"Ollama : {len(noms)} modèles locaux, par défaut {choisi}, contexte plafonné à {CONTEXTE} tokens")
+
+
+def langue():
+    reglages = appel("GET", "/settings")
+    if reglages.get("default_language") == "fr":
+        return print("Langue : déjà en français")
+    appel("PATCH", "/admin/settings", {**reglages, "default_language": "fr"})
+    print("Langue : interface en français par défaut")
+
+
+def recherche_web():
+    if any(p["name"] == "SearXNG" for p in appel("GET", "/admin/web-search/search-providers")):
+        return print("SearXNG : déjà configuré")
+    try:
+        appel("POST", "/admin/web-search/search-providers",
+              {"name": "SearXNG", "provider_type": "searxng", "config": {"searxng_base_url": SEARXNG}, "activate": True})
+        print("SearXNG : moteur de recherche web activé")
+    except SystemExit as e:
+        print(f"SearXNG injoignable depuis Onyx (pare-feu, ou format JSON fermé ? voir services/onyx/apres.sh) : {e}")
 
 
 def zip_source(dossier, motifs):
@@ -146,12 +206,29 @@ def envoyer(nom_fichier, contenu):
     return appel("POST", "/manage/admin/connector/file/upload?unzip=true", corps, f"multipart/form-data; boundary={limite}")
 
 
+def actualiser(connecteur, dossier, motifs):
+    """Renvoie les fichiers d'une source déjà indexée, puis relance son indexation depuis le début."""
+    contenu, n = zip_source(dossier, motifs)
+    envoi = envoyer(f"{connecteur['name']}.zip", contenu)
+    appel("PATCH", f"/manage/admin/connector/{connecteur['id']}", {
+        "name": connecteur["name"], "source": "file", "input_type": "load_state", "access_type": "public",
+        "refresh_freq": None, "prune_freq": None,
+        "connector_specific_config": {"file_locations": envoi["file_paths"], "file_names": envoi["file_names"],
+                                      "zip_metadata_file_id": envoi["zip_metadata_file_id"]}})
+    appel("POST", "/manage/admin/connector/run-once", {"connector_id": connecteur["id"], "from_beginning": True})
+    print(f"{connecteur['name']} : {n} fichiers renvoyés, indexation relancée")
+
+
 def sources():
-    existants = {c["name"] for c in appel("GET", "/manage/admin/connector") or []}
+    connecteurs = {c["name"]: c for c in appel("GET", "/manage/admin/connector") or []}
+    existants = set(connecteurs)
     ensembles = {e["name"]: e["id"] for e in appel("GET", "/manage/document-set") or []}
     for nom, description, dossier, motifs in SOURCES:
         if nom in ensembles:
-            print(f"{nom} : déjà indexé")
+            if ACTUALISER and nom in connecteurs and dossier.is_dir():
+                actualiser(connecteurs[nom], dossier, motifs)
+            else:
+                print(f"{nom} : déjà indexé")
             continue
         if not dossier.is_dir():
             print(f"{nom} : {dossier} absent, ignoré")
@@ -187,5 +264,7 @@ def agents(ensembles):
 
 
 connexion()
+langue()
 fournisseur()
+recherche_web()
 agents(sources())

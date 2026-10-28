@@ -12,6 +12,9 @@ x-env: &env
   AUTH_TYPE: basic
   USER_AUTH_SECRET: "${USER_AUTH_SECRET}"
   WEB_DOMAIN: "http://${NOM}:8050"
+  # Modèles locaux : Ollama traite une requête à la fois, et la recherche lance plusieurs appels en parallèle (extension de la
+  # requête, filtre de date) ; 60 s par défaut ne suffisent pas
+  LLM_SOCKET_READ_TIMEOUT: "300"
   POSTGRES_HOST: relational_db
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: "${DB_PASSWORD}"
@@ -112,6 +115,14 @@ services:
     mem_limit: 32M
     command: TCP-LISTEN:11434,bind=10.204.0.1,fork,reuseaddr TCP:127.0.0.1:11434
     depends_on: [cache]   # démarré après la création du réseau d'Onyx, dont il écoute la passerelle
+  # Même relais pour SearXNG (dépôt installation, 127.0.0.1:8888), moteur de recherche web d'Onyx
+  passerelle-searxng:
+    image: alpine/socat:1.8.1.1
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 32M
+    command: TCP-LISTEN:8888,bind=10.204.0.1,fork,reuseaddr TCP:127.0.0.1:8888
+    depends_on: [cache]
   nginx:
     image: nginx:1.25.5-alpine
     restart: unless-stopped
