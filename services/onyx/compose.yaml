@@ -13,8 +13,8 @@ x-env: &env
   USER_AUTH_SECRET: "${USER_AUTH_SECRET}"
   WEB_DOMAIN: "http://${NOM}:8050"
   # Modèles locaux : Ollama traite une requête à la fois, et la recherche lance plusieurs appels en parallèle (extension de la
-  # requête, filtre de date) ; 60 s par défaut ne suffisent pas
-  LLM_SOCKET_READ_TIMEOUT: "300"
+  # requête) ; 60 s par défaut ne suffisent pas, et qwen3.5:9b tourne en partie sur le processeur
+  LLM_SOCKET_READ_TIMEOUT: "600"
   POSTGRES_HOST: relational_db
   POSTGRES_USER: postgres
   POSTGRES_PASSWORD: "${DB_PASSWORD}"

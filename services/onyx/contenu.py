@@ -3,7 +3,7 @@
 
 - fournisseur LLM « Ollama » (modèles locaux seulement, contexte plafonné, par le relais passerelle-ollama) et modèle par défaut ;
   relancé, il remet la liste des modèles et leur contexte à jour
-- interface en français par défaut (réglage de l'espace, chaque compte peut en changer)
+- interface en français par défaut (réglage de l'espace, chaque compte peut en changer), sans détection automatique des filtres de recherche
 - moteur de recherche web « SearXNG » (dépôt installation, par le relais passerelle-searxng), activé
 - sources indexées : textes officiels, fiches de révision, documentation de l'agence, environnement de dev (dépôt installation),
   Markdown seulement, une par ensemble de documents
@@ -173,12 +173,15 @@ def fournisseur():
     print(f"Ollama : {len(noms)} modèles locaux, par défaut {choisi}, contexte plafonné à {CONTEXTE} tokens ({CONTEXTE_DEFAUT} pour {choisi})")
 
 
-def langue():
-    reglages = appel("GET", "/settings")
-    if reglages.get("default_language") == "fr":
-        return print("Langue : déjà en français")
-    appel("PATCH", "/admin/settings", {**reglages, "default_language": "fr"})
-    print("Langue : interface en français par défaut")
+def reglages():
+    """Interface en français ; sans détection automatique des filtres de recherche (source, période), qui ajoute deux appels
+    au modèle à chaque recherche : avec un modèle local, une requête à la fois, la recherche dépassait le délai."""
+    actuels = appel("GET", "/settings")
+    voulus = {"default_language": "fr", "auto_detect_search_filters": False}
+    if all(actuels.get(c) == v for c, v in voulus.items()):
+        return print("Réglages : déjà en français, sans détection des filtres")
+    appel("PATCH", "/admin/settings", {**actuels, **voulus})
+    print("Réglages : interface en français, détection des filtres de recherche coupée")
 
 
 def recherche_web():
@@ -266,7 +269,7 @@ def agents(ensembles):
 
 
 connexion()
-langue()
+reglages()
 fournisseur()
 recherche_web()
 agents(sources())
