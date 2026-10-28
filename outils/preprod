@@ -10,8 +10,10 @@
 
 Un dépôt client est vu au premier passage sans être déployé : sa préprod naît au premier push qui suit, ou par `deployer`.
 Préprod : le service web (ou php) du compose.yaml du dépôt, construit sous le projet preprod-<slug>, écoute sur 127.0.0.1,
-port public + 10000 ; Caddy le publie sur le port public (7101, 7102…) avec le mot de passe du compte preprod, puis
-tailscale serve sur le réseau Tailscale. Variables passées au site : son adresse, le DSN de son projet GlitchTip et son site
+port public + 10000 ; Caddy le publie sur le port public (7101, 7102…), puis tailscale serve sur le réseau Tailscale.
+Comptes : chaque préprod accepte son compte client (identifiant <slug>, mot de passe créé au premier déploiement, à donner
+au client pour sa recette) et le compte preprod de l'agence ; la liste des préprods (7100) n'accepte que le compte preprod.
+Mots de passe des clients : ~/services/preprod/comptes (rangés dans KeePassXC par coffre-outils du dépôt installation). Variables passées au site : son adresse, le DSN de son projet GlitchTip et son site
 Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
 Journal de construction : ~/.local/state/agence/preprods/<slug>.log ; états : preprods.json, à côté.
 """
@@ -114,10 +116,28 @@ def pret(interne):
     return False
 
 
-def caddy(slug, nom, port, interne):
+def compte(slug, nom, e):
+    """Compte client de la préprod, créé une fois : mot de passe dans ~/services/preprod/comptes (libellé, adresse,
+    identifiant, mot de passe, séparés par des tabulations, lu par coffre-outils), son hachage Caddy dans l'état."""
+    if e.get("hachage"):
+        return
+    mdp = secrets.token_urlsafe(18)
+    e["hachage"] = subprocess.run(["docker", "exec", CADDY, "caddy", "hash-password", "--plaintext", mdp],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+    comptes = DONNEES / "comptes"
+    lignes = [l for l in (comptes.read_text().splitlines() if comptes.exists() else []) if l.split("\t")[2:3] != [slug]]
+    comptes.touch(mode=0o600)
+    comptes.write_text("\n".join([*lignes, f"Préprod {nom}\thttp://{MACHINE}:{e['port']}\t{slug}\t{mdp}"]) + "\n")
+    noter(slug, f"compte client {slug} créé (mot de passe dans {comptes})")
+
+
+def caddy(slug, nom, port, interne, hachage=None):
     site = DONNEES / "sites" / f"{slug}.caddy"
     if port:
-        site.write_text(f"# {nom}\nhttp://:{port} {{\n\tbind 127.0.0.1\n\timport auth\n\treverse_proxy 127.0.0.1:{interne}\n}}\n")
+        # Compte preprod de l'agence (auth.caddy, écrit par preparer.sh) et compte du client
+        agence = next(l.strip() for l in (DONNEES / "auth.caddy").read_text().splitlines() if l.strip().startswith("preprod "))
+        site.write_text(f"# {nom}\nhttp://:{port} {{\n\tbind 127.0.0.1\n\tbasic_auth {{\n\t\t{agence}\n\t\t{slug} {hachage}\n\t}}\n"
+                        f"\treverse_proxy 127.0.0.1:{interne}\n}}\n")
     else:
         site.unlink(missing_ok=True)
     return lancer(["docker", "exec", CADDY, "caddy", "reload", "--config", "/etc/caddy/Caddyfile"])
@@ -242,7 +262,8 @@ def deployer(slug, nom, etats):
                     journal, env, clone) and pret(interne)
     e.update(sha=sha, etat="en ligne" if ok else "échec", date=f"{datetime.now():%d/%m %H:%M}")
     if ok:
-        caddy(slug, nom, port, interne)
+        compte(slug, nom, e)
+        caddy(slug, nom, port, interne, e["hachage"])
         lancer(["timeout", "20", "tailscale", "serve", "--bg", f"--http={port}", f"http://127.0.0.1:{port}"])
         marque_page(nom, port)
         # Image précédente, sans étiquette depuis la reconstruction
@@ -305,6 +326,11 @@ def main():
                             deployer(slug, nom, etats)
                     except SystemExit as erreur:   # dépôt vide, API qui refuse : les autres dépôts passent quand même
                         noter(slug, f"ignoré ({erreur})")
+                # Préprods en ligne d'avant les comptes clients : compte créé et site réécrit, sans reconstruction
+                for slug, e in etats.items():
+                    if e.get("etat") == "en ligne" and not e.get("hachage") and slug in clients:
+                        compte(slug, clients[slug], e)
+                        caddy(slug, clients[slug], e["port"], e["port"] + 10000, e["hachage"])
             elif args[0] == "deployer" and len(args) == 2 and args[1] in clients:
                 deployer(args[1], clients[args[1]], etats)
             elif args[0] == "arreter" and len(args) == 2:

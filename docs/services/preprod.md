@@ -4,7 +4,7 @@
 
 ## Ce que c'est
 
-Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des clients : une préprod par dépôt client de Forgejo, chacune sur son port, toutes derrière le même mot de passe. Les préprods sont construites et relancées par la commande [`preprod`](../outils/preprod.md), à chaque push sur la branche principale.
+Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des clients : une préprod par dépôt client de Forgejo, chacune sur son port, chacune protégée par son propre compte client. Les préprods sont construites et relancées par la commande [`preprod`](../outils/preprod.md), à chaque push sur la branche principale.
 
 ## Accès
 
@@ -13,7 +13,10 @@ Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des
 | La machine qui l'héberge | `http://localhost:7100` (liste des préprods), puis `7101`, `7102`… |
 | Les autres appareils (Tailscale) | `http://<nom>:7100`, puis `7101`, `7102`… |
 
-Compte : `preprod`, mot de passe `ADMIN_PASSWORD` de `~/services/preprod/secrets.env`, rangé dans KeePassXC par `coffre-outils`. C'est le compte à donner au client pour la recette.
+Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes outils ») :
+
+- **un compte par client** : identifiant `<slug>` (`cosidam`…), mot de passe créé au premier déploiement de sa préprod, dans `~/services/preprod/comptes`. C'est celui à donner au client pour sa recette : il n'ouvre que sa préprod, ni celles des autres clients ni la liste ;
+- **le compte de l'agence** : `preprod`, mot de passe `ADMIN_PASSWORD` de `~/services/preprod/secrets.env`. Il ouvre la liste et toutes les préprods ; la surveillance s'en sert pour ses sondes.
 
 ## Installé comment
 
@@ -21,7 +24,7 @@ Compte : `preprod`, mot de passe `ADMIN_PASSWORD` de `~/services/preprod/secrets
 
 ## Où sont les données
 
-`~/services/preprod` : mot de passe, sites, page de la liste. Les préprods elles-mêmes se reconstruisent depuis Forgejo : leurs images Docker (`preprod-<slug>:latest`) ne sont pas à sauvegarder.
+`~/services/preprod` : mot de passe de l'agence, comptes des clients (`comptes`), sites, page de la liste. Les préprods elles-mêmes se reconstruisent depuis Forgejo : leurs images Docker (`preprod-<slug>:latest`) ne sont pas à sauvegarder.
 
 ## Mettre à jour
 

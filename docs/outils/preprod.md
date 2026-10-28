@@ -19,7 +19,7 @@ Un dépôt vu pour la première fois n'est pas déployé : sa préprod naît au 
 1. Clone ou met à jour le dépôt dans `~/.cache/agence/preprods/<slug>`, au commit de la branche principale.
 2. Construit et lance le service `web` (ou `php`, modèle Symfony) de son `compose.yaml`, projet Docker `preprod-<slug>`, avec une surcharge : image `preprod-<slug>:latest`, port sur `127.0.0.1` seulement (port public + 10000), réseau Docker commun `preprod`.
 3. Passe au site son adresse (`http://<nom>:<port>`, variables de chaque modèle : `NEXT_PUBLIC_SITE_URL`, `NUXT_PUBLIC_SITE_URL`, `PUBLIC_SITE_URL`, `ORIGIN`…), le DSN de son projet GlitchTip et son site Matomo, environnement `preprod`.
-4. Attend que le site réponde, écrit son site Caddy (mot de passe du compte `preprod`), le publie sur Tailscale, ajoute la ligne « Recette (préprod) » à `marque-pages/<Client>.tsv`.
+4. Attend que le site réponde, crée au premier déploiement le compte du client (identifiant `<slug>`, mot de passe dans `~/services/preprod/comptes`), écrit son site Caddy (compte du client et compte `preprod` de l'agence), le publie sur Tailscale, ajoute la ligne « Recette (préprod) » à `marque-pages/<Client>.tsv`.
 5. Pose l'état sur le commit dans Forgejo (contexte « préprod » : en cours, en ligne, échec), met à jour la liste (`http://<nom>:7100`) et les sondes de la [surveillance](../services/surveillance.md).
 
 Ports : 7101, 7102… dans l'ordre des premiers déploiements, gardés ensuite. Journal de construction : `~/.local/state/agence/preprods/<slug>.log`. États : `~/.local/state/agence/preprods.json`.
