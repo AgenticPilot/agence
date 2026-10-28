@@ -3,7 +3,8 @@
 # Usage : bash install.sh                 tout : services, comptes, commandes, règles, jetons, données, organisation Paperclip
 #         bash install.sh kimai teable    seulement ces services (et leur compte)
 #         bash install.sh --verifier      valide chaque compose.yaml sans rien lancer
-#         bash install.sh --arreter s…    arrête ces services ; --demarrer s… les relance ; --etat : état de chaque service
+#         bash install.sh --arreter s…    arrête ces services ; --demarrer s… les relance (et attend qu'ils répondent) ;
+#                                         --etat : état de chaque service
 # Réglages : ~/.config/agence/agence.conf (modèle : agence.conf.exemple), créé au premier lancement. Le machine.conf du dépôt
 # installation est lu avant s'il existe (nom de la machine, dossier des données…), agence.conf a le dernier mot.
 # Relançable sans risque : un compte, un jeton ou une donnée qui existe est gardé.
@@ -12,7 +13,7 @@ ICI=$(cd "$(dirname "$0")" && pwd)
 CONF=~/.config/agence/agence.conf
 LIB="$ICI/lib"
 # shellcheck source=/dev/null
-for f in commun paperclip; do . "$LIB/$f.sh"; done
+for f in commun demande paperclip; do . "$LIB/$f.sh"; done
 
 if [ ! -f "$CONF" ]; then
   mkdir -p "$(dirname "$CONF")"
@@ -55,14 +56,15 @@ if [ "$MODE" != installer ]; then
     [ -f "$DONNEES/$s/secrets.env" ] || { jaune "$s : pas installé sur cette machine"; continue; }
     case $MODE in
       arreter)  compose "$s" stop  >/dev/null 2>&1 && vert "$s arrêté"  || rouge "$s : arrêt impossible" ;;
-      demarrer) compose "$s" start >/dev/null 2>&1 && vert "$s relancé" || rouge "$s : relance impossible" ;;
+      demarrer) compose "$s" start >/dev/null 2>&1 && pret "$s" && vert "$s relancé" || { rouge "$s : relance impossible"; e=1; } ;;
       etat)
         n=$(compose "$s" ps --status running -q 2>/dev/null | wc -l); t=$(compose "$s" ps -a -q 2>/dev/null | wc -l)
         if [ "$t" -eq 0 ]; then jaune "$s : aucun conteneur"; elif [ "$n" -eq "$t" ]; then vert "$s : en marche ($n/$t)"
+        elif [ "$n" -eq 0 ] && [ "$(conf "$s" DEMANDE)" = oui ]; then vert "$s : en veille, réveillé à la première connexion"
         else rouge "$s : $n/$t conteneurs en marche"; fi ;;
     esac
   done
-  exit 0
+  exit "${e:-0}"
 fi
 
 
@@ -72,7 +74,7 @@ for s in "${SERVICES[@]}"; do
   D="$DONNEES/$s"; mkdir -p "$D"; touch "$D/secrets.env"
   # shellcheck disable=SC1090
   [ -f "$ICI/services/$s/preparer.sh" ] && . "$ICI/services/$s/preparer.sh"
-  compose "$s" up -d && vert "$s démarré" && compte "$s"
+  compose "$s" up -d && vert "$s démarré" && veille "$s" && compte "$s"
   # shellcheck disable=SC1090
   [ -f "$ICI/services/$s/apres.sh" ] && . "$ICI/services/$s/apres.sh"
 done

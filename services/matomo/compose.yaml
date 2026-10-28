@@ -5,7 +5,7 @@ services:
   app:
     image: matomo:5.14.0-apache
     restart: unless-stopped
-    ports: ["127.0.0.1:8030:80"]
+    ports: ["127.0.0.1:${ECOUTE:-8030}:80"]
     volumes: ["${DONNEES}/matomo/html:/var/www/html"]
     environment:
       MATOMO_DATABASE_HOST: db

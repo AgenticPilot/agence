@@ -17,4 +17,4 @@ services:
     environment:
       TZ: "Europe/Paris"
       PASSWORD: "${ADMIN_PASSWORD}"
-    command: ["--bind-addr", "127.0.0.1:8070", "--auth", "password", "--disable-telemetry", "--locale", "fr", "/home/coder"]
+    command: ["--bind-addr", "127.0.0.1:${ECOUTE:-8070}", "--auth", "password", "--disable-telemetry", "--locale", "fr", "/home/coder"]

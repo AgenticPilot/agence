@@ -15,7 +15,7 @@ services:
     image: glitchtip/glitchtip:6
     restart: unless-stopped
     depends_on: [postgres]
-    ports: ["127.0.0.1:8000:8000"]
+    ports: ["127.0.0.1:${ECOUTE:-8000}:8000"]
     volumes: ["${DONNEES}/glitchtip/uploads:/code/uploads"]
     environment:
       SERVER_ROLE: all_in_one

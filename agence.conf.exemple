@@ -12,3 +12,4 @@ NOM_MACHINE=localhost                   # nom sur le réseau Tailscale (nom comp
 # Forgejo : compte GitHub dont les dépôts modèles publics sont copiés, et dépôts à copier en miroir (privés : jeton requis)
 # GITHUB_COMPTE=
 # MIROIRS_GITHUB=""
+# DEMANDE_INACTIVITE=15min                 # services à la demande (DEMANDE=oui) : arrêtés après ce temps sans connexion

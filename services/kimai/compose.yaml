@@ -6,7 +6,7 @@ services:
   app:
     image: kimai/kimai2:2.69.0
     restart: unless-stopped
-    ports: ["127.0.0.1:8010:8001"]
+    ports: ["127.0.0.1:${ECOUTE:-8010}:8001"]
     volumes:
       - "${DONNEES}/kimai/data:/opt/kimai/var/data"
       - "${DONNEES}/kimai/plugins:/opt/kimai/var/plugins"

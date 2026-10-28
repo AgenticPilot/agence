@@ -8,7 +8,7 @@ services:
     build: .
     restart: unless-stopped
     mem_limit: 4G
-    ports: ["127.0.0.1:8060:8000"]
+    ports: ["127.0.0.1:${ECOUTE:-8060}:8000"]
     volumes: ["${DONNEES}/laya/modeles:/modeles"]
     environment:
       TZ: "Europe/Paris"

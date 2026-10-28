@@ -27,7 +27,9 @@ secrets() {   # secrets <service> <VARIABLE[:hexN]>...
 docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo docker "$@"; fi; }
 compose() {   # compose <service> <arguments de docker compose>...
   local s=$1; shift
-  docker_ compose -p "$s" -f "$ICI/services/$s/compose.yaml" --env-file "$COMMUN" --env-file "$DONNEES/$s/secrets.env" "$@"
+  printf 'ECOUTE=%s\n' "$(ecoute "$s")" > "$DONNEES/$s/ecoute.env"   # port des conteneurs (lib/demande.sh)
+  docker_ compose -p "$s" -f "$ICI/services/$s/compose.yaml" --env-file "$COMMUN" --env-file "$DONNEES/$s/secrets.env" \
+    --env-file "$DONNEES/$s/ecoute.env" "$@"
 }
 conf() { ( set +u; . "$ICI/services/$1/service.conf" 2>/dev/null; eval "printf '%s' \"\${$2:-}\"" ); }   # conf <service> <VARIABLE>
 

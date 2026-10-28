@@ -6,7 +6,7 @@ services:
   app:
     image: dolibarr/dolibarr:24.0.1
     restart: unless-stopped
-    ports: ["127.0.0.1:8020:80"]
+    ports: ["127.0.0.1:${ECOUTE:-8020}:80"]
     volumes:
       - "${DONNEES}/dolibarr/documents:/var/www/documents"
       - "${DONNEES}/dolibarr/custom:/var/www/html/custom"
