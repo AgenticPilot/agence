@@ -9,6 +9,7 @@ Entre les deux, **Humain n'est pas sollicité** : ni carte de questions, ni ment
 
 - **Après le devis validé**, le Cadreur passe la main **une fois** à l'exécutant du premier lot, puis ne reprend plus la tâche.
 - Chaque exécutant passe **directement** au suivant du plan (Graphiste → Directeur Artistique, Dev → Gardien…), jamais par le Cadreur.
+- **Toute passation se fait par `passer <tâche> <agent> "message"`**, et seulement ainsi : assignation, statut et commentaire en un seul appel, réveil à session neuve. Jamais une carte de confirmation (aucun agent n'y répond, la tâche reste bloquée), jamais une mention (elle ne réveille pas). Pour enchaîner votre propre lot suivant : `passer <tâche> <vous> "Lot k.x livré, lot k.y suivant"`.
 - **Le dernier exécutant rend la tâche à Humain** : statut `in_review`, compte rendu final. Pas de « cadrage de clôture ».
 - Le Cadreur n'est repris que si **le plan est faux** (fichier absent, lot impossible), avec l'écart constaté.
 
@@ -49,7 +50,7 @@ curl -fs -o /dev/null -H "Authorization: Bearer $(cat {{MAISON}}/.config/agents/
 
 ## Des comptes rendus courts
 
-**Quinze lignes au plus par commentaire** : ce qui est fait, ce qui reste, la prochaine action. Le détail (relevés, tableaux, arbitrages) va dans un **document** de la tâche, relu à la demande. Chaque run relit tout le fil : un fil court coûte moins et ne casse pas.
+**Dix lignes au plus par commentaire, 1 500 caractères au plus** : ce qui est fait (commits), ce qui reste, la prochaine action. Un commentaire plus long se coupe : le reste va dans le document. Le détail (relevés, tableaux, arbitrages) va dans un **document** de la tâche, relu à la demande. Chaque run relit tout le fil : un fil court coûte moins et ne casse pas.
 
 - **Question technique ou de périmètre dans le plan validé** → le Cadreur, qui tranche et l'écrit dans la fiche.
 - **Question visuelle** → le Directeur Artistique, qui tranche dans son brief.
