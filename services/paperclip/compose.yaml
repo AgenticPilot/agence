@@ -38,6 +38,7 @@ services:
       - "../../outils/carte-depot:/home/humain/.local/bin/carte-depot:ro"
       - "../../outils/capture-ecarts:/home/humain/.local/bin/capture-ecarts:ro"
       - "../../outils/audit-auto:/home/humain/.local/bin/audit-auto:ro"
+      - "../../outils/passer:/home/humain/.local/bin/passer:ro"
       - "../../outils/devis:/home/humain/.local/bin/devis:ro"
       - "../../outils/contraste:/home/humain/.local/bin/contraste:ro"
       - "../../outils/bilan-agence:/home/humain/.local/bin/bilan-agence:ro"
