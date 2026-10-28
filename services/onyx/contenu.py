@@ -9,7 +9,7 @@
   Markdown seulement, une par ensemble de documents
 - agents : Référent accessibilité, Guide de l'agence, Coach de révision, Guide de l'environnement
 
-Usage : python3 services/onyx/contenu.py [--actualiser] [modèle par défaut, qwen3.5:9b sinon]
+Usage : python3 services/onyx/contenu.py [--actualiser] [modèle par défaut, qwen3.5:4b sinon]
   --actualiser   renvoie les fichiers des sources déjà indexées et relance leur indexation (après une modification de la doc ;
                  un fichier supprimé reste dans l'index)
 Compte : COURRIEL de ~/services/agence.env (.local remplacé par .example.com), mot de passe ADMIN_PASSWORD de ~/services/onyx/secrets.env.
@@ -29,8 +29,9 @@ API = "http://127.0.0.1:8050/api"
 OLLAMA = "http://10.204.0.1:11434"   # passerelle du réseau d'Onyx, voir compose.yaml
 SEARXNG = "http://10.204.0.1:8888"
 ACTUALISER = "--actualiser" in sys.argv[1:]
-# Modèle par défaut : le plus précis des modèles locaux mesurés (environ 19 tokens/s, en partie sur le processeur)
-MODELE = next((a for a in sys.argv[1:] if not a.startswith("--")), "qwen3.5:9b")
+# Modèle par défaut : petit, entier sur le GPU ; une réponse avec recherche en 4 minutes environ, contre 9 et demie pour
+# qwen3.5:9b, sans meilleure réponse sur la doc de la machine (qwen3.5:9b reste au choix dans la conversation)
+MODELE = next((a for a in sys.argv[1:] if not a.startswith("--")), "qwen3.5:4b")
 # Onyx envoie à Ollama la taille de contexte déclarée du modèle (num_ctx) : celle d'origine (jusqu'à 262 144 tokens pour
 # Ministral et Qwen 3.5) fait réserver plus de 12 Go de RAM et la machine tue Ollama. 8192 : contexte par défaut du service ollama
 # (installation, logiciels/ia/ollama/reglages.conf), qui ménage le GPU portable.
