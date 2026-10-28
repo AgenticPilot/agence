@@ -1,18 +1,20 @@
 # code-server : VS Code dans le navigateur, d'après l'image officielle codercom/code-server. Publié sur Tailscale en http://${NOM}:8070
 # Mot de passe : ADMIN_PASSWORD de secrets.env, généré à l'installation. Seuls les worktrees et ~/Applications sont montés, en écriture.
+# Réseau de la machine, écoute en 127.0.0.1 : l'assistant de code (extension Continue, apres.sh) joint Ollama, qui n'écoute qu'en local.
 services:
   code-server:
     image: codercom/code-server:4.141.0
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
     user: "${PUID}:${PGID}"
-    ports: ["127.0.0.1:8070:8080"]
+    network_mode: host
     volumes:
       - "${DONNEES}/code-server/config:/home/coder/.config"
       - "${DONNEES}/code-server/local:/home/coder/.local"
+      - "${DONNEES}/code-server/continue:/home/coder/.continue"
       - "${MAISON}/Travail/worktrees:/home/coder/worktrees"
       - "${MAISON}/Applications:/home/coder/Applications"
     environment:
       TZ: "Europe/Paris"
       PASSWORD: "${ADMIN_PASSWORD}"
-    command: ["--bind-addr", "0.0.0.0:8080", "--auth", "password", "--disable-telemetry", "/home/coder"]
+    command: ["--bind-addr", "127.0.0.1:8070", "--auth", "password", "--disable-telemetry", "--locale", "fr", "/home/coder"]

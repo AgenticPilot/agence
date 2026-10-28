@@ -22,6 +22,10 @@ Deux dossiers seulement, en écriture : `~/Travail/worktrees` (vu comme `/home/c
 
 [`services/code-server/compose.yaml`](../../services/code-server/compose.yaml), d'après l'image officielle `codercom/code-server` en version figée, lancé par `install.sh` de ce dépôt sauf s'il est écarté de `AGENCE_SERVICES` (`~/.config/agence/agence.conf`). Télémétrie désactivée.
 
+## Langue et assistant de code
+
+Interface en français (`--locale fr` et pack de langue officiel `MS-CEINTL.vscode-language-pack-fr`, version figée : les textes plus récents que le pack restent en anglais). Assistant de code : extension Continue, branchée sur les modèles Ollama de la machine ([`continue.yaml`](../../services/code-server/continue.yaml), copié une fois dans `~/services/code-server/continue/config.yaml`). Les deux extensions sont installées par `apres.sh`. Réseau de la machine (écoute en `127.0.0.1:8070`) pour joindre Ollama.
+
 ## Où sont les données
 
 Sous `~/services/code-server/` : `config` (réglages) et `local` (extensions, état de l'éditeur). Ce dossier est dans la sauvegarde des services. Le code reste dans les dossiers montés.
