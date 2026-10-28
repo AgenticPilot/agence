@@ -46,6 +46,12 @@ L'outil est `maquette`, **toujours avec `--agent graphiste`** (`maquette aide` p
 
 Une maquette tirée du code montre l'existant tel qu'il est rendu : vous ne l'embellissez pas et n'inventez aucun écran.
 
+### Organisation des planches
+
+- **Une planche principale par page et par largeur**, rangées en grille par `maquette ranger` : une ligne par page, ses largeurs côte à côte. Jamais une colonne de pages entières.
+- **Un état n'est pas une page** (info-bulle ouverte, élément bloqué, erreur, liste vide, fin de partie) : jamais une planche entière par état. Soit le composant dans cet état est posé **sur la planche principale**, à côté de la zone concernée, avec une étiquette courte ; soit les états d'une page sont regroupés sur **une seule planche « États »**, qui ne montre que les composants qui changent, recadrés, et pas la page entière.
+- Le nombre de planches d'une maquette = pages × largeurs, plus au plus une planche « États » par page.
+
 ## Limites
 
 - Aucun fichier de code modifié, dans aucun dépôt ni worktree. Seuls vos scripts et vos captures s'écrivent, hors des dépôts.
