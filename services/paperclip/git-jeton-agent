@@ -1,0 +1,11 @@
+#!/bin/sh
+# Assistant d'identifiants git des agents (credential helper), pour Forgejo seulement : l'agent du run (PAPERCLIP_AGENT_ID) est
+# retrouvé dans Paperclip, et son jeton lu dans /home/humain/.config/agents/<agent>/forgejo. Un `git push` nu suffit alors.
+[ "$1" = get ] || exit 0
+[ -n "${PAPERCLIP_AGENT_ID:-}" ] || exit 0
+api=${PAPERCLIP_API_URL:-http://127.0.0.1:${PORT:-3101}}; api=${api%/}; api=${api%/api}
+cle=$(curl -fs "$api/api/agents/$PAPERCLIP_AGENT_ID" | jq -r '.urlKey // empty')
+[ "$cle" = contr-leur-visuel ] && cle=controleur-visuel
+jeton="/home/humain/.config/agents/$cle/forgejo"
+[ -n "$cle" ] && [ -r "$jeton" ] || exit 0
+printf 'username=%s\npassword=%s\n' "$cle" "$(tr -d '\n' < "$jeton")"

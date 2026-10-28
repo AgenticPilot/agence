@@ -9,6 +9,9 @@ FROM ghcr.io/paperclipai/paperclip:sha-8f8a0ab
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-cli /usr/local/libexec/docker/cli-plugins /usr/local/libexec/docker/cli-plugins
 RUN ln -s /var/run/dind/docker.sock /var/run/docker.sock
+# Jeton Forgejo de l'agent du run, fourni à git sans qu'il ait à le passer (git-jeton-agent)
+COPY git-jeton-agent /usr/local/bin/git-jeton-agent
+RUN git config --system credential.http://127.0.0.1:3030.helper /usr/local/bin/git-jeton-agent
 RUN apt-get update \
  && apt-get install -y --no-install-recommends make libglib2.0-0t64 libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 \
       libcups2t64 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \

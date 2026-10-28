@@ -1,0 +1,208 @@
+{
+  "name": "Point du matin de l'agence",
+  "nodes": [
+    {
+      "id": "a1",
+      "name": "Chaque matin",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a2",
+      "name": "Tâches Paperclip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:3101/api/companies/__ORGA__/issues?limit=300",
+        "options": {}
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a3",
+      "name": "Tickets Teable",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "url": "http://127.0.0.1:8040/api/table/__TABLE__/record?fieldKeyType=name&take=1000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_TEABLE__",
+          "name": "Teable de l'agence"
+        }
+      }
+    },
+    {
+      "id": "a4",
+      "name": "Faits du jour",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const taches = $('Tâches Paperclip').all().map(i => i.json).filter(t => t.id);\nconst tickets = ($('Tickets Teable').first().json.records || []).map(r => r.fields);\nconst ouverts = tickets.filter(t => !['Fait', 'Validé client'].includes(t['Statut']));\nconst aujourdhui = new Date().toISOString().slice(0, 10);\nconst ligne = t => `- ticket #${t['Numéro']} « ${t['Titre']} » (${t['Client']}, ${t['Statut']}, assigné à ${t['Assigné à'] || 'personne'}${t['Échéance'] ? ', échéance ' + t['Échéance'].slice(0, 10) : ''})`;\nconst tache = t => `- tâche ${t.identifier} « ${t.title} » (${t.status})`;\nconst bloc = (titre, liste, f) => `${titre} (${liste.length}) :\\n` + (liste.length ? liste.map(f).join('\\n') : 'aucun');\nconst faits = [\n  bloc('Tickets en retard', ouverts.filter(t => t['Échéance'] && t['Échéance'].slice(0, 10) < aujourdhui), ligne),\n  bloc('Tickets qui attendent l\\'humain (relecture, devis, retour client, assignés à Humain)', ouverts.filter(t => ['Retour client', 'Devis à valider', 'En relecture'].includes(t['Statut']) || t['Assigné à'] === 'Humain'), ligne),\n  bloc('Tâches Paperclip bloquées', taches.filter(t => t.status === 'blocked'), tache),\n  bloc('Tâches Paperclip à relire', taches.filter(t => t.status === 'in_review'), tache),\n  bloc('Autres tickets ouverts', ouverts.filter(t => !['Retour client', 'Devis à valider', 'En relecture'].includes(t['Statut']) && t['Assigné à'] !== 'Humain'), ligne),\n  bloc('Tâches Paperclip en cours', taches.filter(t => t.status === 'in_progress'), tache),\n].join('\\n\\n');\nreturn [{ json: { faits } }];"
+      }
+    },
+    {
+      "id": "a5",
+      "name": "Rédaction (Ollama)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:11434/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: '__MODELE__', stream: false, think: false, options: { temperature: 0.1 }, prompt: 'Tu rédiges le point du matin d\\'une agence web, en français, pour son responsable. Au plus 8 lignes en Markdown : d\\'abord ce qui demande son action aujourd\\'hui (retards, relectures, blocages), puis l\\'avancement en une phrase. Utilise seulement les tickets et tâches listés ci-dessous, avec leur numéro exact. Une liste « aucun » ne produit aucune action. S\\'il n\\'y a rien à faire, dis-le en une phrase.\\n\\n' + $json.faits }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "id": "a6",
+      "name": "Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const texte = $json.response || ('Rédaction indisponible, faits bruts :\\n\\n' + $('Faits du jour').first().json.faits);\nreturn [{ json: { channel_id: '__CANAL__', message: '#### Point du matin\\n' + texte } }];"
+      }
+    },
+    {
+      "id": "a7",
+      "name": "Mattermost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8065/api/v4/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_MATTERMOST__",
+          "name": "Mattermost de l'agence"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Chaque matin": {
+      "main": [
+        [
+          {
+            "node": "Tâches Paperclip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tâches Paperclip": {
+      "main": [
+        [
+          {
+            "node": "Tickets Teable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tickets Teable": {
+      "main": [
+        [
+          {
+            "node": "Faits du jour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Faits du jour": {
+      "main": [
+        [
+          {
+            "node": "Rédaction (Ollama)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rédaction (Ollama)": {
+      "main": [
+        [
+          {
+            "node": "Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message": {
+      "main": [
+        [
+          {
+            "node": "Mattermost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  }
+}

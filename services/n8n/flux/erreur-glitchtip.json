@@ -1,0 +1,149 @@
+{
+  "name": "Erreur GlitchTip vers ticket",
+  "nodes": [
+    {
+      "id": "d1",
+      "name": "Alerte GlitchTip",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "glitchtip-agence",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "glitchtip",
+        "options": {}
+      }
+    },
+    {
+      "id": "d2",
+      "name": "Ticket",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const clients = ['PHL fast','Batagora','Repamoto','RRC','TID e-shop','Circuit Center','Oraki','Cosidam','Radio Tuira','Quai des Jantes','Jantes & Gommes','Wering','GouverneMental'];\nconst corps = $json.body || {};\nconst p = (corps.attachments || [])[0] || {};\nconst champs = Object.fromEntries((p.fields || []).map(f => [String(f.title).toLowerCase(), f.value]));\nconst projet = champs.project || champs.projet || '';\nconst client = clients.find(c => projet && (projet.toLowerCase().includes(c.toLowerCase()) || c.toLowerCase().includes(projet.toLowerCase()))) || 'Agence';\nconst titre = (p.title || corps.text || 'Erreur applicative').slice(0, 120);\nreturn [{ json: { titre, client, lien: p.title_link || '', fields: {\n  'Titre': `Erreur : ${titre}`, 'Client': client, 'Statut': 'À faire', 'Priorité': 'Haute',\n  'Description': `Erreur remontée par GlitchTip (projet ${projet || 'inconnu'}).\\n\\n${p.text || ''}\\n\\nDétail : ${p.title_link || 'voir GlitchTip'}`,\n} } }];"
+      }
+    },
+    {
+      "id": "d3",
+      "name": "Créer dans Teable",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8040/api/table/__TABLE__/record",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fieldKeyType: 'name', typecast: true, records: [{ fields: $json.fields }] }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_TEABLE__",
+          "name": "Teable de l'agence"
+        }
+      }
+    },
+    {
+      "id": "d4",
+      "name": "Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const t = $('Ticket').first().json;\nconst numero = ($json.records || [])[0]?.fields?.['Numéro'] ?? '?';\nreturn [{ json: { channel_id: '__CANAL__', message: `:rotating_light: Erreur ${t.client} : ${t.titre}\\nTicket #${numero} créé (priorité haute). ${t.lien}` } }];"
+      }
+    },
+    {
+      "id": "d5",
+      "name": "Mattermost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8065/api/v4/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_MATTERMOST__",
+          "name": "Mattermost de l'agence"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Alerte GlitchTip": {
+      "main": [
+        [
+          {
+            "node": "Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ticket": {
+      "main": [
+        [
+          {
+            "node": "Créer dans Teable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Créer dans Teable": {
+      "main": [
+        [
+          {
+            "node": "Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message": {
+      "main": [
+        [
+          {
+            "node": "Mattermost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  }
+}

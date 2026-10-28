@@ -1,0 +1,188 @@
+{
+  "name": "Tri des nouveaux tickets (Laya)",
+  "nodes": [
+    {
+      "id": "c1",
+      "name": "Toutes les 30 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "name": "Tickets Teable",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:8040/api/table/__TABLE__/record?fieldKeyType=name&take=1000",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_TEABLE__",
+          "name": "Teable de l'agence"
+        }
+      }
+    },
+    {
+      "id": "c3",
+      "name": "Tickets non assignés",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const memoire = $getWorkflowStaticData('global');\nconst vus = new Set(memoire.vus || []);\nconst questions = {\n  agent: { type: 'choice', instructions: 'Quel membre de l\\'agence doit traiter ce ticket ?', criteria: {\n    'Dev Front': 'interface, intégration, CSS, composants, accessibilité, bug d\\'affichage',\n    'Dev Back': 'API, base de données, serveur, Symfony, performances côté serveur',\n    'Graphiste': 'maquette, visuel, logo, charte graphique',\n    'Cadreur': 'demande floue, nouveau projet, devis, besoin à préciser' } },\n  urgence: { type: 'score', instructions: 'Quelle est l\\'urgence ?', criteria: ['peut attendre', 'cette semaine', 'bloquant, site en panne'] },\n  complet: { type: 'noul', instructions: 'Le ticket décrit-il assez précisément le besoin pour commencer sans poser de question ?' },\n};\nreturn ($json.records || []).map(r => r.fields)\n  .filter(t => t['Statut'] === 'À faire' && !t['Assigné à'] && !vus.has(t['Numéro']))\n  .map(t => ({ json: { numero: t['Numéro'], titre: t['Titre'], client: t['Client'], corps: { state: `${t['Titre']}\\n\\n${t['Description'] || ''}`.slice(0, 4000), questions } } }));"
+      }
+    },
+    {
+      "id": "c4",
+      "name": "Laya",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8060/v1/systemone",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.corps) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_LAYA__",
+          "name": "Laya de l'agence"
+        }
+      }
+    },
+    {
+      "id": "c5",
+      "name": "Suggestions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const memoire = $getWorkflowStaticData('global');\nconst tickets = $('Tickets non assignés').all().map(i => i.json);\nconst lignes = $input.all().map((i, k) => {\n  const t = tickets[k], a = i.json.answers || {};\n  const agent = a.agent?.choice || '?', confiance = Math.round((a.agent?.probabilities?.[agent] || 0) * 100);\n  const urgence = ['peut attendre', 'cette semaine', 'bloquant'][Math.round(a.urgence?.score ?? 0)] || '?';\n  const complet = (a.complet?.noul ?? 0) >= 0.5 ? 'complet' : '**à préciser**';\n  return `- #${t.numero} ${t.titre} (${t.client}) → ${agent} (${confiance} %), ${urgence}, ${complet}`;\n});\nmemoire.vus = [...(memoire.vus || []), ...tickets.map(t => t.numero)].slice(-1000);\nreturn [{ json: { channel_id: '__CANAL__', message: `#### Tri proposé par Laya\\nÀ confirmer en assignant dans Teable ; sous 60 %, laisser au Cadreur.\\n${lignes.join('\\n')}` } }];"
+      }
+    },
+    {
+      "id": "c6",
+      "name": "Mattermost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8065/api/v4/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_MATTERMOST__",
+          "name": "Mattermost de l'agence"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Toutes les 30 minutes": {
+      "main": [
+        [
+          {
+            "node": "Tickets Teable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tickets Teable": {
+      "main": [
+        [
+          {
+            "node": "Tickets non assignés",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tickets non assignés": {
+      "main": [
+        [
+          {
+            "node": "Laya",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Laya": {
+      "main": [
+        [
+          {
+            "node": "Suggestions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Suggestions": {
+      "main": [
+        [
+          {
+            "node": "Mattermost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  }
+}

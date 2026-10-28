@@ -1,0 +1,21 @@
+# Assistant de code de code-server (extension Continue) : modèles Ollama de la machine seulement, rien ne sort.
+# Copié dans ~/services/code-server/continue/config.yaml à la première installation, puis modifiable sur place.
+name: Assistant local
+version: 1.0.0
+schema: v1
+models:
+  - name: Qwen 3.5 9B
+    provider: ollama
+    model: qwen3.5:9b
+    apiBase: http://127.0.0.1:11434
+    roles: [chat, edit, apply]
+  - name: Ministral 3 8B
+    provider: ollama
+    model: ministral-3:8b
+    apiBase: http://127.0.0.1:11434
+    roles: [chat, edit, apply]
+  - name: Qwen 3.5 4B (complétion)
+    provider: ollama
+    model: qwen3.5:4b
+    apiBase: http://127.0.0.1:11434
+    roles: [autocomplete]

@@ -1,0 +1,25 @@
+# n8n : automatisation de flux (déclencheurs, webhooks, API des outils), alternative libre à Zapier. Publié sur Tailscale en http://${NOM}:5678
+# D'après la documentation officielle (installation Docker), version de l'image figée sur la stable, base SQLite dans le dossier de données.
+# Réseau de la machine : les flux joignent les outils de l'agence (Paperclip, Teable, Laya, Ollama…) en 127.0.0.1, comme les agents.
+# Secrets dans secrets.env (ADMIN_PASSWORD, ENCRYPTION_KEY qui chiffre les identifiants enregistrés), générés à l'installation.
+services:
+  app:
+    image: n8nio/n8n:2.45.5
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 2G
+    volumes: ["${DONNEES}/n8n/data:/home/node/.n8n"]
+    environment:
+      TZ: "Europe/Paris"
+      GENERIC_TIMEZONE: "Europe/Paris"
+      N8N_LISTEN_ADDRESS: "127.0.0.1"
+      N8N_HOST: "${NOM}"
+      N8N_PROTOCOL: http
+      N8N_EDITOR_BASE_URL: "http://${NOM}:5678/"
+      WEBHOOK_URL: "http://${NOM}:5678/"
+      # HTTP sur Tailscale, qui chiffre déjà le trafic : le cookie de session ne peut pas exiger HTTPS
+      N8N_SECURE_COOKIE: "false"
+      N8N_ENCRYPTION_KEY: "${ENCRYPTION_KEY}"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"

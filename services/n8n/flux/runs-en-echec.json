@@ -1,0 +1,143 @@
+{
+  "name": "Veille des runs d'agents en échec",
+  "nodes": [
+    {
+      "id": "b1",
+      "name": "Toutes les 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b2",
+      "name": "Runs récents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:3101/api/companies/__ORGA__/heartbeat-runs?limit=200",
+        "options": {}
+      }
+    },
+    {
+      "id": "b3",
+      "name": "Agents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true,
+      "parameters": {
+        "url": "http://127.0.0.1:3101/api/companies/__ORGA__/agents",
+        "options": {}
+      }
+    },
+    {
+      "id": "b4",
+      "name": "Échecs nouveaux",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const memoire = $getWorkflowStaticData('global');\nconst vus = new Set(memoire.vus || []);\nconst noms = Object.fromEntries($('Agents').all().map(a => [a.json.id, a.json.name]));\nconst depuis = Date.now() - 24 * 3600 * 1000;\nconst echecs = $('Runs récents').all().map(i => i.json)\n  .filter(r => r.status === 'failed' && !vus.has(r.id) && new Date(r.finishedAt || r.startedAt).getTime() > depuis);\nmemoire.vus = [...vus, ...echecs.map(r => r.id)].slice(-500);\nif (!echecs.length) return [];\nconst parErreur = {};\nfor (const r of echecs) {\n  const cle = `${noms[r.agentId] || r.agentId} : ${String(r.error || 'erreur inconnue').slice(0, 160)}`;\n  parErreur[cle] = (parErreur[cle] || 0) + 1;\n}\nconst lignes = Object.entries(parErreur).map(([cle, n]) => `- ${cle}${n > 1 ? ` (×${n})` : ''}`);\nreturn [{ json: { channel_id: '__CANAL__', message: `#### Runs d'agents en échec (${echecs.length})\\n${lignes.join('\\n')}\\n\\n[Ouvrir Paperclip](http://__MACHINE__:3101/AGE/dashboard)` } }];"
+      }
+    },
+    {
+      "id": "b5",
+      "name": "Mattermost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8065/api/v4/posts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "__CRED_MATTERMOST__",
+          "name": "Mattermost de l'agence"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Toutes les 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Runs récents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runs récents": {
+      "main": [
+        [
+          {
+            "node": "Agents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agents": {
+      "main": [
+        [
+          {
+            "node": "Échecs nouveaux",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Échecs nouveaux": {
+      "main": [
+        [
+          {
+            "node": "Mattermost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Paris"
+  }
+}

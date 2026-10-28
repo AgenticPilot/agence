@@ -1,0 +1,129 @@
+# Onyx : assistant de l'agence branché sur ses sources (connecteurs, recherche RAG, chat avec un LLM au choix). Publié sur Tailscale en http://${NOM}:8050
+# D'après le compose officiel (dépôt onyx-dot-app/onyx, deployment/docker_compose, v5.0.1), version des images figée. Écartés : le serveur MCP,
+# l'interpréteur de code (il monte le socket Docker en root) et le stockage objet (fichiers rangés dans PostgreSQL, comme en mode Lite).
+# Mémoire plafonnée par conteneur : la machine porte aussi les autres outils. Le premier compte inscrit devient administrateur.
+# Secrets dans secrets.env (ADMIN_PASSWORD, DB_PASSWORD, OPENSEARCH_PASSWORD, USER_AUTH_SECRET), générés à l'installation.
+x-onyx: &onyx
+  image: onyxdotapp/onyx-backend:v5.0.1
+  restart: unless-stopped
+  extra_hosts: ["host.docker.internal:host-gateway"]
+x-env: &env
+  TZ: "Europe/Paris"
+  AUTH_TYPE: basic
+  USER_AUTH_SECRET: "${USER_AUTH_SECRET}"
+  WEB_DOMAIN: "http://${NOM}:8050"
+  POSTGRES_HOST: relational_db
+  POSTGRES_USER: postgres
+  POSTGRES_PASSWORD: "${DB_PASSWORD}"
+  OPENSEARCH_HOST: opensearch
+  OPENSEARCH_ADMIN_PASSWORD: "${OPENSEARCH_PASSWORD}"
+  REDIS_HOST: cache
+  MODEL_SERVER_HOST: inference_model_server
+  INDEXING_MODEL_SERVER_HOST: indexing_model_server
+  FILE_STORE_BACKEND: postgres
+  API_SERVER_HOST: api_server
+services:
+  api_server:
+    <<: *onyx
+    command: /bin/sh -c "alembic upgrade head && uvicorn onyx.main:app --host 0.0.0.0 --port 8080"
+    mem_limit: 2G
+    environment: *env
+    volumes: ["${DONNEES}/onyx/file-system:/app/file-system"]
+    depends_on: [relational_db, opensearch, cache, inference_model_server]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 600s
+  background:
+    <<: *onyx
+    command: /app/scripts/supervisord_entrypoint.sh
+    mem_limit: 3G
+    environment: *env
+    volumes: ["${DONNEES}/onyx/file-system:/app/file-system"]
+    depends_on: [relational_db, opensearch, cache, inference_model_server, indexing_model_server]
+  web_server:
+    image: onyxdotapp/onyx-web-server:v5.0.1
+    restart: unless-stopped
+    mem_limit: 1G
+    environment:
+      TZ: "Europe/Paris"
+      INTERNAL_URL: http://api_server:8080
+    depends_on: [api_server]
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://127.0.0.1:3000/', (r) => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+  inference_model_server:
+    image: onyxdotapp/onyx-model-server:v5.0.1
+    restart: unless-stopped
+    mem_limit: 2G
+    volumes: ["${DONNEES}/onyx/modeles-inference:/app/.cache/huggingface"]
+  indexing_model_server:
+    image: onyxdotapp/onyx-model-server:v5.0.1
+    restart: unless-stopped
+    mem_limit: 3G
+    environment:
+      INDEXING_ONLY: "True"
+    volumes: ["${DONNEES}/onyx/modeles-indexation:/app/.cache/huggingface"]
+  relational_db:
+    image: postgres:15.2-alpine
+    restart: unless-stopped
+    shm_size: 1g
+    mem_limit: 1G
+    command: -c 'max_connections=250'
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+    volumes: ["${DONNEES}/onyx/postgres:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  opensearch:
+    image: opensearchproject/opensearch:3.6.0
+    restart: unless-stopped
+    mem_limit: 2G
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: "${OPENSEARCH_PASSWORD}"
+      bootstrap.memory_lock: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g"   # 2g dans le compose officiel, réduit pour tenir sous le plafond
+    ulimits:
+      memlock: {soft: -1, hard: -1}
+      nofile: {soft: 65536, hard: 65536}
+    volumes: ["${DONNEES}/onyx/opensearch:/usr/share/opensearch/data"]
+  cache:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    mem_limit: 256M
+    command: redis-server --save "" --appendonly no
+    tmpfs: [/data]
+  # Ollama n'écoute qu'en 127.0.0.1 sur la machine : ce relais, sur le réseau de la machine, l'expose seulement sur la passerelle
+  # du réseau d'Onyx (10.204.0.1:11434), adresse du fournisseur LLM « Ollama » configuré par contenu.sh
+  passerelle-ollama:
+    image: alpine/socat:1.8.1.1
+    restart: unless-stopped
+    network_mode: host
+    mem_limit: 32M
+    command: TCP-LISTEN:11434,bind=10.204.0.1,fork,reuseaddr TCP:127.0.0.1:11434
+    depends_on: [cache]   # démarré après la création du réseau d'Onyx, dont il écoute la passerelle
+  nginx:
+    image: nginx:1.25.5-alpine
+    restart: unless-stopped
+    mem_limit: 128M
+    ports: ["127.0.0.1:8050:80"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    depends_on:
+      api_server: {condition: service_healthy}
+      web_server: {condition: service_healthy}
+# Sous-réseau explicite : les plages par défaut du Docker de la machine sont toutes prises par les autres services.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.204.0.0/24

@@ -1,0 +1,25 @@
+# Laya : moteur de décision typée (choix, note, oui/non) sur un texte, en une passe, sans génération. Publié sur Tailscale en http://${NOM}:8060
+# D'après la documentation officielle (Docker quickstart, HTTP API). Image construite depuis le Dockerfile (laya figé, PyTorch CPU).
+# Seul le modèle multilingue (322 M de paramètres) est chargé, et déchargé après 5 minutes sans requête.
+# Jeton d'API dans secrets.env (API_KEY, en-tête Authorization: Bearer), généré à l'installation.
+services:
+  app:
+    image: agence-laya:0.4.16   # construite par compose depuis le Dockerfile si elle manque
+    build: .
+    restart: unless-stopped
+    mem_limit: 4G
+    ports: ["127.0.0.1:8060:8000"]
+    volumes: ["${DONNEES}/laya/modeles:/modeles"]
+    environment:
+      TZ: "Europe/Paris"
+      LAYA_MODELS: multilingual
+      LAYA_DEFAULT_MODEL: multilingual
+      LAYA_IDLE_UNLOAD_SECONDS: "300"
+      LAYA_THREADS: "6"
+      LAYA_API_KEY: "${API_KEY}"
+# Sous-réseau explicite : les plages par défaut du Docker de la machine sont toutes prises par les autres services.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.203.0.0/24
