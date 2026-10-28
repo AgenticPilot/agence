@@ -9,7 +9,7 @@
   Markdown seulement, une par ensemble de documents
 - agents : Référent accessibilité, Guide de l'agence, Coach de révision, Guide de l'environnement
 
-Usage : python3 services/onyx/contenu.py [--actualiser] [modèle par défaut, qwen3.5:4b sinon]
+Usage : python3 services/onyx/contenu.py [--actualiser] [modèle par défaut, qwen3.5:9b sinon]
   --actualiser   renvoie les fichiers des sources déjà indexées et relance leur indexation (après une modification de la doc ;
                  un fichier supprimé reste dans l'index)
 Compte : COURRIEL de ~/services/agence.env (.local remplacé par .example.com), mot de passe ADMIN_PASSWORD de ~/services/onyx/secrets.env.
@@ -29,12 +29,14 @@ API = "http://127.0.0.1:8050/api"
 OLLAMA = "http://10.204.0.1:11434"   # passerelle du réseau d'Onyx, voir compose.yaml
 SEARXNG = "http://10.204.0.1:8888"
 ACTUALISER = "--actualiser" in sys.argv[1:]
-# Petit modèle par défaut : tient entier dans les 6 Go de mémoire graphique, environ 60 tokens/s
-MODELE = next((a for a in sys.argv[1:] if not a.startswith("--")), "qwen3.5:4b")
+# Modèle par défaut : le plus précis des modèles locaux mesurés (environ 19 tokens/s, en partie sur le processeur)
+MODELE = next((a for a in sys.argv[1:] if not a.startswith("--")), "qwen3.5:9b")
 # Onyx envoie à Ollama la taille de contexte déclarée du modèle (num_ctx) : celle d'origine (jusqu'à 262 144 tokens pour
 # Ministral et Qwen 3.5) fait réserver plus de 12 Go de RAM et la machine tue Ollama. 8192 : contexte par défaut du service ollama
 # (installation, logiciels/ia/ollama/reglages.conf), qui ménage le GPU portable.
 CONTEXTE = 8192
+# Sauf le modèle par défaut : les documents trouvés par la recherche dépassent 8192 tokens
+CONTEXTE_DEFAUT = 16384
 MAISON = Path.home()
 AGENCE = Path(__file__).resolve().parents[2]
 
@@ -158,7 +160,7 @@ def fournisseur():
     except SystemExit as e:
         return print(f"Ollama injoignable depuis Onyx (pare-feu ? voir services/onyx/apres.sh) : {e}")
     configs = [{"name": m["name"], "is_visible": True, "display_name": m["display_name"],
-                "max_input_tokens": min(m["max_input_tokens"] or CONTEXTE, CONTEXTE), "supports_image_input": m["supports_image_input"]}
+                "max_input_tokens": min(m["max_input_tokens"] or CONTEXTE, CONTEXTE_DEFAUT if m["name"] == MODELE else CONTEXTE), "supports_image_input": m["supports_image_input"]}
                for m in modeles if "cloud" not in m["name"].split(":")[-1]]
     corps = {"name": "Ollama", "provider": "ollama_chat", "api_base": OLLAMA, "is_public": True, "model_configurations": configs}
     if existant:
@@ -168,7 +170,7 @@ def fournisseur():
     noms = [c["name"] for c in configs]
     choisi = MODELE if MODELE in noms else noms[0]
     appel("POST", "/admin/llm/default", {"provider_id": vue["id"], "model_name": choisi})
-    print(f"Ollama : {len(noms)} modèles locaux, par défaut {choisi}, contexte plafonné à {CONTEXTE} tokens")
+    print(f"Ollama : {len(noms)} modèles locaux, par défaut {choisi}, contexte plafonné à {CONTEXTE} tokens ({CONTEXTE_DEFAUT} pour {choisi})")
 
 
 def langue():
