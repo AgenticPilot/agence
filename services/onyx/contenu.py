@@ -36,8 +36,9 @@ MODELE = next((a for a in sys.argv[1:] if not a.startswith("--")), "qwen3.5:4b")
 # Ministral et Qwen 3.5) fait réserver plus de 12 Go de RAM et la machine tue Ollama. 8192 : contexte par défaut du service ollama
 # (installation, logiciels/ia/ollama/reglages.conf), qui ménage le GPU portable.
 CONTEXTE = 8192
-# Sauf le modèle par défaut : les documents trouvés par la recherche dépassent 8192 tokens
-CONTEXTE_DEFAUT = 16384
+# Sauf le modèle par défaut et qwen3.5:9b, proposé dans la conversation : les documents trouvés par la recherche dépassent 8192 tokens
+CONTEXTE_LARGE = 16384
+MODELES_LARGES = {MODELE, "qwen3.5:9b"}
 MAISON = Path.home()
 AGENCE = Path(__file__).resolve().parents[2]
 
@@ -161,7 +162,7 @@ def fournisseur():
     except SystemExit as e:
         return print(f"Ollama injoignable depuis Onyx (pare-feu ? voir services/onyx/apres.sh) : {e}")
     configs = [{"name": m["name"], "is_visible": True, "display_name": m["display_name"],
-                "max_input_tokens": min(m["max_input_tokens"] or CONTEXTE, CONTEXTE_DEFAUT if m["name"] == MODELE else CONTEXTE), "supports_image_input": m["supports_image_input"]}
+                "max_input_tokens": min(m["max_input_tokens"] or CONTEXTE, CONTEXTE_LARGE if m["name"] in MODELES_LARGES else CONTEXTE), "supports_image_input": m["supports_image_input"]}
                for m in modeles if "cloud" not in m["name"].split(":")[-1]]
     corps = {"name": "Ollama", "provider": "ollama_chat", "api_base": OLLAMA, "is_public": True, "model_configurations": configs}
     if existant:
@@ -171,7 +172,7 @@ def fournisseur():
     noms = [c["name"] for c in configs]
     choisi = MODELE if MODELE in noms else noms[0]
     appel("POST", "/admin/llm/default", {"provider_id": vue["id"], "model_name": choisi})
-    print(f"Ollama : {len(noms)} modèles locaux, par défaut {choisi}, contexte plafonné à {CONTEXTE} tokens ({CONTEXTE_DEFAUT} pour {choisi})")
+    print(f"Ollama : {len(noms)} modèles locaux, par défaut {choisi}, contexte plafonné à {CONTEXTE} tokens ({CONTEXTE_LARGE} pour {", ".join(sorted(MODELES_LARGES))})")
 
 
 def reglages():
