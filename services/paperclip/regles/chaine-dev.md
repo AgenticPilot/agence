@@ -29,7 +29,7 @@ audit-auto <worktree> --complet --ticket <n°>    # avant de demander l'audit : 
 
 ## 3. Audit avant commit
 
-**Avant de passer au Gardien, `make qa-full` est vert** (ce que lance la CI : QA, e2e, accessibilité, Lighthouse). Un contrôle rouge se corrige avant la passation, ou se déclare préexistant avec la mesure sur `main`. Une décision d'Humain qui accepte un rouge (champ Mémoire du ticket) vaut pour la suite.
+**Avant de passer au Gardien, `make qa-full` est vert** (ce que lance la CI : QA, e2e, accessibilité, Lighthouse), et son résultat (une ligne par cible) figure dans le message de passation : le Gardien ne la relance pas. Un contrôle rouge se corrige avant la passation, ou se déclare préexistant avec la mesure sur `main`. Une décision d'Humain qui accepte un rouge (champ Mémoire du ticket) vaut pour la suite.
 
 Quand le code est prêt, **avant de demander la relecture à Humain**, vous **passez la même tâche** à l'auditeur (`passer`), avec : le chemin du worktree, la branche, la commande de diff, le rapport d'`audit-auto`, la condition de réussite et les passes demandées. Il vous la rend avec ses constats. Un audit après l'autre, **jamais de tâche fille**.
 
