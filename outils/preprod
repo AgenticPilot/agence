@@ -15,6 +15,7 @@ tailscale serve sur le réseau Tailscale. Variables passées au site : son adres
 Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
 Journal de construction : ~/.local/state/agence/preprods/<slug>.log ; états : preprods.json, à côté.
 """
+import base64
 import fcntl
 import html
 import json
@@ -164,6 +165,25 @@ def accueil(etats, clients):
         f'{lignes or "<tr><td colspan=6>Aucune préprod.</td></tr>"}</table></html>\n')
 
 
+def surveillance(etats, clients):
+    """Sondes Gatus des préprods en ligne (service surveillance), avec le mot de passe du compte preprod."""
+    dossier = DONNEES.parent / "surveillance"
+    if not (dossier / "config").is_dir():
+        return
+    mdp = next(l.split("=", 1)[1] for l in (DONNEES / "secrets.env").read_text().splitlines() if l.startswith("ADMIN_PASSWORD="))
+    auth = base64.b64encode(f"preprod:{mdp}".encode()).decode()
+    alertes = (dossier / "alertes").read_text().strip() if (dossier / "alertes").exists() else "[]"
+    sondes = dossier / "config/preprods.yaml"
+    contenu = ("endpoints:\n" + "".join(
+        f'  - name: "{clients.get(s, s)}"\n    group: Préprods\n    url: http://127.0.0.1:{e["port"]}/\n    interval: 2m\n'
+        f'    headers:\n      Authorization: "Basic {auth}"\n    conditions: ["[STATUS] == 200", "[RESPONSE_TIME] < 5000"]\n'
+        f'    alerts: {alertes}\n' for s, e in sorted(etats.items()) if e.get("etat") == "en ligne") if any(
+        e.get("etat") == "en ligne" for e in etats.values()) else "endpoints: []\n")
+    # Réécrit seulement s'il change : Gatus relit sa configuration à chaque écriture et repart de zéro pour les seuils d'alerte
+    if not sondes.exists() or sondes.read_text() != contenu:
+        sondes.write_text(contenu)
+
+
 def marque_page(nom, port):
     """Ligne « Recette » de marque-pages/<Nom>.tsv, à la place du modèle en commentaire (page d'accueil, navigateur Agence)."""
     chemin = ICI / "marque-pages" / f"{nom}.tsv"
@@ -300,6 +320,7 @@ def main():
             ETATS.write_text(json.dumps(etats, indent=1, ensure_ascii=False))
             if DONNEES.joinpath("accueil").is_dir():
                 accueil(etats, clients)
+                surveillance(etats, clients)
 
 
 main()
