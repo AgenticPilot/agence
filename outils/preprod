@@ -1,0 +1,305 @@
+#!/usr/bin/env python3
+"""preprod : préprods des sites des clients, une par dépôt client de Forgejo, derrière le Caddy du service preprod.
+
+  preprod                    un passage (ce que lance le minuteur, toutes les minutes) : redéploie les préprods dont la
+                             branche principale a avancé depuis le dernier passage
+  preprod deployer <slug>    construit et (re)lance la préprod du client maintenant
+  preprod arreter <slug>     arrête la préprod (le port reste réservé ; plus de redéploiement avant le prochain `deployer`)
+  preprod liste              préprods, ports et états
+  preprod --installer        installe et démarre le minuteur systemd utilisateur (preprod.timer) ; --retirer le retire
+
+Un dépôt client est vu au premier passage sans être déployé : sa préprod naît au premier push qui suit, ou par `deployer`.
+Préprod : le service web (ou php) du compose.yaml du dépôt, construit sous le projet preprod-<slug>, écoute sur 127.0.0.1,
+port public + 10000 ; Caddy le publie sur le port public (7101, 7102…) avec le mot de passe du compte preprod, puis
+tailscale serve sur le réseau Tailscale. Variables passées au site : son adresse, le DSN de son projet GlitchTip et son site
+Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
+Journal de construction : ~/.local/state/agence/preprods/<slug>.log ; états : preprods.json, à côté.
+"""
+import fcntl
+import html
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
+ICI = Path(os.path.realpath(__file__)).parent.parent
+sys.path.insert(0, str(ICI / "lib"))
+from agence_api import FJ, MAISON, MACHINE, forgejo, glitchtip, matomo  # noqa: E402
+
+DONNEES = Path(subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                               '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DONNEES_SERVICES:-$1/services}"', "-", MAISON],
+                              capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip()) / "preprod"
+ETAT = Path(MAISON) / ".local/state/agence/preprods"
+ETATS = ETAT.parent / "preprods.json"
+CLONES = Path(MAISON) / ".cache/agence/preprods"
+PREMIER_PORT = 7101
+CADDY = "preprod-caddy-1"
+# Audit Lighthouse de chaque préprod mise en ligne, seuils des modèles (.lighthouserc.json) : performance ≥ 90, accessibilité et SEO = 100
+AUDIT_IMAGE = "mcr.microsoft.com/playwright:v1.64.0-noble"
+LIGHTHOUSE = "lighthouse@13.5.0"
+SEUILS = {"performance": 90, "accessibility": 100, "seo": 100}
+NOMS = {"performance": "performance", "accessibility": "accessibilité", "seo": "SEO", "best-practices": "bonnes pratiques",
+        "agentic-browsing": "navigation par agents"}
+
+
+def noter(slug, message):
+    print(f"{datetime.now():%F %T} {slug} : {message}")
+
+
+def lancer(commande, journal=None, env=None, cwd=None):
+    with open(journal, "a") if journal else open(os.devnull, "w") as sortie:
+        return subprocess.run(commande, stdout=sortie, stderr=subprocess.STDOUT, env=env, cwd=cwd).returncode == 0
+
+
+def depots_clients():
+    """Dépôts des clients : ceux des organisations autres que agence (modèles et miroirs), {slug: nom du client}."""
+    depots = forgejo("GET", "repos/search?limit=200")["data"]
+    return {d["name"]: forgejo("GET", f"orgs/{d['owner']['login']}")["full_name"] or d["name"]
+            for d in depots if d["owner"]["login"] == d["name"] and d["owner"]["login"] != "agence"}
+
+
+def tete(slug):
+    principale = forgejo("GET", f"repos/{slug}/{slug}")["default_branch"]
+    return forgejo("GET", f"repos/{slug}/{slug}/branches/{principale}")["commit"]["id"]
+
+
+def statut(slug, sha, etat, description, port):
+    forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": etat, "context": "préprod", "description": description,
+                                                            "target_url": f"http://{MACHINE}:{port}"})
+
+
+def suivi(nom):
+    """DSN GlitchTip et site Matomo du client (créés par `client nouveau`), vides s'ils n'existent pas."""
+    projet = next((p for p in glitchtip("GET", "organizations/agence/projects/") if p["name"] == nom), None)
+    cles = glitchtip("GET", f"projects/agence/{projet['slug']}/keys/") if projet else []
+    site = next((s["idsite"] for s in matomo("SitesManager.getAllSites") if s["name"] == nom), "")
+    return (cles[0]["dsn"]["public"] if cles else ""), str(site)
+
+
+def variables(nom, port, interne, secret):
+    """Variables des compose.yaml des modèles (next, nuxt, sveltekit, symfony, vanilla) : un modèle ignore celles des autres."""
+    adresse = f"http://{MACHINE}:{port}"
+    dsn, site = suivi(nom)
+    matomo_url = f"http://{MACHINE}:8030/"
+    v = {"PORT": str(interne), "HTTP_PORT": str(interne), "SITE_HOST": MACHINE, "ORIGIN": adresse, "APP_SECRET": secret,
+         "NEXT_PUBLIC_SITE_URL": adresse, "NUXT_PUBLIC_SITE_URL": adresse, "PUBLIC_SITE_URL": adresse}
+    for p in ("", "NEXT_PUBLIC_", "NUXT_", "NUXT_PUBLIC_", "PUBLIC_"):
+        v[f"{p}GLITCHTIP_DSN"] = dsn
+        v[f"{p}GLITCHTIP_ENVIRONMENT"] = "preprod"
+    for p in ("", "NEXT_PUBLIC_", "NUXT_PUBLIC_", "PUBLIC_"):
+        v[f"{p}MATOMO_URL"] = matomo_url if site else ""
+        v[f"{p}MATOMO_SITE_ID"] = site
+    return v
+
+
+def pret(interne):
+    for _ in range(60):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{interne}/", timeout=5):
+                return True
+        except urllib.error.HTTPError as e:
+            if e.code < 500:
+                return True
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            pass
+        time.sleep(2)
+    return False
+
+
+def caddy(slug, nom, port, interne):
+    site = DONNEES / "sites" / f"{slug}.caddy"
+    if port:
+        site.write_text(f"# {nom}\nhttp://:{port} {{\n\tbind 127.0.0.1\n\timport auth\n\treverse_proxy 127.0.0.1:{interne}\n}}\n")
+    else:
+        site.unlink(missing_ok=True)
+    return lancer(["docker", "exec", CADDY, "caddy", "reload", "--config", "/etc/caddy/Caddyfile"])
+
+
+def audit(slug, sha, port, interne, e):
+    """Lighthouse sur la page d'accueil de la préprod : rapport HTML servi par Caddy (7100/rapports/<slug>.html), scores et
+    verdict posés sur le commit dans Forgejo (contexte « audit »)."""
+    rapports = DONNEES / "accueil/rapports"
+    rapports.mkdir(exist_ok=True)
+    cache = CLONES.parent / "npm"
+    cache.mkdir(parents=True, exist_ok=True)
+    lien = f"http://{MACHINE}:7100/rapports/{slug}.report.html"
+    forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "pending", "context": "audit", "description": "Lighthouse en cours",
+                                                            "target_url": lien})
+    ok = lancer(["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+                 "-v", f"{cache}:/tmp/.npm", "-v", f"{rapports}:/out", AUDIT_IMAGE, "sh", "-c",
+                 'CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome) npx -y ' + LIGHTHOUSE +
+                 f' http://127.0.0.1:{interne}/ --chrome-flags="--headless=new --no-sandbox" --output=json --output=html'
+                 f' --output-path=/out/{slug} --locale=fr --quiet'], ETAT / f"{slug}.log")
+    rapport = rapports / f"{slug}.report.json"
+    if not ok or not rapport.exists():
+        e["audit"] = "échec de Lighthouse"
+        forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "error", "context": "audit", "description": e["audit"],
+                                                                "target_url": f"http://{MACHINE}:{port}"})
+        return
+    scores = {c: round((v["score"] or 0) * 100) for c, v in json.loads(rapport.read_text())["categories"].items()}
+    rapport.unlink()
+    e["audit"] = " · ".join(f"{NOMS.get(c, c)} {s}" for c, s in scores.items())
+    reussi = all(scores.get(c, 0) >= s for c, s in SEUILS.items())
+    forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "success" if reussi else "failure", "context": "audit",
+                                                            "description": e["audit"], "target_url": lien})
+    noter(slug, f"audit : {e['audit']}")
+
+
+def accueil(etats, clients):
+    lignes = "".join(f'<tr><td><a href="http://{MACHINE}:{e["port"]}">{html.escape(clients.get(s, s))}</a></td><td>{e["port"]}</td>'
+                     f'<td>{e["etat"]}</td><td>{e.get("date", "")}</td><td><code>{e["sha"][:8]}</code></td>'
+                     f'<td><a href="rapports/{s}.report.html">{html.escape(e.get("audit", ""))}</a></td></tr>'
+                     for s, e in sorted(etats.items()) if e.get("port"))
+    (DONNEES / "accueil/index.html").write_text(
+        '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Préprods</title>'
+        '<style>body{font-family:system-ui;margin:2rem}td,th{padding:.3rem 1rem;text-align:left}</style>'
+        '<h1>Préprods</h1><table><tr><th>Client</th><th>Port</th><th>État</th><th>Déployée le</th><th>Commit</th><th>Audit Lighthouse</th></tr>'
+        f'{lignes or "<tr><td colspan=6>Aucune préprod.</td></tr>"}</table></html>\n')
+
+
+def marque_page(nom, port):
+    """Ligne « Recette » de marque-pages/<Nom>.tsv, à la place du modèle en commentaire (page d'accueil, navigateur Agence)."""
+    chemin = ICI / "marque-pages" / f"{nom}.tsv"
+    if not chemin.exists():
+        return
+    lignes = chemin.read_text().splitlines()
+    if any(l.startswith("Recette") for l in lignes):
+        return
+    chemin.write_text("\n".join(f"Recette (préprod)\thttp://{{{{MACHINE}}}}:{port}" if l.startswith("# Recette\t") else l
+                                for l in lignes) + "\n")
+
+
+def deployer(slug, nom, etats):
+    e = etats.setdefault(slug, {"sha": ""})
+    if not e.get("port"):
+        e["port"] = max([PREMIER_PORT - 1, *(x["port"] for x in etats.values() if x.get("port"))]) + 1
+    e.setdefault("secret", secrets.token_hex(16))
+    port, interne = e["port"], e["port"] + 10000
+    sha = tete(slug)
+    ETAT.mkdir(parents=True, exist_ok=True)
+    journal = ETAT / f"{slug}.log"
+    journal.write_text(f"{datetime.now():%F %T} préprod de {nom} ({slug}), commit {sha}\n")
+    statut(slug, sha, "pending", "construction en cours", port)
+    noter(slug, f"construction de {sha[:8]} (journal {journal})")
+
+    clone, entete = CLONES / slug, ["-c", f"http.extraHeader=Authorization: token {FJ}"]
+    if (clone / ".git").is_dir():
+        ok = lancer(["git", *entete, "-C", str(clone), "fetch", "-q", "origin"], journal) \
+            and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
+    else:
+        CLONES.mkdir(parents=True, exist_ok=True)
+        ok = lancer(["git", *entete, "clone", "-q", f"http://127.0.0.1:3030/{slug}/{slug}.git", str(clone)], journal) \
+            and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
+    env = {**os.environ, **variables(nom, port, interne, e["secret"])}
+    projet = ["docker", "compose", "-p", f"preprod-{slug}", "-f", "compose.yaml"]
+    if ok:
+        config = json.loads(subprocess.run([*projet, "config", "--format", "json"], capture_output=True, text=True, env=env,
+                                           cwd=clone).stdout or "{}").get("services", {})
+        service = next((s for s in ("web", "php") if s in config), None)
+        ok = service is not None
+        if not ok:
+            journal.open("a").write("compose.yaml sans service web ni php\n")
+    if ok:
+        # Image propre à la préprod (le modèle Symfony fixe un nom d'image commun) ; port sur 127.0.0.1 seulement, jamais
+        # sur toutes les interfaces comme en développement (Docker passerait outre le pare-feu)
+        surcharge = f"services:\n  {service}:\n    image: preprod-{slug}:latest\n    restart: unless-stopped\n"
+        if config[service].get("network_mode") != "host":
+            # Réseau Docker commun à toutes les préprods : un réseau par projet épuiserait les plages d'adresses de Docker
+            if not lancer(["docker", "network", "inspect", "preprod"]):
+                lancer(["docker", "network", "create", "--subnet", "10.205.0.0/24", "preprod"], journal)
+            cible = config[service]["ports"][0]["target"]
+            surcharge += (f'    ports: !override ["127.0.0.1:{interne}:{cible}"]\n'
+                          "networks:\n  default:\n    name: preprod\n    external: true\n")
+        (ETAT / f"{slug}.compose.yaml").write_text(surcharge)
+        ok = lancer([*projet, "-f", str(ETAT / f"{slug}.compose.yaml"), "up", "-d", "--build", "--remove-orphans", service],
+                    journal, env, clone) and pret(interne)
+    e.update(sha=sha, etat="en ligne" if ok else "échec", date=f"{datetime.now():%d/%m %H:%M}")
+    if ok:
+        caddy(slug, nom, port, interne)
+        lancer(["timeout", "20", "tailscale", "serve", "--bg", f"--http={port}", f"http://127.0.0.1:{port}"])
+        marque_page(nom, port)
+        # Image précédente, sans étiquette depuis la reconstruction
+        lancer(["docker", "image", "prune", "-f", "--filter", f"label=com.docker.compose.project=preprod-{slug}"])
+        statut(slug, sha, "success", "préprod en ligne", port)
+        noter(slug, f"en ligne sur http://{MACHINE}:{port}")
+        audit(slug, sha, port, interne, e)
+    else:
+        statut(slug, sha, "failure", f"échec, journal {journal}", port)
+        noter(slug, f"échec, voir {journal}")
+
+
+def arreter(slug, etats):
+    e = etats.get(slug)
+    if not e or not e.get("port"):
+        sys.exit(f"preprod : pas de préprod pour {slug}")
+    lancer(["docker", "compose", "-p", f"preprod-{slug}", "down"])
+    caddy(slug, slug, None, None)
+    lancer(["timeout", "20", "tailscale", "serve", f"--http={e['port']}", "off"])
+    e["etat"] = "arrêtée"
+    noter(slug, "arrêtée")
+
+
+def minuteur(action):
+    u = Path(MAISON) / ".config/systemd/user"
+    if action == "--retirer":
+        subprocess.run(["systemctl", "--user", "disable", "--now", "preprod.timer"], stderr=subprocess.DEVNULL)
+        for f in ("preprod.service", "preprod.timer"):
+            (u / f).unlink(missing_ok=True)
+        subprocess.run(["systemctl", "--user", "daemon-reload"])
+        print("minuteur des préprods retiré")
+        return
+    u.mkdir(parents=True, exist_ok=True)
+    (u / "preprod.service").write_text("[Unit]\nDescription=Préprods des sites des clients (agence)\n\n[Service]\nType=oneshot\n"
+                                       f"ExecStart={os.path.realpath(__file__)}\n")
+    (u / "preprod.timer").write_text("[Unit]\nDescription=Préprods toutes les minutes\n\n[Timer]\nOnBootSec=3min\n"
+                                     "OnUnitActiveSec=1min\n\n[Install]\nWantedBy=timers.target\n")
+    subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "--user", "enable", "--now", "preprod.timer"], check=True, stderr=subprocess.DEVNULL)
+    print("minuteur des préprods installé : systemctl --user status preprod.timer")
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["--installer"], ["--retirer"]):
+        return minuteur(args[0])
+    ETATS.parent.mkdir(parents=True, exist_ok=True)
+    with open(ETATS.with_suffix(".verrou"), "w") as verrou:
+        fcntl.flock(verrou, fcntl.LOCK_EX)
+        etats = json.loads(ETATS.read_text()) if ETATS.exists() else {}
+        clients = depots_clients()
+        try:
+            if not args:
+                for slug, nom in clients.items():
+                    try:
+                        e, sha = etats.get(slug), tete(slug)
+                        if e is None:
+                            etats[slug] = {"sha": sha}   # vu pour la première fois : rien à déployer avant le prochain push
+                        elif sha != e["sha"] and e.get("etat") != "arrêtée":
+                            deployer(slug, nom, etats)
+                    except SystemExit as erreur:   # dépôt vide, API qui refuse : les autres dépôts passent quand même
+                        noter(slug, f"ignoré ({erreur})")
+            elif args[0] == "deployer" and len(args) == 2 and args[1] in clients:
+                deployer(args[1], clients[args[1]], etats)
+            elif args[0] == "arreter" and len(args) == 2:
+                arreter(args[1], etats)
+            elif args == ["liste"]:
+                for slug, e in sorted(etats.items()):
+                    if e.get("port"):
+                        print(f"{clients.get(slug, slug):<24} http://{MACHINE}:{e['port']:<6} {e['etat']:<9} {e.get('date', '')}")
+                return
+            else:
+                sys.exit(__doc__ if not args or args[0] not in ("deployer", "arreter") else f"preprod : dépôt client inconnu : {args[-1]}")
+        finally:
+            ETATS.write_text(json.dumps(etats, indent=1, ensure_ascii=False))
+            if DONNEES.joinpath("accueil").is_dir():
+                accueil(etats, clients)
+
+
+main()

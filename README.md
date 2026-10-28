@@ -73,6 +73,7 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`onyx`](services/onyx/) | assistant branché sur les sources de l'agence, recherche RAG | 8050 | [Onyx](docs/services/onyx.md) |
 | [`laya`](services/laya/) | décisions typées sur un texte (tri, routage), API seule | 8060 | [Laya](docs/services/laya.md) |
 | [`ia-locale`](services/ia-locale/) | discussion avec les modèles locaux (Ollama, LM Studio) | 8093 | [Open WebUI](docs/services/open-webui.md) |
+| [`preprod`](services/preprod/) | préprods des sites des clients, avec mot de passe | 7100 | [Préprods](docs/services/preprod.md) |
 
 **À la demande** : un service dont le `service.conf` porte `DEMANDE=oui` est en veille au repos et se réveille à la première connexion, d'un navigateur comme d'un agent (la première attend son démarrage, jusqu'à une ou deux minutes pour Onyx). systemd utilisateur écoute son port (`agence-<service>.socket`), démarre ses conteneurs, qui écoutent sur le port + 10000, et relaie le trafic ; sans connexion pendant 15 minutes (`DEMANDE_INACTIVITE` de `agence.conf`), il les arrête ([`lib/demande.sh`](lib/demande.sh)). Restent permanents : Forgejo, Mailpit, n8n, Paperclip, Teable (minuteurs et tâches planifiées), Caddy des préprods et la surveillance. `install.sh --etat` dit « en veille ».
 
@@ -104,6 +105,7 @@ Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accuei
 | `jetons` | comptes des agents et jetons d'API, créés d'office | [jetons](docs/outils/jetons.md) |
 | `donnees-fictives` | données de démonstration recréées depuis `donnees/` | [donnees-fictives](docs/outils/donnees-fictives.md) |
 | `client` | nouveau client créé dans tous les outils, d'un coup | [client](docs/outils/client.md) |
+| `preprod` | préprod de chaque dépôt client, reconstruite à chaque push | [preprod](docs/outils/preprod.md) |
 | `connecter-claude` | abonnement Claude de Paperclip, avec un jeton d'un an | [connecter-claude](docs/outils/connecter-claude.md) |
 
 Aucun secret dans ce dépôt : mots de passe dans `~/services/<service>/secrets.env`, jetons dans `~/.config/<outil>/jeton` et `~/.config/agents/<agent>/`. Toutes les données sont FICTIVES.

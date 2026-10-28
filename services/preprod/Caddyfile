@@ -1,0 +1,16 @@
+# Préprods de l'agence. Les sites (un fichier par préprod) sont écrits par outils/preprod dans ${DONNEES}/preprod/sites.
+{
+	admin 127.0.0.1:2019
+	auto_https off
+}
+
+import /etc/caddy/auth.caddy
+
+http://:7100 {
+	bind 127.0.0.1
+	import auth
+	root * /srv
+	file_server
+}
+
+import /etc/caddy/sites/*.caddy
