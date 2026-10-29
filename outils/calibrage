@@ -92,10 +92,12 @@ for ligne in ticket("liste", "--statut", "Fait").splitlines() + ticket("liste", 
         detail.append(f"| #{n} | {f.get('Titre', '')[:50]} | {estime:g} h | {passe:g} h | ×{passe / estime:.2f} | {f.get('Facturation', '—')} |")
     # Par exécutant : lots de la fiche contre temps Kimai du ticket
     tache = f.get("Tâche Paperclip", "").rstrip("/").split("/")[-1]
-    doc = appel(f"{PAPERCLIP}/issues/{tache}/documents/fiche-de-cadrage") if tache else None
-    if not doc:
+    doc = (appel(f"{PAPERCLIP}/issues/{tache}/documents/fiche-de-cadrage") if tache else None) or {}
+    # Une tâche de suite (fil trop long) n'a pas les documents : la fiche est aussi dans le champ Cadrage du ticket
+    fiche = doc.get("body") or doc.get("latestBody") or f.get("Cadrage", "")
+    if not fiche:
         continue
-    prevu = lots(doc.get("body") or doc.get("latestBody") or "")
+    prevu = lots(fiche)
     reel, reel_eur = defaultdict(float), defaultdict(float)
     for t in appel(f"{KIMAI}/timesheets?user=all&size=1000&term=%23{n}", jeton) or []:
         if re.match(rf"^#{n}\b", t.get("description") or "") and t.get("end"):
