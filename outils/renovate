@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# renovate : mises à jour des dépendances des dépôts GitHub de RENOVATE_DEPOTS (agence.conf), proposées en PR sur GitHub ; Forgejo
+# les reprend en miroir. Mineures et correctifs regroupés en une PR par dépôt, majeures à part, rien n'est fusionné seul ; une version
+# n'est proposée que trois jours après sa sortie. La configuration est ici : aucune PR d'accueil ni fichier renovate.json dans les dépôts.
+#   renovate                un passage (ce que lance le minuteur, le lundi à 7 h)
+#   renovate --essai        un passage à blanc : liste les mises à jour trouvées, sans rien ouvrir sur GitHub
+#   renovate --installer    installe et démarre le minuteur systemd utilisateur (renovate.timer)
+#   renovate --retirer      arrête et retire le minuteur
+# Jeton : ~/.config/renovate/jeton (droits 600), jeton GitHub « fine-grained » limité aux dépôts de RENOVATE_DEPOTS, avec Contents,
+# Pull requests et Workflows en lecture et écriture, Issues en lecture (dépôts privés). Renovate tourne dans un conteneur jetable, image à version figée.
+# Journal : $MAISON/.local/state/agence/renovate.log
+set -uo pipefail
+MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}
+# shellcheck disable=SC1090
+for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && HOME=$MAISON . "$c"; done
+IMAGE=renovate/renovate:44.165.1
+JETON="$MAISON/.config/renovate/jeton"
+ETAT="$MAISON/.local/state/agence"; JOURNAL="$ETAT/renovate.log"
+mkdir -p "$ETAT"
+
+erreur() { printf 'renovate : %s\n' "$*" >&2; exit 1; }
+
+ESSAI=0
+case ${1:-} in
+  --essai) ESSAI=1 ;;
+  --installer|--retirer)
+    U="$MAISON/.config/systemd/user"; mkdir -p "$U"
+    if [ "$1" = --retirer ]; then
+      systemctl --user disable --now renovate.timer 2>/dev/null; rm -f "$U/renovate.service" "$U/renovate.timer"
+      systemctl --user daemon-reload; echo "minuteur retiré"; exit 0
+    fi
+    printf '[Unit]\nDescription=Renovate : mises à jour des dépendances (agence)\n\n[Service]\nType=oneshot\nExecStart=%s\n' "$(readlink -f "$0")" > "$U/renovate.service"
+    printf '[Unit]\nDescription=Renovate le lundi matin\n\n[Timer]\nOnCalendar=Mon *-*-* 07:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n' > "$U/renovate.timer"
+    systemctl --user daemon-reload && systemctl --user enable --now renovate.timer && echo "minuteur installé : systemctl --user list-timers renovate.timer"
+    exit ;;
+  "") ;;
+  *) erreur "option inconnue : $1 (--essai, --installer, --retirer)" ;;
+esac
+
+[ -n "${GITHUB_COMPTE:-}" ] || erreur "GITHUB_COMPTE manquant dans agence.conf"
+read -r -a DEPOTS <<< "${RENOVATE_DEPOTS:-}"
+[ ${#DEPOTS[@]} -gt 0 ] || erreur "RENOVATE_DEPOTS vide dans agence.conf"
+[ -s "$JETON" ] || erreur "jeton absent : $JETON (jeton GitHub fine-grained, voir docs/outils/renovate.md)"
+command -v docker >/dev/null || erreur "docker absent"
+
+CONFIG=$(mktemp); SORTIE=$(mktemp); trap 'rm -f "$CONFIG" "$SORTIE"' EXIT
+chmod 644 "$CONFIG"   # lu par l'utilisateur du conteneur
+printf '%s\n' "${DEPOTS[@]}" | jq -R --arg c "$GITHUB_COMPTE" '$c + "/" + .' | jq -s --arg c "$GITHUB_COMPTE" '{
+  platform: "github", repositories: ., onboarding: false, requireConfig: "optional",
+  extends: ["config:recommended"], timezone: "Europe/Paris", minimumReleaseAge: "3 days",
+  dependencyDashboard: false, automerge: false, prHourlyLimit: 0, gitAuthor: ("Renovate <" + $c + "@users.noreply.github.com>"),
+  packageRules: [{matchUpdateTypes: ["minor", "patch"], groupName: "mineures et correctifs"}]
+}' > "$CONFIG"
+
+OPTS=(); [ $ESSAI = 1 ] && OPTS=(-e RENOVATE_DRY_RUN=full)
+printf '%s %s\n' "$(date '+%F %T')" "passage$([ $ESSAI = 1 ] && echo ' à blanc') : ${DEPOTS[*]}" >> "$JOURNAL"
+RENOVATE_TOKEN=$(cat "$JETON") docker run --rm -e RENOVATE_TOKEN -e LOG_LEVEL=info "${OPTS[@]}" \
+  -e RENOVATE_CONFIG_FILE=/config.json -v "$CONFIG:/config.json:ro" "$IMAGE" > "$SORTIE" 2>&1
+code=$?
+cat "$SORTIE" >> "$JOURNAL"
+[ $ESSAI = 1 ] && grep -oE 'DRY-RUN: Would .*' "$SORTIE" | sort -u
+[ $code = 0 ] || erreur "échec (code $code), voir $JOURNAL"
