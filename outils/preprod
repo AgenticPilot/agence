@@ -165,12 +165,54 @@ def audit(slug, sha, port, interne, e):
                                                                 "target_url": f"http://{MACHINE}:{port}"})
         return
     scores = {c: round((v["score"] or 0) * 100) for c, v in json.loads(rapport.read_text())["categories"].items()}
+    historique(slug, sha, port, rapport)
     rapport.unlink()
     e["audit"] = " · ".join(f"{NOMS.get(c, c)} {s}" for c, s in scores.items())
     reussi = all(scores.get(c, 0) >= s for c, s in SEUILS.items())
     forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "success" if reussi else "failure", "context": "audit",
                                                             "description": e["audit"], "target_url": lien})
     noter(slug, f"audit : {e['audit']}")
+
+
+def historique(slug, sha, port, rapport):
+    """Rapport Lighthouse envoyé au serveur Lighthouse CI (service lhci), s'il est installé : un projet par client, un build
+    par commit déployé, comparé à celui du commit parent quand il a aussi été audité. Jeton de chaque projet dans
+    ~/services/lhci/projets.json. Un échec est noté au journal, sans bloquer le déploiement."""
+    dossier = DONNEES.parent / "lhci"
+    if not (dossier / "secrets.env").exists():
+        return
+    mdp = next(l.split("=", 1)[1] for l in (dossier / "secrets.env").read_text().splitlines() if l.startswith("ADMIN_PASSWORD="))
+    auth = base64.b64encode(f"agence:{mdp}".encode()).decode()
+
+    def lhci(methode, chemin, corps, jeton=None):
+        requete = urllib.request.Request(f"http://127.0.0.1:8085/v1/{chemin}", method=methode, data=json.dumps(corps).encode(),
+                                         headers={"Authorization": f"Basic {auth}", "Content-Type": "application/json",
+                                                  **({"x-lhci-build-token": jeton} if jeton else {})})
+        with urllib.request.urlopen(requete, timeout=120) as reponse:   # 120 s : le service en veille se réveille
+            texte = reponse.read().decode()
+            return json.loads(texte) if texte else None
+
+    projets = dossier / "projets.json"
+    connus = json.loads(projets.read_text()) if projets.exists() else {}
+    try:
+        principale = forgejo("GET", f"repos/{slug}/{slug}")["default_branch"]
+        if slug not in connus:
+            p = lhci("POST", "projects", {"name": slug, "externalUrl": f"http://{MACHINE}:{port}", "baseBranch": principale})
+            connus[slug] = {"id": p["id"], "jeton": p["token"]}
+            projets.touch(mode=0o600)
+            projets.write_text(json.dumps(connus, indent=2) + "\n")
+        p = connus[slug]
+        commit = forgejo("GET", f"repos/{slug}/{slug}/git/commits/{sha}")
+        build = lhci("POST", f"projects/{p['id']}/builds", {
+            "lifecycle": "unsealed", "hash": sha, "branch": principale, "commitMessage": commit["commit"]["message"].splitlines()[0],
+            "author": commit["commit"]["author"]["name"], "avatarUrl": "", "committedAt": commit["commit"]["author"]["date"],
+            "ancestorHash": commit["parents"][0]["sha"] if commit["parents"] else "", "runAt": datetime.now().astimezone().isoformat(),
+            "externalBuildUrl": f"http://{MACHINE}:3030/{slug}/{slug}/commit/{sha}"}, p["jeton"])
+        lhci("POST", f"projects/{p['id']}/builds/{build['id']}/runs", {"url": f"http://{MACHINE}:{port}/", "lhr": rapport.read_text()},
+             p["jeton"])
+        lhci("PUT", f"projects/{p['id']}/builds/{build['id']}/lifecycle", "sealed", p["jeton"])
+    except (urllib.error.URLError, OSError, KeyError, SystemExit) as erreur:
+        noter(slug, f"historique Lighthouse non envoyé : {erreur}")
 
 
 def accueil(etats, clients):

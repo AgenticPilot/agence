@@ -21,6 +21,7 @@ Un dépôt vu pour la première fois n'est pas déployé : sa préprod naît au 
 3. Passe au site son adresse (`http://<nom>:<port>`, variables de chaque modèle : `NEXT_PUBLIC_SITE_URL`, `NUXT_PUBLIC_SITE_URL`, `PUBLIC_SITE_URL`, `ORIGIN`…), le DSN de son projet GlitchTip et son site Matomo, environnement `preprod`.
 4. Attend que le site réponde, crée au premier déploiement le compte du client (identifiant `<slug>`, mot de passe dans `~/services/preprod/comptes`), écrit son site Caddy (compte du client et compte `preprod` de l'agence), le publie sur Tailscale, ajoute la ligne « Recette (préprod) » à `marque-pages/<Client>.tsv`.
 5. Pose l'état sur le commit dans Forgejo (contexte « préprod » : en cours, en ligne, échec), met à jour la liste (`http://<nom>:7100`) et les sondes de la [surveillance](../services/surveillance.md).
+6. Audite la page d'accueil avec Lighthouse : rapport HTML sur `http://<nom>:7100/rapports/<slug>.report.html`, scores posés sur le commit (contexte « audit »), puis rapport envoyé à [Lighthouse CI](../services/lhci.md) s'il est installé, pour l'historique commit par commit.
 
 Ports : 7101, 7102… dans l'ordre des premiers déploiements, gardés ensuite. Journal de construction : `~/.local/state/agence/preprods/<slug>.log`. États : `~/.local/state/agence/preprods.json`.
 
@@ -38,5 +39,6 @@ Script maison, versionné dans [`outils/`](../../outils/), avec un lien symboliq
 
 - Service : [Préprods (Caddy)](../services/preprod.md)
 - Nouveau client : [client](client.md)
+- Historique des audits : [Lighthouse CI](../services/lhci.md)
 
 [Retour à l'agence](../../README.md)
