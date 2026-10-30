@@ -1,0 +1,43 @@
+# Docmost : wiki et documentation collaborative (espaces, pages, édition à plusieurs, diagrammes), alternative libre à Confluence et
+# Notion. Publié sur Tailscale en http://${NOM}:8090
+# D'après le docker-compose.yml officiel (dépôt docmost/docmost), versions des images figées.
+# Mots de passe dans secrets.env (ADMIN_PASSWORD, APP_SECRET, DB_PASSWORD, REDIS_PASSWORD), générés à l'installation.
+services:
+  app:
+    image: docmost/docmost:0.96.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:${ECOUTE:-8090}:3000"]
+    volumes: ["${DONNEES}/docmost/storage:/app/data/storage"]
+    environment:
+      APP_URL: "http://${NOM}:8090"
+      APP_SECRET: "${APP_SECRET}"
+      DATABASE_URL: "postgresql://docmost:${DB_PASSWORD}@db:5432/docmost"
+      REDIS_URL: "redis://default:${REDIS_PASSWORD}@cache:6379"
+    depends_on:
+      db: {condition: service_healthy}
+      cache: {condition: service_healthy}
+  db:
+    image: postgres:18.6
+    restart: unless-stopped
+    volumes: ["${DONNEES}/docmost/postgres:/var/lib/postgresql"]
+    environment:
+      POSTGRES_DB: docmost
+      POSTGRES_USER: docmost
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U docmost -d docmost"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+  cache:
+    image: redis:8.10.3
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory-policy noeviction --requirepass ${REDIS_PASSWORD}
+    volumes: ["${DONNEES}/docmost/redis:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD}"

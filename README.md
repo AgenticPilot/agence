@@ -76,6 +76,7 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`preprod`](services/preprod/) | préprods des sites des clients, avec mot de passe | 7100 | [Préprods](docs/services/preprod.md) |
 | [`surveillance`](services/surveillance/) | disponibilité des outils et des préprods, alertes ntfy et Mattermost | 8075 | [Surveillance](docs/services/surveillance.md) |
 | [`lhci`](services/lhci/) | historique des audits Lighthouse des préprods, commit par commit | 8085 | [Lighthouse CI](docs/services/lhci.md) |
+| [`docmost`](services/docmost/) | wiki et documentation de l'agence, comme Confluence | 8090 | [Docmost](docs/services/docmost.md) |
 
 **À la demande** : un service dont le `service.conf` porte `DEMANDE=oui` est en veille au repos et se réveille à la première connexion, d'un navigateur comme d'un agent (la première attend son démarrage, jusqu'à une ou deux minutes pour Onyx). systemd utilisateur écoute son port (`agence-<service>.socket`), démarre ses conteneurs, qui écoutent sur le port + 10000, et relaie le trafic ; sans connexion pendant 15 minutes (`DEMANDE_INACTIVITE` de `agence.conf`), il les arrête ([`lib/demande.sh`](lib/demande.sh)). Restent permanents : Forgejo, Mailpit, n8n, Paperclip, Teable (minuteurs et tâches planifiées), Caddy des préprods et la surveillance. `install.sh --etat` dit « en veille ».
 
