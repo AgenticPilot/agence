@@ -76,7 +76,7 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`preprod`](services/preprod/) | préprods des sites des clients, avec mot de passe | 7100 | [Préprods](docs/services/preprod.md) |
 | [`surveillance`](services/surveillance/) | disponibilité des outils et des préprods, alertes ntfy et Mattermost | 8075 | [Surveillance](docs/services/surveillance.md) |
 | [`lhci`](services/lhci/) | historique des audits Lighthouse des préprods, commit par commit | 8085 | [Lighthouse CI](docs/services/lhci.md) |
-| [`docmost`](services/docmost/) | wiki et documentation de l'agence, comme Confluence | 8090 | [Docmost](docs/services/docmost.md) |
+| [`docmost`](services/docmost/) | wiki et documentation de l'agence, comme Confluence | 8115 | [Docmost](docs/services/docmost.md) |
 | [`tolgee`](services/tolgee/) | traduction des sites des clients, comme Lokalise | 8100 | [Tolgee](docs/services/tolgee.md) |
 | [`documenso`](services/documenso/) | signature électronique des devis et contrats, comme DocuSign | 8105 | [Documenso](docs/services/documenso.md) |
 | [`formbricks`](services/formbricks/) | formulaires et enquêtes, comme Typeform | 8110 | [Formbricks](docs/services/formbricks.md) |

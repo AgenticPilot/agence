@@ -10,8 +10,8 @@ Wiki et documentation collaborative libre (AGPL-3.0) : espaces, pages imbriquée
 
 | Depuis | Adresse |
 |---|---|
-| Machine hôte | `http://localhost:8090` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:8090` |
+| Machine hôte | `http://localhost:8115` |
+| Autres machines, téléphone (Tailscale) | `http://<machine>:8115` |
 
 Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, mot de passe `ADMIN_PASSWORD` de `~/services/docmost/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Ce premier compte crée l'espace de travail « Agence » ; les autres comptes n'entrent que sur invitation. Service à la demande : en veille au repos, réveillé par la première connexion.
 
@@ -29,7 +29,7 @@ Changer la version de l'image dans `services/docmost/compose.yaml` ([versions](h
 
 ## Le retirer
 
-`sudo docker compose -p docmost -f services/docmost/compose.yaml down`, puis supprimer `~/services/docmost` (les données avec), la ligne de `~/services/homepage/services.yaml` et `tailscale serve --http=8090 off`.
+`sudo docker compose -p docmost -f services/docmost/compose.yaml down`, puis supprimer `~/services/docmost` (les données avec), la ligne de `~/services/homepage/services.yaml` et `tailscale serve --http=8115 off`.
 
 ## Liés
 
