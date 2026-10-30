@@ -1,0 +1,54 @@
+# Documenso : signature électronique des devis, contrats et procès-verbaux, alternative libre à DocuSign et Yousign.
+# Publié sur Tailscale en http://${NOM}:8105
+# D'après le compose de production officiel (dépôt documenso/documenso, docker/production/compose.yml), versions des images figées.
+# Mails (invitations à signer, document signé) envoyés à Mailpit, sur son réseau Docker : Mailpit doit être démarré avant.
+# Certificat de signature auto-signé, généré à l'installation (cert.p12). Documents stockés dans la base.
+# Mots de passe dans secrets.env (ADMIN_PASSWORD, NEXTAUTH_SECRET, ENCRYPTION_KEY, ENCRYPTION_SECONDARY_KEY, DB_PASSWORD,
+# SIGNING_PASSPHRASE), générés à l'installation.
+services:
+  app:
+    image: documenso/documenso:v2.20.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:${ECOUTE:-8105}:3000"]
+    volumes: ["${DONNEES}/documenso/cert.p12:/opt/documenso/cert.p12:ro"]
+    environment:
+      PORT: "3000"
+      NEXT_PUBLIC_WEBAPP_URL: "http://${NOM}:8105"
+      NEXT_PRIVATE_INTERNAL_WEBAPP_URL: "http://localhost:3000"
+      NEXTAUTH_SECRET: "${NEXTAUTH_SECRET}"
+      NEXT_PRIVATE_ENCRYPTION_KEY: "${ENCRYPTION_KEY}"
+      NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY: "${ENCRYPTION_SECONDARY_KEY}"
+      NEXT_PRIVATE_DATABASE_URL: "postgresql://documenso:${DB_PASSWORD}@db:5432/documenso"
+      NEXT_PRIVATE_DIRECT_DATABASE_URL: "postgresql://documenso:${DB_PASSWORD}@db:5432/documenso"
+      NEXT_PUBLIC_UPLOAD_TRANSPORT: database
+      NEXT_PRIVATE_SMTP_TRANSPORT: smtp-auth
+      NEXT_PRIVATE_SMTP_HOST: mailpit-app-1
+      NEXT_PRIVATE_SMTP_PORT: "1025"
+      NEXT_PRIVATE_SMTP_FROM_NAME: "Agence"
+      NEXT_PRIVATE_SMTP_FROM_ADDRESS: "signature@outils.local"
+      NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS: "outils.local"
+      NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: /opt/documenso/cert.p12
+      NEXT_PRIVATE_SIGNING_PASSPHRASE: "${SIGNING_PASSPHRASE}"
+      DOCUMENSO_DISABLE_TELEMETRY: "true"   # rien ne sort vers les serveurs de Documenso
+    networks: [default, mailpit]
+    depends_on:
+      db: {condition: service_healthy}
+  db:
+    image: postgres:15.19
+    restart: unless-stopped
+    volumes: ["${DONNEES}/documenso/postgres:/var/lib/postgresql/data"]
+    environment:
+      POSTGRES_DB: documenso
+      POSTGRES_USER: documenso
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U documenso -d documenso"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+networks:
+  default:   # sous-réseau fixe : les plages automatiques de Docker sont épuisées sur la machine
+    ipam:
+      config:
+        - subnet: 10.206.0.0/24
+  mailpit: {external: true, name: mailpit_default}
