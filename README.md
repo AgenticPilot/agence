@@ -79,6 +79,7 @@ Le dépôt est anonyme : les chemins, le nom de la machine et le compte GitHub y
 | [`docmost`](services/docmost/) | wiki et documentation de l'agence, comme Confluence | 8090 | [Docmost](docs/services/docmost.md) |
 | [`tolgee`](services/tolgee/) | traduction des sites des clients, comme Lokalise | 8100 | [Tolgee](docs/services/tolgee.md) |
 | [`documenso`](services/documenso/) | signature électronique des devis et contrats, comme DocuSign | 8105 | [Documenso](docs/services/documenso.md) |
+| [`formbricks`](services/formbricks/) | formulaires et enquêtes, comme Typeform | 8110 | [Formbricks](docs/services/formbricks.md) |
 
 **À la demande** : un service dont le `service.conf` porte `DEMANDE=oui` est en veille au repos et se réveille à la première connexion, d'un navigateur comme d'un agent (la première attend son démarrage, jusqu'à une ou deux minutes pour Onyx). systemd utilisateur écoute son port (`agence-<service>.socket`), démarre ses conteneurs, qui écoutent sur le port + 10000, et relaie le trafic ; sans connexion pendant 15 minutes (`DEMANDE_INACTIVITE` de `agence.conf`), il les arrête ([`lib/demande.sh`](lib/demande.sh)). Restent permanents : Forgejo, Mailpit, n8n, Paperclip, Teable (minuteurs et tâches planifiées), Caddy des préprods et la surveillance. `install.sh --etat` dit « en veille ».
 
