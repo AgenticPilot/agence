@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""client nouveau "<Nom>" --modele next|nuxt|sveltekit|symfony|vanilla [--slug s] [--url u] : crée un client de l'agence
+"""client nouveau "<Nom>" --modele next|nuxt|sveltekit|symfony|vanilla|astro [--slug s] [--url u] : crée un client de l'agence
 dans tous ses outils, d'un coup.
 
 Kimai (client en français et son projet), Dolibarr (tiers), Forgejo (organisation <slug>, équipe agents, dépôt <slug> forké
@@ -28,7 +28,7 @@ from agence_api import (MACHINE, PAPERCLIP, appel, dolibarr, dolibarr_liste, for
 
 MODELES = {"next": "boilerplate-next", "nuxt": "boilerplate-nuxt",
            "sveltekit": "boilerplate-svelte", "symfony": "boilerplate-symfony",
-           "vanilla": "boilerplate-html"}
+           "vanilla": "boilerplate-html", "astro": "boilerplate-astro"}
 
 
 def slug_de(nom):

@@ -2,7 +2,7 @@
 
 ## Ce que c'est
 
-Crée un client de l'agence dans tous ses outils, d'un coup : `client nouveau "<Nom>" --modele next|nuxt|sveltekit|symfony|vanilla [--slug s] [--url u]`.
+Crée un client de l'agence dans tous ses outils, d'un coup : `client nouveau "<Nom>" --modele next|nuxt|sveltekit|symfony|vanilla|astro [--slug s] [--url u]`.
 
 | Outil | Ce qui est créé |
 |---|---|
