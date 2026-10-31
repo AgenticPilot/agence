@@ -26,9 +26,9 @@ sys.path.insert(0, str(ICI / "lib"))
 from agence_api import (MACHINE, PAPERCLIP, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
                         forgejo_organisation, glitchtip, kimai, matomo, paperclip_projet, penpot, teable)
 
-MODELES = {"next": "next-mui-query-boilerplate", "nuxt": "nuxt-vuetify-query-boilerplate",
-           "sveltekit": "sveltekit-tailwind-query-boilerplate", "symfony": "symfony-twig-stimulus-boilerplate",
-           "vanilla": "html-css-vanilla-boilerplate"}
+MODELES = {"next": "boilerplate-next", "nuxt": "boilerplate-nuxt",
+           "sveltekit": "boilerplate-svelte", "symfony": "boilerplate-symfony",
+           "vanilla": "boilerplate-html"}
 
 
 def slug_de(nom):

@@ -137,13 +137,13 @@ CLIENTS = {"trg": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": 
            "wering": "Wering"}
 # Modèle front de chaque dépôt client (dépôts modèles du compte agence, copiés de GitHub par services/forgejo/miroirs.sh).
 # Un modèle déjà forké dans l'organisation du client donne une copie, sans lien de fork
-MODELES_FRONT = {"trg": "next-mui-query-boilerplate", "repamoto": "nuxt-vuetify-query-boilerplate",
-                 "batagora": "symfony-twig-stimulus-boilerplate", "phl": "html-css-vanilla-boilerplate",
-                 "tid-eshop": "sveltekit-tailwind-query-boilerplate",
-                 "circuit-center": "next-mui-query-boilerplate", "oraki": "next-mui-query-boilerplate",
-                 "cosidam": "symfony-twig-stimulus-boilerplate", "radio-tuira": "next-mui-query-boilerplate",
-                 "quai-des-jantes": "nuxt-vuetify-query-boilerplate", "jantes-gommes": "sveltekit-tailwind-query-boilerplate",
-                 "wering": "symfony-twig-stimulus-boilerplate"}
+MODELES_FRONT = {"trg": "boilerplate-next", "repamoto": "boilerplate-nuxt",
+                 "batagora": "boilerplate-symfony", "phl": "boilerplate-html",
+                 "tid-eshop": "boilerplate-svelte",
+                 "circuit-center": "boilerplate-next", "oraki": "boilerplate-next",
+                 "cosidam": "boilerplate-symfony", "radio-tuira": "boilerplate-next",
+                 "quai-des-jantes": "boilerplate-nuxt", "jantes-gommes": "boilerplate-svelte",
+                 "wering": "boilerplate-symfony"}
 
 
 def forgejo_donnees():
