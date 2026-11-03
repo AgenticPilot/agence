@@ -1,14 +1,14 @@
 # Liens du client dans ses outils : dossier « Clients » du navigateur Agence (installation/scripts/navigateur.sh).
 # Une ligne par lien, libellé, tabulation, adresse ; {{MACHINE}} est remplacé par le nom de la machine.
 # Les liens des outils sont réécrits par `client marque-pages` ; ajouter les autres à la main (site, recette, admin…), ils sont gardés.
-Dépôt (Forgejo)	http://{{MACHINE}}:3030/radio-tuira/radio-tuira
-Maquette (Penpot)	http://{{MACHINE}}:9001/#/workspace?team-id=90da2c4d-6f48-8148-8008-c74cf4a9844f&file-id=459d86c6-12f6-8049-8008-ccacd39df121&page-id=459d86c6-12f6-8049-8008-ccacd39df122
-Tickets (Teable)	http://{{MACHINE}}:8040/base/bsevKdpK9wcxz8GyKG8/tbl8oNH9UNVrPs8zsCt
-Temps (Kimai)	http://{{MACHINE}}:8010/fr/admin/customer/12/details
-Facturation (Dolibarr)	http://{{MACHINE}}:8020/societe/card.php?socid=11
-Erreurs (GlitchTip)	http://{{MACHINE}}:8000/agence/issues?project=12
-Statistiques (Matomo)	http://{{MACHINE}}:8030/index.php?module=CoreHome&action=index&idSite=12&period=day&date=yesterday
-Agents (Paperclip)	http://{{MACHINE}}:3101/AGE/projects/radio-tuira
+Dépôt (Forgejo)	http://forgejo.agence.internal/radio-tuira/radio-tuira
+Maquette (Penpot)	http://penpot.agence.internal/#/workspace?team-id=90da2c4d-6f48-8148-8008-c74cf4a9844f&file-id=459d86c6-12f6-8049-8008-ccacd39df121&page-id=459d86c6-12f6-8049-8008-ccacd39df122
+Tickets (Teable)	http://teable.agence.internal/base/bsevKdpK9wcxz8GyKG8/tbl8oNH9UNVrPs8zsCt
+Temps (Kimai)	http://kimai.agence.internal/fr/admin/customer/12/details
+Facturation (Dolibarr)	http://dolibarr.agence.internal/societe/card.php?socid=11
+Erreurs (GlitchTip)	http://glitchtip.agence.internal/agence/issues?project=12
+Statistiques (Matomo)	http://matomo.agence.internal/index.php?module=CoreHome&action=index&idSite=12&period=day&date=yesterday
+Agents (Paperclip)	http://paperclip.agence.internal/AGE/projects/radio-tuira
 # Site	https://…
 # Recette	https://…
 # Admin du site	https://…
