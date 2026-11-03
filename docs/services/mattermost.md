@@ -10,7 +10,7 @@ Messagerie d'équipe, alternative libre à Slack : canaux, messages directs, fil
 
 | Depuis | Adresse |
 |---|---|
-| Toute machine du réseau Tailscale | `http://<nom>:8065` |
+| Toute machine du réseau Tailscale | `http://mattermost.agence.internal` |
 | Téléphone | appli Mattermost (libre, F-Droid ou Play Store), même adresse, Tailscale actif |
 
 Compte administrateur créé à l'installation : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/mattermost/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Adresse : `COURRIEL` de `agence.conf`. Le compte est membre de l'équipe « agence », créée avec lui. Les inscriptions libres sont fermées par défaut : inviter les autres comptes.

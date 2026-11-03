@@ -11,7 +11,7 @@ Moteur de décision libre (Apache 2.0), sans génération de texte : il répond 
 | Depuis | Adresse |
 |---|---|
 | La machine serveur, les agents Paperclip (réseau de la machine) | `http://127.0.0.1:8060` |
-| Autres machines (Tailscale) | `http://<machine>:8060` |
+| Autres machines (Tailscale) | `http://laya.agence.internal` |
 
 API seule, sans interface. Jeton `API_KEY` de `~/services/laya/secrets.env`, en en-tête `Authorization: Bearer <jeton>` (sans jeton, `/health` répond seulement `{"status": "ok"}`). Décision : `POST /v1/systemone`, format décrit dans la [documentation HTTP](https://nandhakishorm.github.io/laya/http-api/).
 

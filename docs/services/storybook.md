@@ -11,7 +11,7 @@ Atelier de composants d'interface, libre (MIT) : chaque composant y est montré 
 | Depuis | Adresse |
 |---|---|
 | La machine qui l'héberge | `http://localhost:6016` |
-| Les autres appareils (Tailscale) | `http://<nom>:6016` |
+| Les autres appareils (Tailscale) | `http://storybook.agence.internal` |
 
 Site statique, sans compte.
 

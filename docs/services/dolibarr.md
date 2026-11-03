@@ -11,7 +11,7 @@ ERP et comptabilité libre (GPL-3.0) : tiers, devis, factures, banque, comptabil
 | Depuis | Adresse |
 |---|---|
 | La machine qui l'héberge | `http://localhost:8020` |
-| Les autres appareils (Tailscale) | `http://<nom>:8020` |
+| Les autres appareils (Tailscale) | `http://dolibarr.agence.internal` |
 
 Compte : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/dolibarr/secrets.env`, créé au premier démarrage. Le changer ensuite et le ranger dans KeePassXC. Les modules (tiers, factures, banque, comptabilité) s'activent dans *Configuration*, *Modules*. Session : 24 h d'inactivité au plus (réglage `MAIN_SESSION_TIMEOUT` à 86400, *Configuration*, *Sécurité*), le plafond fixé par le code de Dolibarr. Le cookie de session tombe à la fermeture du navigateur, sauf si celui-ci restaure la session précédente.
 

@@ -11,7 +11,7 @@ Forge git libre et légère (dépôts, tickets, pull requests, intégration cont
 | Depuis | Adresse |
 |---|---|
 | La machine serveur | `http://localhost:3030` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:3030` |
+| Autres machines, téléphone (Tailscale) | `http://forgejo.agence.internal` |
 
 Compte : `agence` (Forgejo réserve le nom `admin`), mot de passe `ADMIN_PASSWORD` de `~/services/forgejo/secrets.env`. Inscriptions fermées, consultation réservée aux comptes connectés.
 

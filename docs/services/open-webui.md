@@ -11,7 +11,7 @@ Interface de discussion façon ChatGPT pour les modèles qui tournent sur la mac
 | Depuis | Adresse |
 |---|---|
 | La machine serveur | `http://localhost:8093` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:8093` |
+| Autres machines, téléphone (Tailscale) | `http://ia-locale.agence.internal` |
 
 Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, mot de passe `ADMIN_PASSWORD` de `~/services/ia-locale/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Un compte inscrit ensuite attend la validation de l'administrateur.
 

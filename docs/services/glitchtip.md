@@ -11,7 +11,7 @@ Suivi des erreurs des applications, libre (MIT) et **compatible avec les SDK Sen
 | Depuis | Adresse |
 |---|---|
 | La machine serveur | `http://localhost:8000` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:8000` |
+| Autres machines, téléphone (Tailscale) | `http://glitchtip.agence.internal` |
 
 Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/glitchtip/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Les inscriptions sont fermées.
 

@@ -13,11 +13,11 @@ Interface en anglais : n8n 2.45 ne livre que l'anglais et l'espagnol.
 | Depuis | Adresse |
 |---|---|
 | La machine serveur | `http://localhost:5678` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:5678` |
+| Autres machines, téléphone (Tailscale) | `http://n8n.agence.internal` |
 
 Compte propriétaire créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/n8n/secrets.env`, rangé dans KeePassXC par `coffre-outils`.
 
-Les webhooks sont servis sur `http://<machine>:5678/webhook/<chemin>` : un outil de l'agence (Forgejo, Teable, GlitchTip) peut y envoyer ses événements.
+Les webhooks sont servis sur `http://n8n.agence.internal/webhook/<chemin>` : un outil de l'agence (Forgejo, Teable, GlitchTip) peut y envoyer ses événements.
 
 ## Workflows de l'agence
 
@@ -28,7 +28,7 @@ Quatre workflows versionnés dans [`services/n8n/flux/`](../../services/n8n/flux
 | Point du matin de l'agence | lundi au vendredi, 8 h 30 | tickets Teable et tâches Paperclip, rédigés en quelques lignes par un modèle Ollama local (`ministral-3:8b` par défaut), postés dans Town Square de Mattermost. Sans Ollama, les faits bruts sont postés |
 | Veille des runs d'agents en échec | toutes les 15 minutes | runs Paperclip en échec non encore signalés, regroupés par agent et par erreur, postés dans Mattermost |
 | Tri des nouveaux tickets (Laya) | toutes les 30 minutes | tickets « À faire » sans assigné : Laya propose l'agent (avec sa confiance), l'urgence et si le ticket est assez précis. Proposition seulement, rien n'est écrit dans Teable |
-| Erreur GlitchTip vers ticket | webhook `http://<machine>:5678/webhook/glitchtip` | une alerte GlitchTip crée un ticket Teable priorité haute pour le client du projet, et le signale dans Mattermost. À brancher dans GlitchTip : *Paramètres du projet*, *Alertes*, webhook vers cette adresse |
+| Erreur GlitchTip vers ticket | webhook `http://n8n.agence.internal/webhook/glitchtip` | une alerte GlitchTip crée un ticket Teable priorité haute pour le client du projet, et le signale dans Mattermost. À brancher dans GlitchTip : *Paramètres du projet*, *Alertes*, webhook vers cette adresse |
 
 Les tests à la main passent par *Exécuter le workflow* dans l'éditeur.
 

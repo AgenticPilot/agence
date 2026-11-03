@@ -11,7 +11,7 @@ Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des
 | Depuis | Adresse |
 |---|---|
 | La machine qui l'héberge | `http://localhost:7100` (liste des préprods), puis `7101`, `7102`… |
-| Les autres appareils (Tailscale) | `http://<nom>:7100`, puis `7101`, `7102`… |
+| Les autres appareils (Tailscale) | `http://preprod.agence.internal`, puis `7101`, `7102`… |
 
 Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes outils ») :
 

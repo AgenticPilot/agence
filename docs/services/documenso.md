@@ -11,7 +11,7 @@ Signature électronique libre (AGPL-3.0) : on dépose un PDF, on place les champ
 | Depuis | Adresse |
 |---|---|
 | Machine hôte | `http://localhost:8105` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:8105` |
+| Autres machines, téléphone (Tailscale) | `http://documenso.agence.internal` |
 
 Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, mot de passe `ADMIN_PASSWORD` de `~/services/documenso/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Inscriptions ouvertes aux seules adresses `@outils.local` (celles de l'agence et des agents). Les mails (invitations à signer, rappels, document signé) arrivent dans [Mailpit](mailpit.md) : rien ne sort vers Internet. Pour un vrai signataire, copier son lien de signature depuis le document. Service à la demande : en veille au repos, réveillé par la première connexion.
 

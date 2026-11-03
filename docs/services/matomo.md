@@ -10,7 +10,7 @@ Mesure d'audience libre (GPL-3.0), alternative à Google Analytics : visites, pa
 
 | Depuis | Adresse |
 |---|---|
-| Toute machine du réseau Tailscale | `http://<nom>:8030` |
+| Toute machine du réseau Tailscale | `http://matomo.agence.internal` |
 
 Compte administrateur créé à l'installation : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/matomo/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Jeton d'API du compte : `~/.config/matomo/jeton`, créé par [jetons](../outils/jetons.md). Sites : « Agence (FICTIF) », puis un par client (RRC, Repamoto, Batagora, PHL fast, TID e-shop, Circuit Center, Oraki, Cosidam, Radio Tuira, Quai des Jantes, Jantes & Gommes, Wering), créés par [donnees-fictives](../outils/donnees-fictives.md) avec une adresse fictive à remplacer au déploiement. Le code de suivi d'un site est dans *Administration*, *Sites*, *Code de suivi*.
 

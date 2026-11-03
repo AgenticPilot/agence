@@ -13,7 +13,7 @@ Les services à la demande (`DEMANDE=oui`) ne sont pas sondés : la sonde les r�
 | Depuis | Adresse |
 |---|---|
 | La machine qui l'héberge | `http://localhost:8075` |
-| Les autres appareils (Tailscale) | `http://<nom>:8075` |
+| Les autres appareils (Tailscale) | `http://surveillance.agence.internal` |
 
 Page en lecture, sans compte. Alertes : ntfy de la machine (sujet `NTFY_SUJET` de `machine.conf`) et canal Mattermost « alertes » de l'équipe agence, posté par l'intendant avec la mention @admin, si le canal existe (l'aiguillage le crée à sa première alerte).
 

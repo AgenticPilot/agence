@@ -11,7 +11,7 @@ Serveur libre (Apache 2.0) de Google qui garde l'historique des audits Lighthous
 | Depuis | Adresse |
 |---|---|
 | Machine hôte | `http://localhost:8085` |
-| Autres machines, téléphone (Tailscale) | `http://<machine>:8085` |
+| Autres machines, téléphone (Tailscale) | `http://lhci.agence.internal` |
 
 Compte : `agence`, mot de passe `ADMIN_PASSWORD` de `~/services/lhci/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Il protège l'interface et l'API.
 

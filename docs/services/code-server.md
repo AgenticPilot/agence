@@ -10,7 +10,7 @@ VS Code dans le navigateur (licence MIT), servi par la machine hôte : relire ou
 
 | Depuis | Adresse |
 |---|---|
-| Toute machine du réseau Tailscale | `http://<nom>:8070` |
+| Toute machine du réseau Tailscale | `http://code-server.agence.internal` |
 
 Pas d'identifiant, un mot de passe seul : `ADMIN_PASSWORD` de `~/services/code-server/secrets.env`, généré à l'installation et rangé par `coffre-outils` dans « Comptes outils ». En HTTP, le navigateur refuse certaines fonctions réservées aux pages sûres (presse-papiers dans le terminal, aperçu des webviews) : sans gêne pour lire et modifier des fichiers.
 
