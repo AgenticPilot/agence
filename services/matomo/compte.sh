@@ -22,5 +22,5 @@ attendre http://127.0.0.1:8030/ && base \
        --data-urlencode timezone=Europe/Paris --data-urlencode ecommerce=0 --data-urlencode submit=Suivant \
   && etape 302 finished --data-urlencode do_not_track=1 --data-urlencode anonymise_ip=1 --data-urlencode submit=Suivant \
   && grep -q '^\[database\]' "$DONNEES/matomo/html/config/config.ini.php" \
-  && compose matomo exec -T -u www-data app ./console config:set "General.trusted_hosts[]=\"$NOM:8030\"" >/dev/null
+  && compose matomo exec -T -u www-data app ./console config:set "General.trusted_hosts[]=\"matomo.$DOMAINE\"" >/dev/null
 local r=$?; rm -f "$k"; return $r

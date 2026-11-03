@@ -1,5 +1,5 @@
 # Surveillance : Gatus sonde les outils permanents de l'agence et les préprods, et alerte par ntfy et Mattermost (canal
-# « alertes »). Publié sur Tailscale en http://${NOM}:8075. Configuration générée dans ${DONNEES}/surveillance/config, un
+# « alertes »). Publié sur Tailscale en http://surveillance.${DOMAINE}. Configuration générée dans ${DONNEES}/surveillance/config, un
 # fichier par source, fusionnés par Gatus : base.yaml et outils.yaml (preparer.sh), preprods.yaml (outils/preprod).
 # Les services à la demande (DEMANDE=oui) ne sont pas sondés : la sonde les réveillerait sans cesse.
 services:

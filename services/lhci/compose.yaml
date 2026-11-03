@@ -1,5 +1,5 @@
 # Lighthouse CI : historique des audits Lighthouse des préprods, un projet par client, un build par commit déployé.
-# Publié sur Tailscale en http://${NOM}:8085. Les audits sont envoyés par outils/preprod après chaque déploiement.
+# Publié sur Tailscale en http://lhci.${DOMAINE}. Les audits sont envoyés par outils/preprod après chaque déploiement.
 # D'après la documentation officielle (github.com/GoogleChrome/lighthouse-ci, docs/server.md), version de l'image figée.
 # Base SQLite dans ${DONNEES}/lhci/data. Compte « agence », mot de passe ADMIN_PASSWORD de secrets.env.
 services:

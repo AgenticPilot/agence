@@ -1,4 +1,4 @@
-# code-server : VS Code dans le navigateur, d'après l'image officielle codercom/code-server. Publié sur Tailscale en http://${NOM}:8070
+# code-server : VS Code dans le navigateur, d'après l'image officielle codercom/code-server. Publié sur Tailscale en http://code-server.${DOMAINE}
 # Mot de passe : ADMIN_PASSWORD de secrets.env, généré à l'installation. Seuls les worktrees et ~/Applications sont montés, en écriture.
 # Réseau de la machine, écoute en 127.0.0.1 : l'assistant de code (extension Continue, apres.sh) joint Ollama, qui n'écoute qu'en local.
 services:

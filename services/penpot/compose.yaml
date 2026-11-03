@@ -1,11 +1,11 @@
-# Penpot : maquettes et prototypes, alternative libre à Figma. http://${NOM}:9001
+# Penpot : maquettes et prototypes, alternative libre à Figma. http://penpot.${DOMAINE}
 # Version allégée du fichier officiel : sans console d'administration, serveur MCP ni capteur d'e-mails ; télémétrie coupée.
 # Inscriptions : INSCRIPTIONS dans machine.conf (oui pour créer son compte, puis non). Secrets PENPOT_SECRET_KEY, DB_PASSWORD.
 # Les noms penpot-backend et penpot-exporter sont ceux qu'attend le frontend : ne pas les renommer.
 x-flags: &flags
   PENPOT_FLAGS: "disable-email-verification disable-smtp disable-secure-session-cookies enable-login-with-password enable-access-tokens enable-prepl-server ${INSCRIPTION_PENPOT}"   # access-tokens : jetons d'API pour les scripts et les agents
 x-uri: &uri
-  PENPOT_PUBLIC_URI: "http://${NOM}:9001"
+  PENPOT_PUBLIC_URI: "http://penpot.${DOMAINE}"
 x-taille: &taille
   PENPOT_HTTP_SERVER_MAX_BODY_SIZE: 367001600
   PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: 367001600

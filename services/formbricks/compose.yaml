@@ -1,5 +1,5 @@
 # Formbricks : formulaires et enquêtes (satisfaction des clients, recette, retours sur les sites), par lien ou intégrés aux sites,
-# avec leurs statistiques ; alternative libre à Typeform et SurveyMonkey. Publié sur Tailscale en http://${NOM}:8110
+# avec leurs statistiques ; alternative libre à Typeform et SurveyMonkey. Publié sur Tailscale en http://formbricks.${DOMAINE}
 # D'après le compose officiel de la version 6.0.2 (dépôt formbricks/formbricks, docker/docker-compose.yml), versions des images figées,
 # Hub figé sur la version de son compose de développement (0.8.5). Fichiers recopiés du dépôt dans officiel/ (même version).
 # Premier compte : créé à la première visite, par la page d'installation ; ensuite, entrée sur invitation seulement.
@@ -18,8 +18,8 @@ x-authzed: &authzed
   AUTHZED_CONSISTENCY: fully_consistent
 x-app: &app
   <<: *base
-  WEBAPP_URL: "http://${NOM}:8110"
-  NEXTAUTH_URL: "http://${NOM}:8110"
+  WEBAPP_URL: "http://formbricks.${DOMAINE}"
+  NEXTAUTH_URL: "http://formbricks.${DOMAINE}"
   NEXTAUTH_SECRET: "${NEXTAUTH_SECRET}"
   ENCRYPTION_KEY: "${ENCRYPTION_KEY}"
   CRON_SECRET: "${CRON_SECRET}"

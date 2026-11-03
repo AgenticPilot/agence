@@ -1,4 +1,4 @@
-# Laya : moteur de décision typée (choix, note, oui/non) sur un texte, en une passe, sans génération. Publié sur Tailscale en http://${NOM}:8060
+# Laya : moteur de décision typée (choix, note, oui/non) sur un texte, en une passe, sans génération. Publié sur Tailscale en http://laya.${DOMAINE}
 # D'après la documentation officielle (Docker quickstart, HTTP API). Image construite depuis le Dockerfile (laya figé, PyTorch CPU).
 # Seul le modèle multilingue (322 M de paramètres) est chargé, et déchargé après 5 minutes sans requête.
 # Jeton d'API dans secrets.env (API_KEY, en-tête Authorization: Bearer), généré à l'installation.

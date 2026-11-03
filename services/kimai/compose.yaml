@@ -1,4 +1,4 @@
-# Kimai : temps par client et par projet, rapports, factures et API REST, alternative libre à Harvest. Publié sur Tailscale en http://${NOM}:8010
+# Kimai : temps par client et par projet, rapports, factures et API REST, alternative libre à Harvest. Publié sur Tailscale en http://kimai.${DOMAINE}
 # D'après la documentation officielle (kimai.org/documentation/docker-compose.html), version de l'image figée.
 # Compte « admin » créé au premier démarrage avec ADMINMAIL et ADMINPASS, puis jamais réécrit.
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, APP_SECRET, DB_PASSWORD, DB_ROOT_PASSWORD), générés à l'installation.
@@ -12,7 +12,7 @@ services:
       - "${DONNEES}/kimai/plugins:/opt/kimai/var/plugins"
     environment:
       APP_SECRET: "${APP_SECRET}"
-      TRUSTED_HOSTS: "localhost|127.0.0.1|${NOM}"
+      TRUSTED_HOSTS: "localhost|127.0.0.1|${NOM}|kimai.${DOMAINE}"
       ADMINMAIL: "${COURRIEL}"
       ADMINPASS: "${ADMIN_PASSWORD}"
       DATABASE_URL: "mysql://kimai:${DB_PASSWORD}@db/kimai?charset=utf8mb4&serverVersion=8.3.0"

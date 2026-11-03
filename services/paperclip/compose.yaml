@@ -1,4 +1,4 @@
-# Paperclip de l'agence : l'organisation Agence et ses agents, à part du Paperclip personnel. Publié sur Tailscale en http://${NOM}:3101
+# Paperclip de l'agence : l'organisation Agence et ses agents, à part du Paperclip personnel. Publié sur Tailscale en http://paperclip.${DOMAINE}
 # Image officielle publiée, figée sur la version 2026.1001.0 (empreinte du commit), plus les bibliothèques de Chromium (Dockerfile).
 # Réseau de la machine : les commandes des agents joignent les outils en 127.0.0.1 comme hors conteneur. Les fichiers dont les agents ont besoin sont montés aux mêmes chemins
 # que sur la machine, mais sous le dossier personnel anonyme /home/humain ({{MAISON}} des règles). Rien d'autre du dossier personnel n'est visible :
@@ -17,8 +17,8 @@ services:
       PAPERCLIP_HOME: /paperclip
       PAPERCLIP_DEPLOYMENT_MODE: local_trusted
       PAPERCLIP_DEPLOYMENT_EXPOSURE: private
-      PAPERCLIP_PUBLIC_URL: "http://${NOM}:3101"
-      PAPERCLIP_ALLOWED_HOSTNAMES: "${NOM},localhost,127.0.0.1"
+      PAPERCLIP_PUBLIC_URL: "http://paperclip.${DOMAINE}"
+      PAPERCLIP_ALLOWED_HOSTNAMES: "paperclip.${DOMAINE},${NOM},localhost,127.0.0.1"
       BETTER_AUTH_SECRET: "${BETTER_AUTH_SECRET}"
       USER_UID: "${PUID}"
       USER_GID: "${PGID}"

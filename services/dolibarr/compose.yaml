@@ -1,4 +1,4 @@
-# Dolibarr : ERP et comptabilité (plan comptable, export FEC, devis, factures). Publié sur Tailscale en http://${NOM}:8020
+# Dolibarr : ERP et comptabilité (plan comptable, export FEC, devis, factures). Publié sur Tailscale en http://dolibarr.${DOMAINE}
 # D'après l'exemple officiel du dépôt Dolibarr/dolibarr-docker, version de l'image figée.
 # Compte « admin » créé au premier démarrage (DOLI_ADMIN_PASSWORD), puis jamais réécrit.
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, DB_PASSWORD, DB_ROOT_PASSWORD, INSTANCE_ID), générés à l'installation.
@@ -15,7 +15,7 @@ services:
       DOLI_DB_NAME: dolibarr
       DOLI_DB_USER: dolibarr
       DOLI_DB_PASSWORD: "${DB_PASSWORD}"
-      DOLI_URL_ROOT: "http://${NOM}:8020"
+      DOLI_URL_ROOT: "http://dolibarr.${DOMAINE}"
       DOLI_ADMIN_LOGIN: "admin"
       # Modules activés à la première installation : tiers, factures, produits et services vendus (l'API des services passe par les droits Produits), API
       DOLI_ENABLE_MODULES: "Societe,Propale,Facture,Product,Service,Api"

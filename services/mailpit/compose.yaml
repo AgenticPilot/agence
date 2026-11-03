@@ -1,5 +1,5 @@
 # Mailpit : boîte de réception locale pour les agents. Rien ne sort vers Internet : aucun relais n'est configuré
-# (MP_SMTP_RELAY_HOST absent). SMTP sur 127.0.0.1:1025, interface et API sur http://${NOM}:8025 (Tailscale).
+# (MP_SMTP_RELAY_HOST absent). SMTP sur 127.0.0.1:1025, interface et API sur http://mailpit.${DOMAINE} (Tailscale).
 # Interface et API protégées par un compte (admin, ADMIN_PASSWORD) ; le SMTP n'en a pas : il n'écoute que sur la machine.
 services:
   app:

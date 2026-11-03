@@ -1,4 +1,4 @@
-# Teable : tables à champs libres, vues kanban, commentaires et API, alternative libre à Podio. Publié sur Tailscale en http://${NOM}:8040
+# Teable : tables à champs libres, vues kanban, commentaires et API, alternative libre à Podio. Publié sur Tailscale en http://teable.${DOMAINE}
 # D'après l'exemple officiel « standalone » (dépôt teableio/teable, dockers/examples/standalone), version de l'image figée.
 # Mots de passe dans secrets.env (DB_PASSWORD, REDIS_PASSWORD), générés à l'installation.
 services:
@@ -9,7 +9,7 @@ services:
     volumes: ["${DONNEES}/teable/assets:/app/.assets"]
     environment:
       TZ: "Europe/Paris"
-      PUBLIC_ORIGIN: "http://${NOM}:8040"
+      PUBLIC_ORIGIN: "http://teable.${DOMAINE}"
       PRISMA_DATABASE_URL: "postgresql://teable:${DB_PASSWORD}@db:5432/teable"
       BACKEND_CACHE_PROVIDER: "redis"
       BACKEND_CACHE_REDIS_URI: "redis://default:${REDIS_PASSWORD}@cache:6379/0"

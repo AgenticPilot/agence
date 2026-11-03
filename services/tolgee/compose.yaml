@@ -1,5 +1,5 @@
 # Tolgee : traduction des sites des clients (clés, langues, traduction en contexte dans la page, import et export des fichiers
-# i18n), alternative libre à Lokalise et Crowdin. Publié sur Tailscale en http://${NOM}:8100
+# i18n), alternative libre à Lokalise et Crowdin. Publié sur Tailscale en http://tolgee.${DOMAINE}
 # D'après la documentation officielle (docs.tolgee.io, Running with Docker, variante PostgreSQL séparé), versions des images figées.
 # Compte « admin » créé au premier démarrage avec ADMIN_PASSWORD ; inscriptions fermées, les autres comptes entrent sur invitation.
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, JWT_SECRET, DB_PASSWORD), générés à l'installation.
@@ -10,7 +10,7 @@ services:
     ports: ["127.0.0.1:${ECOUTE:-8100}:8080"]
     volumes: ["${DONNEES}/tolgee/data:/data"]
     environment:
-      TOLGEE_FRONT_END_URL: "http://${NOM}:8100"
+      TOLGEE_FRONT_END_URL: "http://tolgee.${DOMAINE}"
       TOLGEE_POSTGRES_AUTOSTART_ENABLED: "false"
       SPRING_DATASOURCE_URL: "jdbc:postgresql://db:5432/tolgee"
       SPRING_DATASOURCE_USERNAME: tolgee

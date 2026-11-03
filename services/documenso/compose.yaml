@@ -1,5 +1,5 @@
 # Documenso : signature électronique des devis, contrats et procès-verbaux, alternative libre à DocuSign et Yousign.
-# Publié sur Tailscale en http://${NOM}:8105
+# Publié sur Tailscale en http://documenso.${DOMAINE}
 # D'après le compose de production officiel (dépôt documenso/documenso, docker/production/compose.yml), versions des images figées.
 # Mails (invitations à signer, document signé) envoyés à Mailpit, sur son réseau Docker : Mailpit doit être démarré avant.
 # Certificat de signature auto-signé, généré à l'installation (cert.p12). Documents stockés dans la base.
@@ -13,7 +13,7 @@ services:
     volumes: ["${DONNEES}/documenso/cert.p12:/opt/documenso/cert.p12:ro"]
     environment:
       PORT: "3000"
-      NEXT_PUBLIC_WEBAPP_URL: "http://${NOM}:8105"
+      NEXT_PUBLIC_WEBAPP_URL: "http://documenso.${DOMAINE}"
       NEXT_PRIVATE_INTERNAL_WEBAPP_URL: "http://localhost:3000"
       NEXTAUTH_SECRET: "${NEXTAUTH_SECRET}"
       NEXT_PRIVATE_ENCRYPTION_KEY: "${ENCRYPTION_KEY}"

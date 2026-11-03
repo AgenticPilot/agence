@@ -1,4 +1,4 @@
-# Open WebUI : interface de discussion avec les modèles locaux de la machine (Ollama, et LM Studio s'il tourne). Publié sur Tailscale en http://${NOM}:8093
+# Open WebUI : interface de discussion avec les modèles locaux de la machine (Ollama, et LM Studio s'il tourne). Publié sur Tailscale en http://ia-locale.${DOMAINE}
 # Variante « slim » (sans modèles d'embedding embarqués, téléchargés à la demande), version figée. Réseau de la machine : Ollama
 # (127.0.0.1:11434) et le serveur de LM Studio (127.0.0.1:1234) n'écoutent qu'en local. Un compte inscrit après l'administrateur attend sa validation.
 # Secrets dans secrets.env (ADMIN_PASSWORD, SECRET_KEY générés à l'installation ; OPENROUTER_API_KEY facultative, ajoutée à la main).
@@ -13,7 +13,7 @@ services:
       TZ: "Europe/Paris"
       HOST: "127.0.0.1"
       PORT: "${ECOUTE:-8093}"
-      WEBUI_URL: "http://${NOM}:8093"
+      WEBUI_URL: "http://ia-locale.${DOMAINE}"
       WEBUI_SECRET_KEY: "${SECRET_KEY}"
       OLLAMA_BASE_URL: "http://127.0.0.1:11434"
       # Connexions compatibles OpenAI, dans l'ordre : serveur de LM Studio (lms server start, vide s'il est arrêté) et OpenRouter

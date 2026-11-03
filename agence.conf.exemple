@@ -1,7 +1,8 @@
 # Réglages de l'agence, copiés dans ~/.config/agence/agence.conf au premier lancement d'install.sh.
 # Le machine.conf du dépôt installation, s'il existe, est lu avant : ce fichier a le dernier mot. Une ligne en
 # commentaire garde la valeur de machine.conf, ou la valeur par défaut indiquée.
-NOM_MACHINE=localhost                   # nom sur le réseau Tailscale (nom complet, ex. machine.reseau.ts.net), dans les adresses
+NOM_MACHINE=localhost                   # nom sur le réseau Tailscale (nom complet, ex. machine.reseau.ts.net)
+# DOMAINE=agence.internal                 # adresses des outils : http://<service>.<DOMAINE> (aiguilleur du dépôt installation)
 # DONNEES_SERVICES="$HOME/services"       # bases, réglages et secrets des services : un seul dossier à sauvegarder
 # COURRIEL=admin@outils.local             # adresse des comptes administrateur créés d'office (fictive, lue dans Mailpit)
 # INSCRIPTIONS=non                        # Penpot : non ferme les inscriptions (les comptes sont créés d'office)

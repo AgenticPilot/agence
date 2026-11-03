@@ -1,4 +1,4 @@
-# Onyx : assistant de l'agence branché sur ses sources (connecteurs, recherche RAG, chat avec un LLM au choix). Publié sur Tailscale en http://${NOM}:8050
+# Onyx : assistant de l'agence branché sur ses sources (connecteurs, recherche RAG, chat avec un LLM au choix). Publié sur Tailscale en http://onyx.${DOMAINE}
 # D'après le compose officiel (dépôt onyx-dot-app/onyx, deployment/docker_compose, v5.0.1), version des images figée. Écartés : le serveur MCP,
 # l'interpréteur de code (il monte le socket Docker en root) et le stockage objet (fichiers rangés dans PostgreSQL, comme en mode Lite).
 # Mémoire plafonnée par conteneur : la machine porte aussi les autres outils. Le premier compte inscrit devient administrateur.
@@ -11,7 +11,7 @@ x-env: &env
   TZ: "Europe/Paris"
   AUTH_TYPE: basic
   USER_AUTH_SECRET: "${USER_AUTH_SECRET}"
-  WEB_DOMAIN: "http://${NOM}:8050"
+  WEB_DOMAIN: "http://onyx.${DOMAINE}"
   # Modèles locaux : Ollama traite une requête à la fois, et la recherche lance plusieurs appels en parallèle (extension de la
   # requête) ; 60 s par défaut ne suffisent pas, et qwen3.5:9b tourne en partie sur le processeur
   LLM_SOCKET_READ_TIMEOUT: "600"

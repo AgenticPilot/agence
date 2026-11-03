@@ -26,7 +26,7 @@ fi
 # shellcheck disable=SC1090
 . "$CONF"
 DONNEES="${DONNEES_SERVICES:-$HOME/services}"
-NOM="${NOM_MACHINE:-localhost}"; COURRIEL="${COURRIEL:-admin@outils.local}"
+NOM="${NOM_MACHINE:-localhost}"; DOMAINE="${DOMAINE:-agence.internal}"; COURRIEL="${COURRIEL:-admin@outils.local}"
 GH="${GITHUB_COMPTE:-}"; read -r -a MIROIRS <<< "${MIROIRS_GITHUB:-}"
 if [ "${INSCRIPTIONS:-non}" = oui ]; then INSCRIPTION_PENPOT=enable-registration; else INSCRIPTION_PENPOT=disable-registration; fi
 mapfile -t TOUS < <(cd "$ICI/services" && ls -d */ | tr -d /)
@@ -85,7 +85,7 @@ if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then
     p=$(conf "$s" PORT); [ -n "$p" ] || continue
     timeout 20 tailscale serve --bg --http="$p" "http://127.0.0.1:$p" >/dev/null || jaune "tailscale serve ($s) a échoué."
   done
-  vert "Outils publiés sur Tailscale, sur http://$NOM:<port>"
+  vert "Outils publiés sur Tailscale, sur http://$NOM:<port> ; adresses lisibles http://<service>.$DOMAINE par l'aiguilleur du dépôt installation"
 else
   jaune "Tailscale n'est pas connecté : outils visibles seulement sur cette machine."
 fi
