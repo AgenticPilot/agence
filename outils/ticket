@@ -36,10 +36,10 @@
 # Code de retour non nul si Teable est injoignable ou refuse la requête.
 set -uo pipefail
 # Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur
-# Tailscale (NOM_MACHINE de machine.conf ou agence.conf), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
+# Tailscale (DOMAINE de machine.conf ou agence.conf, adresses http://<service>.<DOMAINE>), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
 MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
 # shellcheck disable=SC1091
-NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
+DOMAINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DOMAINE:-agence.internal}")
 URL="${TEABLE_URL:-http://127.0.0.1:8040}"
 JETON_FICHIER="${TEABLE_JETON:-$MAISON/.config/teable/jeton}"
 # Au nom d'un agent : son propre jeton Teable s'il en a un (outils/jetons), pour que ses écritures portent son nom
@@ -68,7 +68,7 @@ base=$(api GET "/space/$espace/base" | nom Production)
 [ -n "$base" ] || erreur "base Production introuvable dans l'espace Agence"
 TABLE="${TEABLE_TABLE:-$(api GET "/base/$base/table" | nom Tickets)}"
 [ -n "$TABLE" ] || erreur "table Tickets introuvable"
-LIEN="${TEABLE_LIEN:-http://$NOM_MACHINE:8040}/base/$base/$TABLE/$(api GET "/table/$TABLE/view" | nom 'Tous les tickets')"
+LIEN="${TEABLE_LIEN:-http://teable.$DOMAINE}/base/$base/$TABLE/$(api GET "/table/$TABLE/view" | nom 'Tous les tickets')"
 
 enregistrements() { api GET "/table/$TABLE/record?fieldKeyType=name&take=1000" | jq '.records'; }
 
@@ -231,7 +231,7 @@ case $cmd in
     [[ $2 =~ ^https?:// ]] || erreur "adresse attendue : $2"
     modifier "$1" "$(jq -n --arg c "$champ" --arg u "$2" '{($c): $u}')" ;;
   synchro)
-    KJ="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"; KU="${KIMAI_URL:-http://127.0.0.1:8010}"; KL="${KIMAI_LIEN:-http://$NOM_MACHINE:8010}"
+    KJ="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"; KU="${KIMAI_URL:-http://127.0.0.1:8010}"; KL="${KIMAI_LIEN:-http://kimai.$DOMAINE}"
     [ -r "$KJ" ] || erreur "jeton Kimai absent : $KJ"
     sommes=$(curl -sS -m 30 -H "Authorization: Bearer $(tr -d '\n' < "$KJ")" "$KU/api/timesheets?user=all&size=500" \
       | jq -c '[.[] | {n: ((.description // "") | capture("^#(?<n>[0-9]+)\\b").n // empty), d: .duration}] | group_by(.n)

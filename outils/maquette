@@ -32,7 +32,7 @@
 # Option --agent NOM, avant ou après la commande (ou variable MAQUETTE_AGENT) : jeton de l'agent, ~/.config/agents/<agent>/penpot.
 #   Seul le graphiste écrit ; les autres agents sont lecteurs (voir), Penpot refuse leurs écritures.
 # Jeton sans agent : ~/.config/penpot/jeton (une ligne, droits 600). Adresse API : PENPOT_URL, par défaut http://127.0.0.1:9001.
-# Adresse des liens : PENPOT_LIEN, par défaut le nom MagicDNS de la machine. Équipe : PENPOT_EQUIPE, par défaut l'équipe « agence », retrouvée par son nom.
+# Adresse des liens : PENPOT_LIEN, par défaut http://penpot.<DOMAINE>. Équipe : PENPOT_EQUIPE, par défaut l'équipe « agence », retrouvée par son nom.
 # Code de retour non nul si Penpot ou Teable est injoignable, ou si le ticket n'a pas de maquette.
 import json
 import os
@@ -46,12 +46,12 @@ import urllib.request
 import uuid
 
 URL = os.environ.get("PENPOT_URL", "http://127.0.0.1:9001")
-# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur Tailscale
+# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et domaine des adresses lisibles
 MAISON = os.environ.get("AGENCE_MAISON") or pwd.getpwuid(os.getuid()).pw_dir   # AGENCE_MAISON : forcé dans le conteneur Paperclip
-NOM_MACHINE = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
-                              '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}"', "-", MAISON],
-                             capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip() or "localhost"
-LIEN = os.environ.get("PENPOT_LIEN", f"http://{NOM_MACHINE}:9001")
+DOMAINE = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DOMAINE:-agence.internal}"', "-", MAISON],
+                         capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip() or "agence.internal"
+LIEN = os.environ.get("PENPOT_LIEN", f"http://penpot.{DOMAINE}")
 EQUIPE = os.environ.get("PENPOT_EQUIPE")
 AGENT = os.environ.get("MAQUETTE_AGENT", "")
 if "--agent" in sys.argv:

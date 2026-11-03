@@ -23,13 +23,13 @@
 # Code de retour non nul si Dolibarr ou Kimai est injoignable ou refuse la requête.
 set -uo pipefail
 # Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur
-# Tailscale (NOM_MACHINE de machine.conf ou agence.conf), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
+# Tailscale (DOMAINE de machine.conf ou agence.conf, adresses http://<service>.<DOMAINE>), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
 MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
 # shellcheck disable=SC1091
-NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
+DOMAINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DOMAINE:-agence.internal}")
 DU="${DOLIBARR_URL:-http://127.0.0.1:8020}"
 KU="${KIMAI_URL:-http://127.0.0.1:8010}"
-DL="${DOLIBARR_LIEN:-http://$NOM_MACHINE:8020}"
+DL="${DOLIBARR_LIEN:-http://dolibarr.$DOMAINE}"
 DJ_FICHIER="${DOLIBARR_JETON:-$MAISON/.config/dolibarr/jeton}"
 KJ_FICHIER="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"
 MARQUE="Temps Kimai : "

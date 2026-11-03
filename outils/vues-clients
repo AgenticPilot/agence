@@ -20,7 +20,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
-from agence_api import MACHINE, teable  # noqa: E402
+from agence_api import adresse, teable  # noqa: E402
 
 PARTAGES = Path.home() / ".config/agence/partages-clients.json"
 partages = json.loads(PARTAGES.read_text()) if PARTAGES.exists() else {}
@@ -52,7 +52,7 @@ for nom in clients:
     mot_de_passe = partages.get(nom, {}).get("mot_de_passe") or secrets.token_urlsafe(12)
     teable("PUT", f"table/{table}/view/{vue['id']}/share-meta",
            {"includeRecords": True, "includeHiddenField": False, "allowCopy": False, "password": mot_de_passe})
-    partages[nom] = {"adresse": f"http://{MACHINE}:8040/share/{share}/view", "mot_de_passe": mot_de_passe}
+    partages[nom] = {"adresse": f"{adresse('teable')}/share/{share}/view", "mot_de_passe": mot_de_passe}
     print(f"{nom} : vue partagée, {len(internes & {c['name'] for c in champs})} champs internes masqués")
 
 PARTAGES.parent.mkdir(parents=True, exist_ok=True)

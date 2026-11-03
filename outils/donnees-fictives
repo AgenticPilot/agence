@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent / "lib"))
-from agence_api import (FJ, MACHINE, PH, PU, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
+from agence_api import (FJ, MACHINE, PH, PU, adresse, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
                         forgejo_organisation, glitchtip, kimai, matomo, paperclip_projet, penpot, principale_de, teable)
 
 EXPORT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.path.realpath(__file__)).parent.parent / "donnees"
@@ -32,7 +32,7 @@ SITES = "Sites clients"
 
 
 def lire(nom):
-    return json.loads((EXPORT / nom).read_text().replace("{{MACHINE}}", MACHINE))
+    return json.loads((EXPORT / nom).read_text().replace("http://{{MACHINE}}:3030", adresse("forgejo")).replace("{{MACHINE}}", MACHINE))
 
 
 def remplacer_liens(texte, correspondances):
@@ -217,7 +217,7 @@ def matomo_donnees():
 # --- Paperclip : un projet par client, espace de travail = son dépôt Forgejo ---
 def paperclip_donnees():
     for slug, nom in CLIENTS.items():
-        paperclip_projet(nom, f"http://{MACHINE}:3030/{slug}/{slug}")
+        paperclip_projet(nom, f"{adresse('forgejo')}/{slug}/{slug}")
     print(f"Paperclip : organisation Agence, un projet par client ({len(CLIENTS)} clients)")
 
 

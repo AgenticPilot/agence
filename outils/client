@@ -23,7 +23,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
-from agence_api import (MACHINE, PAPERCLIP, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
+from agence_api import (MACHINE, PAPERCLIP, adresse, appel, dolibarr, dolibarr_liste, forgejo, forgejo_existe,  # noqa: E402
                         forgejo_organisation, glitchtip, kimai, matomo, paperclip_projet, penpot, teable)
 
 MODELES = {"next": "boilerplate-next", "nuxt": "boilerplate-nuxt",
@@ -44,13 +44,13 @@ def kimai_client(nom):
     if not any(p["customer"] == clients[nom] and p["name"] == nom for p in kimai("GET", "projects")):
         kimai("POST", "projects", {"name": nom, "customer": clients[nom], "visible": True, "billable": True,
                                    "globalActivities": True})
-    return f"http://{MACHINE}:8010/fr/admin/customer/{clients[nom]}/details"
+    return f"{adresse('kimai')}/fr/admin/customer/{clients[nom]}/details"
 
 
 def dolibarr_tiers(nom):
     if nom not in {t["name"] for t in dolibarr_liste("thirdparties?limit=500")}:
         dolibarr("POST", "thirdparties", {"name": nom, "client": 1, "code_client": "-1", "country_id": 1})
-    return f"http://{MACHINE}:8020/societe/list.php"
+    return f"{adresse('dolibarr')}/societe/list.php"
 
 
 def forgejo_depot(nom, slug, modele):
@@ -65,7 +65,7 @@ def forgejo_depot(nom, slug, modele):
             if forgejo_existe(f"repos/{slug}/{slug}/branches"):
                 break
             time.sleep(1)
-    return f"http://{MACHINE}:3030/{slug}/{slug}"
+    return f"{adresse('forgejo')}/{slug}/{slug}"
 
 
 def teable_client(nom):
@@ -77,19 +77,19 @@ def teable_client(nom):
     if nom not in {c["name"] for c in choix}:
         teable("PUT", f"table/{table}/field/{champ['id']}/convert", {
             "type": champ["type"], "options": {**champ["options"], "choices": [*choix, {"name": nom}]}})
-    return f"http://{MACHINE}:8040/base/{base}/{table}"
+    return f"{adresse('teable')}/base/{base}/{table}"
 
 
 def glitchtip_projet(nom):
     if nom not in {p["name"] for p in glitchtip("GET", "organizations/agence/projects/")}:
         glitchtip("POST", "teams/agence/agents/projects/", {"name": nom, "platform": "javascript"})
-    return f"http://{MACHINE}:8000/agence/projects"
+    return f"{adresse('glitchtip')}/agence/projects"
 
 
 def matomo_site(nom, url):
     if nom not in {s["name"] for s in matomo("SitesManager.getAllSites")}:
         matomo("SitesManager.addSite", siteName=nom, **{"urls[0]": url}, timezone="Europe/Paris")
-    return f"http://{MACHINE}:8030/"
+    return f"{adresse('matomo')}/"
 
 
 def nouveau(args):
@@ -115,7 +115,6 @@ LIENS_A_RENSEIGNER = ["Site", "Recette", "Admin du site", "Espace de ticketing d
 
 def liens_outils(nom):
     """Liens du client que les outils permettent de retrouver par son nom : [(libellé, adresse)]."""
-    hote = f"http://{MACHINE}"
     liens = []
     orga = next(c["id"] for c in appel("GET", f"{PAPERCLIP}/companies", {}) if c["name"] == "Agence" and c["status"] != "archived")
     projet = next((p for p in appel("GET", f"{PAPERCLIP}/companies/{orga}/projects", {}) if p["name"] == nom), None)
@@ -128,25 +127,25 @@ def liens_outils(nom):
     fichier = next((f for f in penpot("get-project-files", {"project-id": sites}) if f["name"] == nom), None) if sites else None
     if fichier:
         page = penpot("get-file", {"id": fichier["id"]})["data"]["pages"][0]
-        liens.append(("Maquette (Penpot)", f"{hote}:9001/#/workspace?team-id={equipe}&file-id={fichier['id']}&page-id={page}"))
+        liens.append(("Maquette (Penpot)", f"{adresse('penpot')}/#/workspace?team-id={equipe}&file-id={fichier['id']}&page-id={page}"))
     espace = next(e["id"] for e in teable("GET", "space") if e["name"] == "Agence")
     base = next(b["id"] for b in teable("GET", f"space/{espace}/base") if b["name"] == "Production")
     table = next(t["id"] for t in teable("GET", f"base/{base}/table") if t["name"] == "Tickets")
-    liens.append(("Tickets (Teable)", f"{hote}:8040/base/{base}/{table}"))
+    liens.append(("Tickets (Teable)", f"{adresse('teable')}/base/{base}/{table}"))
     client = next((c["id"] for c in kimai("GET", "customers") if c["name"] == nom), None)
     if client:
-        liens.append(("Temps (Kimai)", f"{hote}:8010/fr/admin/customer/{client}/details"))
+        liens.append(("Temps (Kimai)", f"{adresse('kimai')}/fr/admin/customer/{client}/details"))
     tiers = next((t["id"] for t in dolibarr_liste("thirdparties?limit=500") if t["name"] == nom), None)
     if tiers:
-        liens.append(("Facturation (Dolibarr)", f"{hote}:8020/societe/card.php?socid={tiers}"))
+        liens.append(("Facturation (Dolibarr)", f"{adresse('dolibarr')}/societe/card.php?socid={tiers}"))
     erreurs = next((p["id"] for p in glitchtip("GET", "organizations/agence/projects/") if p["name"] == nom), None)
     if erreurs:
-        liens.append(("Erreurs (GlitchTip)", f"{hote}:8000/agence/issues?project={erreurs}"))
+        liens.append(("Erreurs (GlitchTip)", f"{adresse('glitchtip')}/agence/issues?project={erreurs}"))
     site = next((s["idsite"] for s in matomo("SitesManager.getAllSites") if s["name"] == nom), None)
     if site:
-        liens.append(("Statistiques (Matomo)", f"{hote}:8030/index.php?module=CoreHome&action=index&idSite={site}&period=day&date=yesterday"))
+        liens.append(("Statistiques (Matomo)", f"{adresse('matomo')}/index.php?module=CoreHome&action=index&idSite={site}&period=day&date=yesterday"))
     if projet:
-        liens.append(("Agents (Paperclip)", f"{PAPERCLIP.removesuffix('/api').replace('127.0.0.1', MACHINE)}/AGE/projects/{projet['urlKey']}"))
+        liens.append(("Agents (Paperclip)", f"{adresse('paperclip')}/AGE/projects/{projet['urlKey']}"))
     return [(libelle, adresse.replace(MACHINE, "{{MACHINE}}")) for libelle, adresse in liens]
 
 

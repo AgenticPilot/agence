@@ -344,10 +344,10 @@ for l in lignes:   # une à une, dans l'ordre : Dolibarr ne garde pas l'ordre d'
     l.pop("rang", None)
     doli(f"proposals/{id_devis}/line", "POST", l)
 devis = doli(f"proposals/{id_devis}")
-machine = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
-                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}"', "-", str(MAISON)],
-                         capture_output=True, text=True, env={**os.environ, "HOME": str(MAISON)}).stdout.strip() or "localhost"
-lien = os.environ.get("DOLIBARR_LIEN", f"http://{machine}:8020")   # adresse cliquable depuis un autre appareil (Tailscale)
+domaine = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DOMAINE:-agence.internal}"', "-", str(MAISON)],
+                         capture_output=True, text=True, env={**os.environ, "HOME": str(MAISON)}).stdout.strip() or "agence.internal"
+lien = os.environ.get("DOLIBARR_LIEN", f"http://dolibarr.{domaine}")   # adresse cliquable depuis un autre appareil (Tailscale)
 adresse = f"{lien}/comm/propal/card.php?id={id_devis}"
 for args_ticket in (["modifier", numero, "--estime", f"{heures_devisees:g}", "--facturation", MODE], ["lier", numero, "--devis", adresse]):
     subprocess.run(["ticket", *args_ticket], capture_output=True, text=True, check=False)

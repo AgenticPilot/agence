@@ -34,7 +34,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
-from agence_api import FJ, MAISON, MACHINE, forgejo, glitchtip, matomo  # noqa: E402
+from agence_api import FJ, MAISON, MACHINE, adresse, forgejo, glitchtip, matomo  # noqa: E402
 
 DONNEES = Path(subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
                                '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DONNEES_SERVICES:-$1/services}"', "-", MAISON],
@@ -88,11 +88,11 @@ def suivi(nom):
 
 def variables(nom, port, interne, secret):
     """Variables des compose.yaml des modèles (next, nuxt, sveltekit, symfony, vanilla) : un modèle ignore celles des autres."""
-    adresse = f"http://{MACHINE}:{port}"
+    site_url = f"http://{MACHINE}:{port}"
     dsn, site = suivi(nom)
-    matomo_url = f"http://{MACHINE}:8030/"
-    v = {"PORT": str(interne), "HTTP_PORT": str(interne), "SITE_HOST": MACHINE, "ORIGIN": adresse, "APP_SECRET": secret,
-         "NEXT_PUBLIC_SITE_URL": adresse, "NUXT_PUBLIC_SITE_URL": adresse, "PUBLIC_SITE_URL": adresse}
+    matomo_url = f"{adresse('matomo')}/"
+    v = {"PORT": str(interne), "HTTP_PORT": str(interne), "SITE_HOST": MACHINE, "ORIGIN": site_url, "APP_SECRET": secret,
+         "NEXT_PUBLIC_SITE_URL": site_url, "NUXT_PUBLIC_SITE_URL": site_url, "PUBLIC_SITE_URL": site_url}
     for p in ("", "NEXT_PUBLIC_", "NUXT_", "NUXT_PUBLIC_", "PUBLIC_"):
         v[f"{p}GLITCHTIP_DSN"] = dsn
         v[f"{p}GLITCHTIP_ENVIRONMENT"] = "preprod"
@@ -150,7 +150,7 @@ def audit(slug, sha, port, interne, e):
     rapports.mkdir(exist_ok=True)
     cache = CLONES.parent / "npm"
     cache.mkdir(parents=True, exist_ok=True)
-    lien = f"http://{MACHINE}:7100/rapports/{slug}.report.html"
+    lien = f"{adresse('preprod')}/rapports/{slug}.report.html"
     forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "pending", "context": "audit", "description": "Lighthouse en cours",
                                                             "target_url": lien})
     ok = lancer(["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
@@ -207,7 +207,7 @@ def historique(slug, sha, port, rapport):
             "lifecycle": "unsealed", "hash": sha, "branch": principale, "commitMessage": commit["commit"]["message"].splitlines()[0],
             "author": commit["commit"]["author"]["name"], "avatarUrl": "", "committedAt": commit["commit"]["author"]["date"],
             "ancestorHash": commit["parents"][0]["sha"] if commit["parents"] else "", "runAt": datetime.now().astimezone().isoformat(),
-            "externalBuildUrl": f"http://{MACHINE}:3030/{slug}/{slug}/commit/{sha}"}, p["jeton"])
+            "externalBuildUrl": f"{adresse('forgejo')}/{slug}/{slug}/commit/{sha}"}, p["jeton"])
         lhci("POST", f"projects/{p['id']}/builds/{build['id']}/runs", {"url": f"http://{MACHINE}:{port}/", "lhr": rapport.read_text()},
              p["jeton"])
         lhci("PUT", f"projects/{p['id']}/builds/{build['id']}/lifecycle", "sealed", p["jeton"])

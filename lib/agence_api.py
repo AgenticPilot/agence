@@ -16,12 +16,17 @@ from pathlib import Path
 CONFIG = Path.home() / ".config"
 AGENTS = CONFIG / "agents"
 
-# Nom de la machine sur Tailscale (NOM_MACHINE de machine.conf, puis de agence.conf) : les liens des données portent le
-# gabarit {{MACHINE}}, pour que le dépôt reste anonyme
+# Nom de la machine sur Tailscale et domaine des adresses lisibles (NOM_MACHINE et DOMAINE de machine.conf, puis de
+# agence.conf) : les liens des données portent le gabarit {{MACHINE}}, pour que le dépôt reste anonyme
 MAISON = os.environ.get("AGENCE_MAISON") or str(Path.home())
-MACHINE = subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
-                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}"', "-", MAISON],
-                         capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip() or "localhost"
+MACHINE, DOMAINE = (subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                                    '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost} ${DOMAINE:-agence.internal}"', "-", MAISON],
+                                   capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.split() + ["localhost", "agence.internal"])[:2]
+
+
+def adresse(service):
+    """Adresse cliquable d'un outil depuis n'importe quel appareil du réseau Tailscale (aiguilleur du dépôt installation)."""
+    return f"http://{service}.{DOMAINE}"
 
 
 def jeton(chemin):
@@ -168,4 +173,4 @@ def paperclip_projet(nom, depot):
         projets[nom] = appel("POST", f"{PAPERCLIP}/companies/{orga}/projects", {}, {
             "name": nom, "description": f"Production du client {nom}. Dépôt : {depot}",
             "workspace": {"name": nom, "sourceType": "git_repo", "repoUrl": f"{depot}.git", "isPrimary": True}})
-    return f"http://{MACHINE}:{PAPERCLIP.split(':')[2].split('/')[0]}/AGE/projects/{projets[nom]['urlKey']}"
+    return f"{adresse('paperclip')}/AGE/projects/{projets[nom]['urlKey']}"

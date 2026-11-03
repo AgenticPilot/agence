@@ -17,9 +17,9 @@
 set -uo pipefail
 MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}
 # shellcheck disable=SC1091
-NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
+DOMAINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DOMAINE:-agence.internal}")
 API=${PAPERCLIP_URL:-http://127.0.0.1:3101}/api
-LIEN=${PAPERCLIP_LIEN:-http://$NOM_MACHINE:3101}
+LIEN=${PAPERCLIP_LIEN:-http://paperclip.$DOMAINE}
 FORGEJO=${FORGEJO_URL:-http://127.0.0.1:3030}
 ETAT="$MAISON/.local/state/agence"; JOURNAL="$ETAT/aiguillage.log"; ETATS="$ETAT/aiguillage-etats.json"
 DEPOTS="$MAISON/.cache/agence/depots"

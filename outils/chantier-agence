@@ -17,7 +17,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
-from agence_api import MACHINE, forgejo, forgejo_existe, forgejo_organisation, kimai, paperclip_projet  # noqa: E402
+from agence_api import adresse, forgejo, forgejo_existe, forgejo_organisation, kimai, paperclip_projet  # noqa: E402
 
 ESSAI = "--essai" in sys.argv
 CLIENT, PROJET, ORGA = "Agence", "Site de l'agence", "site-agence"
@@ -33,7 +33,7 @@ else:
     kimai("POST", "projects", {"name": PROJET, "customer": clients[CLIENT], "visible": True, "billable": False, "globalActivities": True})
     print(f"Kimai : projet « {PROJET} » créé, non facturable")
 
-depot = f"http://{MACHINE}:3030/{ORGA}/{ORGA}"
+depot = f"{adresse('forgejo')}/{ORGA}/{ORGA}"
 if forgejo_existe(f"repos/{ORGA}/{ORGA}"):
     print(f"Forgejo : dépôt {ORGA}/{ORGA} déjà là")
 elif ESSAI:
