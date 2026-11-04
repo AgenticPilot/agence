@@ -16,10 +16,12 @@ services:
       WEBUI_URL: "http://ia-locale.${DOMAINE}"
       WEBUI_SECRET_KEY: "${SECRET_KEY}"
       OLLAMA_BASE_URL: "http://127.0.0.1:11434"
-      # Connexions compatibles OpenAI, dans l'ordre : serveur de LM Studio (lms server start, vide s'il est arrêté) et OpenRouter
-      # (OPENROUTER_API_KEY ajoutée à la main dans secrets.env, jamais dans le dépôt ; payant au token, sauf modèles :free)
-      OPENAI_API_BASE_URLS: "http://127.0.0.1:1234/v1;https://openrouter.ai/api/v1"
-      OPENAI_API_KEYS: "lm-studio;${OPENROUTER_API_KEY:-}"
+      # Connexions compatibles OpenAI, dans l'ordre : Colibri (modèle des agents, réveillé à la demande sur 8400, dépôt installation),
+      # serveur de LM Studio (lms server start, vide s'il est arrêté) et OpenRouter (OPENROUTER_API_KEY ajoutée à la main dans
+      # secrets.env, jamais dans le dépôt ; payant au token, sauf modèles :free). Lues au premier démarrage seulement : ensuite,
+      # Open WebUI les garde dans sa base, et apres.sh y ajoute Colibri s'il manque.
+      OPENAI_API_BASE_URLS: "http://127.0.0.1:8400/v1;http://127.0.0.1:1234/v1;https://openrouter.ai/api/v1"
+      OPENAI_API_KEYS: "colibri;lm-studio;${OPENROUTER_API_KEY:-}"
       DEFAULT_USER_ROLE: pending
       DEFAULT_LOCALE: fr-FR
       SCARF_NO_ANALYTICS: "true"
