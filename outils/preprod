@@ -190,7 +190,8 @@ def historique(slug, sha, rapport):
     auth = base64.b64encode(f"agence:{mdp}".encode()).decode()
 
     def lhci(methode, chemin, corps, jeton=None):
-        requete = urllib.request.Request(f"http://127.0.0.1:8085/v1/{chemin}", method=methode, data=json.dumps(corps).encode(),
+        requete = urllib.request.Request(f"http://127.0.0.1:8085/v1/{chemin}", method=methode,
+                                         data=None if corps is None else json.dumps(corps).encode(),
                                          headers={"Authorization": f"Basic {auth}", "Content-Type": "application/json",
                                                   **({"x-lhci-build-token": jeton} if jeton else {})})
         with urllib.request.urlopen(requete, timeout=120) as reponse:   # 120 s : le service en veille se réveille
@@ -207,6 +208,10 @@ def historique(slug, sha, rapport):
             projets.touch(mode=0o600)
             projets.write_text(json.dumps(connus, indent=2) + "\n")
         p = connus[slug]
+        # Un commit redéployé (preprod deployer) a déjà son build : Lighthouse CI en refuse un second (422)
+        if lhci("GET", f"projects/{p['id']}/builds?hash={sha}&limit=1", None):
+            noter(slug, "historique Lighthouse : commit déjà envoyé")
+            return
         commit = forgejo("GET", f"repos/{slug}/{slug}/git/commits/{sha}")
         build = lhci("POST", f"projects/{p['id']}/builds", {
             "lifecycle": "unsealed", "hash": sha, "branch": principale, "commitMessage": commit["commit"]["message"].splitlines()[0],
