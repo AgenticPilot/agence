@@ -16,6 +16,9 @@ Comptes : chaque préprod accepte son compte client (identifiant <slug>, mot de 
 au client pour sa recette) et le compte preprod de l'agence ; la liste des préprods (http://preprod.<DOMAINE>) n'accepte que le compte preprod.
 Mots de passe des clients : ~/services/preprod/comptes (rangés dans KeePassXC par coffre-outils du dépôt installation). Variables passées au site : son adresse, le DSN de son projet GlitchTip et son site
 Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
+API et admin : un client qui a aussi un dépôt <slug>/api (modèle boilerplate-api-platform) a une préprod <slug>-api,
+http://<slug>-api.preprod.<DOMAINE> (admin sur /admin, compte dans ~/services/preprod/comptes), déployée à chaque push
+sur sa branche principale ; son site reçoit son adresse (API_URL).
 Journal de construction : ~/.local/state/agence/preprods/<slug>.log ; états : preprods.json, à côté.
 """
 import base64
@@ -23,6 +26,7 @@ import fcntl
 import html
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -40,6 +44,10 @@ from agence_api import DOMAINE, FJ, MAISON, adresse, forgejo, glitchtip, matomo 
 DONNEES = Path(subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
                                '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DONNEES_SERVICES:-$1/services}"', "-", MAISON],
                               capture_output=True, text=True, env={**os.environ, "HOME": MAISON}).stdout.strip()) / "preprod"
+# Adresse du compte de l'admin des API des clients (COURRIEL de machine.conf ou agence.conf)
+COURRIEL = subprocess.run(["bash", "-c", ('for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                                          '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${COURRIEL:-admin@outils.local}"'), "-", MAISON],
+                          capture_output=True, text=True, env={**os.environ, "HOME": MAISON}, check=False).stdout.strip()
 ETAT = Path(MAISON) / ".local/state/agence/preprods"
 ETATS = ETAT.parent / "preprods.json"
 CLONES = Path(MAISON) / ".cache/agence/preprods"
@@ -63,24 +71,26 @@ def lancer(commande, journal=None, env=None, cwd=None):
 
 
 def depots_clients():
-    """Dépôts des clients : ceux des organisations autres que agence (modèles et miroirs), {slug: nom du client}."""
+    """Dépôts des clients : ceux des organisations autres que agence (modèles et miroirs), {slug: nom du client}, et les
+    clients qui ont aussi un dépôt <slug>/api (API et admin, modèle boilerplate-api-platform)."""
     depots = forgejo("GET", "repos/search?limit=200")["data"]
-    return {d["name"]: forgejo("GET", f"orgs/{d['owner']['login']}")["full_name"] or d["name"]
-            for d in depots if d["owner"]["login"] == d["name"] and d["owner"]["login"] != "agence"}
+    clients = {d["name"]: forgejo("GET", f"orgs/{d['owner']['login']}")["full_name"] or d["name"]
+               for d in depots if d["owner"]["login"] == d["name"] and d["owner"]["login"] != "agence"}
+    return clients, {d["owner"]["login"] for d in depots if d["name"] == "api" and d["owner"]["login"] in clients}
 
 
-def tete(slug):
-    principale = forgejo("GET", f"repos/{slug}/{slug}")["default_branch"]
-    return forgejo("GET", f"repos/{slug}/{slug}/branches/{principale}")["commit"]["id"]
+def tete(slug, depot=None):
+    principale = forgejo("GET", f"repos/{slug}/{depot or slug}")["default_branch"]
+    return forgejo("GET", f"repos/{slug}/{depot or slug}/branches/{principale}")["commit"]["id"]
 
 
 def lien(slug):
     return adresse(f"{slug}.preprod")
 
 
-def statut(slug, sha, etat, description):
-    forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": etat, "context": "préprod", "description": description,
-                                                            "target_url": lien(slug)})
+def statut(slug, sha, etat, description, depot=None):
+    forgejo("POST", f"repos/{slug}/{depot or slug}/statuses/{sha}", {"state": etat, "context": "préprod", "description": description,
+                                                                     "target_url": lien(f"{slug}-{depot}" if depot else slug)})
 
 
 def suivi(nom):
@@ -121,28 +131,35 @@ def pret(interne):
     return False
 
 
+def ranger_compte(libelle, adresse_compte, identifiant, mdp):
+    """Ligne de ~/services/preprod/comptes (libellé, adresse, identifiant, mot de passe, séparés par des tabulations, lu par
+    coffre-outils), à la place de celle de même libellé."""
+    comptes = DONNEES / "comptes"
+    lignes = [l for l in (comptes.read_text().splitlines() if comptes.exists() else []) if l.split("\t")[0] != libelle]
+    comptes.touch(mode=0o600)
+    comptes.write_text("\n".join([*lignes, f"{libelle}\t{adresse_compte}\t{identifiant}\t{mdp}"]) + "\n")
+    return comptes
+
+
 def compte(slug, nom, e):
-    """Compte client de la préprod, créé une fois : mot de passe dans ~/services/preprod/comptes (libellé, adresse,
-    identifiant, mot de passe, séparés par des tabulations, lu par coffre-outils), son hachage Caddy dans l'état."""
+    """Compte client de la préprod, créé une fois : mot de passe dans ~/services/preprod/comptes, son hachage Caddy dans l'état."""
     if e.get("hachage"):
         return
     mdp = secrets.token_urlsafe(18)
     e["hachage"] = subprocess.run(["docker", "exec", CADDY, "caddy", "hash-password", "--plaintext", mdp],
                                   capture_output=True, text=True, check=True).stdout.strip()
-    comptes = DONNEES / "comptes"
-    lignes = [l for l in (comptes.read_text().splitlines() if comptes.exists() else []) if l.split("\t")[2:3] != [slug]]
-    comptes.touch(mode=0o600)
-    comptes.write_text("\n".join([*lignes, f"Préprod {nom}\t{lien(slug)}\t{slug}\t{mdp}"]) + "\n")
+    comptes = ranger_compte(f"Préprod {nom}", lien(slug), slug, mdp)
     noter(slug, f"compte client {slug} créé (mot de passe dans {comptes})")
 
 
 def caddy(slug, nom, port, interne, hachage=None):
+    """Site Caddy de la préprod ; sans hachage (API d'un client), ouvert : le navigateur l'appelle depuis le front."""
     site = DONNEES / "sites" / f"{slug}.caddy"
     if port:
         # Compte preprod de l'agence (auth.caddy, écrit par preparer.sh) et compte du client ; 7100 : port du Caddy (service.conf)
         agence = next(l.strip() for l in (DONNEES / "auth.caddy").read_text().splitlines() if l.strip().startswith("preprod "))
-        site.write_text(f"# {nom}\n{lien(slug)}:7100 {{\n\tbind 127.0.0.1\n\tbasic_auth {{\n\t\t{agence}\n\t\t{slug} {hachage}\n\t}}\n"
-                        f"\treverse_proxy 127.0.0.1:{interne}\n}}\n")
+        auth = f"\tbasic_auth {{\n\t\t{agence}\n\t\t{slug} {hachage}\n\t}}\n" if hachage else ""
+        site.write_text(f"# {nom}\n{lien(slug)}:7100 {{\n\tbind 127.0.0.1\n{auth}\treverse_proxy 127.0.0.1:{interne}\n}}\n")
     else:
         site.unlink(missing_ok=True)
     return lancer(["docker", "exec", CADDY, "caddy", "reload", "--config", "/etc/caddy/Caddyfile"])
@@ -248,7 +265,7 @@ def surveillance(etats, clients):
     alertes = (dossier / "alertes").read_text().strip() if (dossier / "alertes").exists() else "[]"
     sondes = dossier / "config/preprods.yaml"
     contenu = ("endpoints:\n" + "".join(
-        f'  - name: "{clients.get(s, s)}"\n    group: Préprods\n    url: http://127.0.0.1:7100/\n    interval: 2m\n'
+        f'  - name: "{clients.get(s, s)}"\n    group: Préprods\n    url: http://127.0.0.1:7100{e.get("sonde", "/")}\n    interval: 2m\n'
         f'    headers:\n      Host: {s}.preprod.{DOMAINE}\n      Authorization: "Basic {auth}"\n    conditions: ["[STATUS] == 200", "[RESPONSE_TIME] < 5000"]\n'
         f'    alerts: {alertes}\n' for s, e in sorted(etats.items()) if e.get("etat") == "en ligne") if any(
         e.get("etat") == "en ligne" for e in etats.values()) else "endpoints: []\n")
@@ -269,10 +286,109 @@ def marque_page(nom, slug):
                                 for l in lignes) + "\n")
 
 
-def deployer(slug, nom, etats):
+def port_libre(etats):
+    return max([PREMIER_PORT - 1, *(x["port"] for x in etats.values() if x.get("port"))]) + 1
+
+
+def cloner(clone, depot, sha, journal):
+    entete = ["-c", f"http.extraHeader=Authorization: token {FJ}"]
+    if (clone / ".git").is_dir():
+        return lancer(["git", *entete, "-C", str(clone), "fetch", "-q", "origin"], journal) \
+            and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
+    CLONES.mkdir(parents=True, exist_ok=True)
+    return lancer(["git", *entete, "clone", "-q", f"http://127.0.0.1:3030/{depot}.git", str(clone)], journal) \
+        and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
+
+
+def reseau(journal):
+    """Réseau Docker commun à toutes les préprods : un réseau par projet épuiserait les plages d'adresses de Docker."""
+    if not lancer(["docker", "network", "inspect", "preprod"]):
+        lancer(["docker", "network", "create", "--subnet", "10.205.0.0/24", "preprod"], journal)
+
+
+def deployer_api(slug, nom, etats):
+    """API et admin du client : dépôt <slug>/api (modèle boilerplate-api-platform, ADR 0001), préprod <slug>-api. Image de
+    production et base PostgreSQL de son compose.yaml, dont le volume reste d'un déploiement à l'autre ; migrations à chaque
+    déploiement ; au premier, données de démonstration (fixtures) et compte de l'admin (COURRIEL, mot de passe dans
+    ~/services/preprod/comptes). Publiée sans mot de passe Caddy : le navigateur appelle l'API depuis le front, et /admin
+    a sa propre connexion."""
+    cle = f"{slug}-api"
+    e = etats.setdefault(cle, {"sha": ""})
+    if not e.get("port"):
+        e["port"] = port_libre(etats)
+    e.setdefault("secret", secrets.token_hex(16))
+    e.setdefault("base", secrets.token_hex(16))
+    e["sonde"] = "/api"
+    interne = e["port"] + 10000
+    sha = tete(slug, "api")
+    ETAT.mkdir(parents=True, exist_ok=True)
+    journal = ETAT / f"{cle}.log"
+    journal.write_text(f"{datetime.now():%F %T} API de {nom} ({slug}/api), commit {sha}\n")
+    statut(slug, sha, "pending", "construction en cours", "api")
+    noter(cle, f"construction de {sha[:8]} (journal {journal})")
+    clone = CLONES / cle
+    ok = cloner(clone, f"{slug}/api", sha, journal)
+    base = f"postgresql://app:{e['base']}@preprod-{cle}-database-1:5432/app?serverVersion=18&charset=utf8"
+    # Image de production à la place de celle de développement (code monté, compte de l'hôte) ; base sur le réseau des préprods
+    surcharge = ETAT / f"{cle}.compose.yaml"
+    surcharge.write_text(
+        f"services:\n  php:\n    image: preprod-{cle}:latest\n    build:\n      target: prod\n    restart: unless-stopped\n"
+        f'    user: !reset null\n    volumes: !reset []\n    ports: !override ["127.0.0.1:{interne}:8080"]\n'
+        f'    environment:\n      DATABASE_URL: "{base}"\n      APP_SECRET: {e["secret"]}\n'
+        f"      CORS_ALLOW_ORIGIN: '^{re.escape(lien(slug))}$'\n      DEFAULT_URI: {lien(cle)}\n"
+        f"  database:\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: {e['base']}\n"
+        "networks:\n  default:\n    name: preprod\n    external: true\n")
+    projet = ["docker", "compose", "-p", f"preprod-{cle}", "-f", "compose.yaml", "-f", str(surcharge)]
+    console = [*projet, "exec", "-T", "php", "php", "bin/console"]
+    reseau(journal)
+    ok = ok and lancer([*projet, "up", "-d", "--build", "--remove-orphans", "php"], journal, cwd=clone) and pret(interne) \
+        and lancer([*console, "doctrine:migrations:migrate", "--no-interaction"], journal, cwd=clone)
+    if ok and not e.get("admin"):
+        ok = donnees_demo(cle, clone, base, journal) and admin(nom, cle, console, clone, e, journal)
+    e.update(sha=sha, etat="en ligne" if ok else "échec", date=f"{datetime.now():%d/%m %H:%M}")
+    if ok:
+        caddy(cle, f"{nom} (API)", e["port"], interne)
+        lancer(["docker", "image", "prune", "-f", "--filter", f"label=com.docker.compose.project=preprod-{cle}"])
+        statut(slug, sha, "success", "API en ligne", "api")
+        noter(cle, f"en ligne sur {lien(cle)} (admin : {lien(cle)}/admin)")
+    else:
+        statut(slug, sha, "failure", f"échec, journal {journal}", "api")
+        noter(cle, f"échec, voir {journal}")
+
+
+def donnees_demo(cle, clone, base, journal):
+    """Fixtures du modèle, chargées une fois, dans la base neuve : l'image de production n'a pas les dépendances de
+    développement ; l'image de développement les installe dans le clone (vendor/ et var/ restent hors de l'image de
+    production, .dockerignore du modèle)."""
+    image = f"preprod-{cle}:dev"
+    return lancer(["docker", "build", "--target", "dev", "-t", image, "."], journal, cwd=clone) and lancer(
+        ["docker", "run", "--rm", "--network", "preprod", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{clone}:/app",
+         "-e", "APP_ENV=dev", "-e", f"DATABASE_URL={base}", image, "sh", "-c",
+         "composer install --no-interaction --no-progress && php bin/console doctrine:fixtures:load --no-interaction"], journal)
+
+
+def admin(nom, cle, console, clone, e, journal):
+    """Compte de l'admin /admin, créé une fois (après les fixtures, qui vident la base) : app:admin:create du modèle,
+    mot de passe sur l'entrée standard."""
+    mdp = secrets.token_urlsafe(18)
+    with open(journal, "a") as sortie:
+        ok = subprocess.run([*console, "app:admin:create", COURRIEL], input=f"{mdp}\n", text=True, cwd=clone,
+                            stdout=sortie, stderr=subprocess.STDOUT, check=False).returncode == 0
+    if ok:
+        e["admin"] = COURRIEL
+        comptes = ranger_compte(f"Admin {nom}", f"{lien(cle)}/admin", COURRIEL, mdp)
+        noter(cle, f"compte de l'admin {COURRIEL} créé (mot de passe dans {comptes})")
+    return ok
+
+
+def deployer(slug, nom, etats, api=False):
+    """Préprod du site ; avec api (dépôt <slug>/api), l'API est déployée d'abord si elle ne l'est pas, et le site reçoit
+    son adresse : publique au build (navigateur), interne à l'exécution (serveur du site)."""
+    if api and not etats.get(f"{slug}-api", {}).get("port"):
+        deployer_api(slug, nom, etats)
     e = etats.setdefault(slug, {"sha": ""})
     if not e.get("port"):
-        e["port"] = max([PREMIER_PORT - 1, *(x["port"] for x in etats.values() if x.get("port"))]) + 1
+        e["port"] = port_libre(etats)
     e.setdefault("secret", secrets.token_hex(16))
     port, interne = e["port"], e["port"] + 10000
     sha = tete(slug)
@@ -282,15 +398,9 @@ def deployer(slug, nom, etats):
     statut(slug, sha, "pending", "construction en cours")
     noter(slug, f"construction de {sha[:8]} (journal {journal})")
 
-    clone, entete = CLONES / slug, ["-c", f"http.extraHeader=Authorization: token {FJ}"]
-    if (clone / ".git").is_dir():
-        ok = lancer(["git", *entete, "-C", str(clone), "fetch", "-q", "origin"], journal) \
-            and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
-    else:
-        CLONES.mkdir(parents=True, exist_ok=True)
-        ok = lancer(["git", *entete, "clone", "-q", f"http://127.0.0.1:3030/{slug}/{slug}.git", str(clone)], journal) \
-            and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
-    env = {**os.environ, **variables(nom, slug, interne, e["secret"])}
+    clone = CLONES / slug
+    ok = cloner(clone, f"{slug}/{slug}", sha, journal)
+    env = {**os.environ, **variables(nom, slug, interne, e["secret"]), **({"API_URL": lien(f"{slug}-api")} if api else {})}
     projet = ["docker", "compose", "-p", f"preprod-{slug}", "-f", "compose.yaml"]
     if ok:
         config = json.loads(subprocess.run([*projet, "config", "--format", "json"], capture_output=True, text=True, env=env,
@@ -303,13 +413,19 @@ def deployer(slug, nom, etats):
         # Image propre à la préprod (le modèle Symfony fixe un nom d'image commun) ; port sur 127.0.0.1 seulement, jamais
         # sur toutes les interfaces comme en développement (Docker passerait outre le pare-feu)
         surcharge = f"services:\n  {service}:\n    image: preprod-{slug}:latest\n    restart: unless-stopped\n"
+        hote = config[service].get("network_mode") == "host"
+        environnement = {}
         if "SITE_URL" in config[service].get("environment", {}):
             # Le modèle Symfony compose SITE_URL avec SITE_HOST et le port interne : adresse publiée à la place
-            surcharge += f"    environment:\n      SITE_URL: {lien(slug)}\n"
-        if config[service].get("network_mode") != "host":
-            # Réseau Docker commun à toutes les préprods : un réseau par projet épuiserait les plages d'adresses de Docker
-            if not lancer(["docker", "network", "inspect", "preprod"]):
-                lancer(["docker", "network", "create", "--subnet", "10.205.0.0/24", "preprod"], journal)
+            environnement["SITE_URL"] = lien(slug)
+        if api:
+            # Le serveur du site joint l'API sans passer par Tailscale : en local sur le réseau de la machine, sinon par son conteneur
+            environnement["API_URL"] = (f"http://127.0.0.1:{etats[f'{slug}-api']['port'] + 10000}" if hote
+                                        else f"http://preprod-{slug}-api-php-1:8080")
+        if environnement:
+            surcharge += "    environment:\n" + "".join(f"      {k}: {v}\n" for k, v in environnement.items())
+        if not hote:
+            reseau(journal)
             cible = config[service]["ports"][0]["target"]
             surcharge += (f'    ports: !override ["127.0.0.1:{interne}:{cible}"]\n'
                           "networks:\n  default:\n    name: preprod\n    external: true\n")
@@ -368,7 +484,7 @@ def main():
     with open(ETATS.with_suffix(".verrou"), "w") as verrou:
         fcntl.flock(verrou, fcntl.LOCK_EX)
         etats = json.loads(ETATS.read_text()) if ETATS.exists() else {}
-        clients = depots_clients()
+        clients, apis = depots_clients()
         try:
             if not args:
                 for slug, nom in clients.items():
@@ -376,8 +492,15 @@ def main():
                         e, sha = etats.get(slug), tete(slug)
                         if e is None:
                             etats[slug] = {"sha": sha}   # vu pour la première fois : rien à déployer avant le prochain push
-                        elif sha != e["sha"] and e.get("etat") != "arrêtée":
-                            deployer(slug, nom, etats)
+                            continue
+                        ea = etats.get(f"{slug}-api", {})
+                        if slug in apis and e.get("etat") != "arrêtée" and ea.get("etat") != "arrêtée" \
+                                and tete(slug, "api") != ea.get("sha"):
+                            deployer_api(slug, nom, etats)
+                            if not ea.get("port"):
+                                e["sha"] = ""   # API neuve : le site est reconstruit avec son adresse
+                        if sha != e["sha"] and e.get("etat") != "arrêtée":
+                            deployer(slug, nom, etats, slug in apis)
                     except SystemExit as erreur:   # dépôt vide, API qui refuse : les autres dépôts passent quand même
                         noter(slug, f"ignoré ({erreur})")
                 # Préprods en ligne d'avant les comptes clients : compte créé et site réécrit, sans reconstruction
@@ -386,7 +509,7 @@ def main():
                         compte(slug, clients[slug], e)
                         caddy(slug, clients[slug], e["port"], e["port"] + 10000, e["hachage"])
             elif args[0] == "deployer" and len(args) == 2 and args[1] in clients:
-                deployer(args[1], clients[args[1]], etats)
+                deployer(args[1], clients[args[1]], etats, args[1] in apis)
             elif args[0] == "arreter" and len(args) == 2:
                 arreter(args[1], etats)
             elif args == ["liste"]:

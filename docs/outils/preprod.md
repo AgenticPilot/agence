@@ -14,6 +14,14 @@ Préprods des sites des clients : une par dépôt client de Forgejo (organisatio
 
 Un dépôt vu pour la première fois n'est pas déployé : sa préprod naît au premier push qui suit, ou par `preprod deployer`.
 
+**API et admin d'un client** : si l'organisation du client a aussi un dépôt `api`, créé depuis le modèle `agence/boilerplate-api-platform` (Forgejo, « Utiliser ce modèle »), sa préprod `<slug>-api` est déployée avec le site, puis à chaque push sur sa branche principale :
+
+- adresse `http://<slug>-api.preprod.agence.internal`, admin EasyAdmin sur `/admin` ([ADR 0001 du modèle](https://github.com/kewinMarchand/boilerplate-api-platform/blob/main/doc/adr/0001-administration-easyadmin-dans-l-api.md)) ;
+- image de production et base PostgreSQL du `compose.yaml` du dépôt, dont le volume est gardé d'un déploiement à l'autre ; migrations Doctrine à chaque déploiement ;
+- au premier déploiement seulement : données de démonstration (fixtures, chargées par l'image de développement), puis compte de l'admin (`COURRIEL`, mot de passe dans `~/services/preprod/comptes`, libellé « Admin <Client> ») ;
+- pas de mot de passe Caddy : le navigateur appelle l'API depuis le site, et `/admin` a sa propre connexion. CORS limité à l'adresse du site ;
+- le site reçoit `API_URL` : l'adresse publique au build (navigateur), l'adresse du conteneur de l'API à l'exécution (serveur du site).
+
 ## Ce qu'elle fait
 
 1. Clone ou met à jour le dépôt dans `~/.cache/agence/preprods/<slug>`, au commit de la branche principale.
@@ -28,7 +36,8 @@ Adresse : `http://<slug>.preprod.agence.internal`, routée par l'aiguilleur du d
 ## Limites
 
 - L'API des sites (`API_URL`, `http://localhost:8090` par défaut) n'est joignable que du modèle Symfony, en réseau de la machine : depuis les autres, `localhost` est le conteneur.
-- Une préprod tourne en permanence : `preprod arreter` celles qui ne servent plus.
+- Une préprod tourne en permanence : `preprod arreter` celles qui ne servent plus (`preprod arreter <slug>-api` pour une API).
+- La base de l'API d'un client n'est pas sauvegardée : c'est un volume Docker (`preprod-<slug>-api_database_data`), des données de démonstration.
 
 ## Installé comment
 

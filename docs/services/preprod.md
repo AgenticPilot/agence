@@ -16,6 +16,7 @@ Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des
 Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes outils ») :
 
 - **un compte par client** : identifiant `<slug>` (`cosidam`…), mot de passe créé au premier déploiement de sa préprod, dans `~/services/preprod/comptes`. C'est celui à donner au client pour sa recette : il n'ouvre que sa préprod, ni celles des autres clients ni la liste ;
+- **le compte de l'admin d'une API de client** (préprod `<slug>-api`, voir [preprod](../outils/preprod.md)) : identifiant `COURRIEL`, dans `~/services/preprod/comptes`. L'API elle-même n'a pas de mot de passe Caddy ;
 - **le compte de l'agence** : `preprod`, mot de passe `ADMIN_PASSWORD` de `~/services/preprod/secrets.env`. Il ouvre la liste et toutes les préprods ; la surveillance s'en sert pour ses sondes.
 
 ## Installé comment
