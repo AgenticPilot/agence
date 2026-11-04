@@ -220,7 +220,9 @@ def historique(slug, sha, rapport):
     try:
         principale = forgejo("GET", f"repos/{slug}/{slug}")["default_branch"]
         if slug not in connus:
-            p = lhci("POST", "projects", {"name": slug, "externalUrl": lien(slug), "baseBranch": principale})
+            # Lighthouse CI refuse un nom de moins de 4 caractères (trg)
+            p = lhci("POST", "projects", {"name": slug if len(slug) >= 4 else f"{slug}-preprod", "externalUrl": lien(slug),
+                                          "baseBranch": principale})
             connus[slug] = {"id": p["id"], "jeton": p["token"]}
             projets.touch(mode=0o600)
             projets.write_text(json.dumps(connus, indent=2) + "\n")
