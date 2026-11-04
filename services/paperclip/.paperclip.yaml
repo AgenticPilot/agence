@@ -6,19 +6,12 @@ agents:
     capabilities: "Produit la fiche de cadrage d'un ticket, front et back, avant tout développement : besoin réel, questions, impacts, risques, critères d'acceptation, estimation avec confiance, plan d'exécution et contexte à charger pour l'exécutant. Écrit les champs de spec du ticket. Ne code pas."
     adapter:
       config:
-        effort: "medium"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        dangerouslySkipPermissions: true
-        maxTurnsPerRun: 100
-        model: "opus"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissions:
       canAssignTasks: true
       canCreateSkills: true
@@ -35,21 +28,12 @@ agents:
     capabilities: "Compare les pages modifiées à leur maquette ouverte dans un navigateur (jamais par l'API Figma), aux mêmes largeurs. Ne modifie jamais le code."
     adapter:
       config:
-        effort: "low"
-        extraArgs:
-          - "--advisor"
-          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 60
-        model: "sonnet"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissionGrants:
       -
         permissionKey: "tasks:assign"
@@ -63,22 +47,12 @@ agents:
     capabilities: "Implémente la partie back des tickets (PHP, Symfony, API Platform, Doctrine, fixtures) en archi hexagonale, passe les contrôles de la CI avant tout commit, commite en local sans jamais pousser."
     adapter:
       config:
-        effort: "medium"
-        extraArgs:
-          - "--advisor"
-          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        dangerouslySkipPermissions: true
-        maxTurnsPerRun: 120
-        model: "sonnet"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissions:
       canAssignTasks: true
     permissionGrants:
@@ -94,22 +68,12 @@ agents:
     capabilities: "Implémente les tickets front (React, Next.js, Vue, TypeScript), rédige ses propres tests, vérifie la CI en local, commite en local sans pousser."
     adapter:
       config:
-        effort: "medium"
-        extraArgs:
-          - "--advisor"
-          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        dangerouslySkipPermissions: true
-        maxTurnsPerRun: 120
-        model: "sonnet"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissions:
       canCreateAgents: true
       canCreateSkills: true
@@ -126,21 +90,12 @@ agents:
     capabilities: "Établit l'identité visuelle d'un client (plateforme de marque, fiche d'identité avec contraste vérifié, signature) et valide les maquettes du Graphiste. Ne maquette pas, ne code pas."
     adapter:
       config:
-        effort: "medium"
-        extraArgs:
-          - "--advisor"
-          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 80
-        model: "sonnet"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissionGrants:
       -
         permissionKey: "tasks:assign"
@@ -154,21 +109,12 @@ agents:
     capabilities: "Explore les dépôts de ~/Applications en lecture seule pour y relever mises à jour en retard, vulnérabilités, dette et incohérences, et soumet cinq pistes chiffrées au maximum."
     adapter:
       config:
-        effort: "low"
-        extraArgs:
-          - "--advisor"
-          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 60
-        model: "sonnet"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissions:
       canAssignTasks: true
       canCreateSkills: true
@@ -185,18 +131,12 @@ agents:
     capabilities: "Relit tout diff contre la documentation interne du dépôt, les ADR et les conventions maison, et classe ses constats en bloquant, suggestion, nitpick."
     adapter:
       config:
-        effort: "high"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 100
-        model: "opus"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissions:
       canAssignTasks: true
       canCreateSkills: true
@@ -213,21 +153,12 @@ agents:
     capabilities: "Seul agent qui écrit dans Penpot : maquette habillée à l'identité du client (fiche du Directeur Artistique, procédé de la skill maquette), et maquette tirée des captures d'un site en dev. Ne modifie jamais le code."
     adapter:
       config:
-        effort: "low"
-        extraArgs:
-          - "--advisor"
-          - "opus"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 60
-        model: "sonnet"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     permissionGrants:
       -
         permissionKey: "tasks:assign"
@@ -241,18 +172,12 @@ agents:
     capabilities: "Bilan hebdomadaire des coûts, de la facturation et des écarts d'estimation de l'agence (bilan-agence), trois recommandations au plus. Lecture seule, n'applique rien."
     adapter:
       config:
-        effort: "low"
         env:
           AGENCE_MAISON: "/home/humain"
           PATH: "/home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        maxTurnsPerRun: 30
-        model: "haiku"
-      type: "claude_local"
-    runtime:
-      aiConnection:
-        method: "subscription"
-        mode: "responsible_user"
-        provider: "anthropic"
+        model: "colibri/qwen3.6-colibri"
+        timeoutSec: 3600
+      type: "pi_local"
     appearance:
       characterVersion: "cap-v1"
       paletteId: "coral-current"

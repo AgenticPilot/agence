@@ -45,8 +45,8 @@ skills_paperclip() {
   vert "Paperclip : ${#cles[@]} skills de l'agence importées, données à chaque agent selon ses consignes"
 }
 
-# Réglages d'exécution des agents déjà présents (agents_paperclip n'importe que les manquants) : modèle, effort, arguments
-# (conseiller), plafond de tours et variables d'environnement (dossier personnel anonyme, PATH des commandes), repris de .paperclip.yaml et posés par PATCH seulement s'ils diffèrent. Relançable.
+# Réglages d'exécution des agents déjà présents (agents_paperclip n'importe que les manquants) : adaptateur, modèle, effort, arguments
+# (conseiller), plafond de tours, délai d'un run et variables d'environnement (dossier personnel anonyme, PATH des commandes), repris de .paperclip.yaml et posés par PATCH seulement s'ils diffèrent. Relançable.
 reglages_paperclip() {
   local api=$1 orga
   orga=$(curl -fs "$api/companies" | jq -r '.[] | select(.name == "Agence" and .status != "archived") | .id')
@@ -58,11 +58,14 @@ for a in json.load(sys.stdin):
     v = voulus.get(a["urlKey"], {}).get("adapter", {}).get("config")
     if a["status"] == "terminated" or v is None: continue
     cfg = a.get("adapterConfig") or {}
-    voulu = {k: v.get(k, [] if k == "extraArgs" else None) for k in ("model", "effort", "extraArgs", "maxTurnsPerRun", "env")}
+    voulu = {k: v.get(k, [] if k == "extraArgs" else None) for k in ("model", "effort", "extraArgs", "maxTurnsPerRun", "timeoutSec", "env")}
     # env : Paperclip masque les valeurs à la lecture, on compare les noms des variables
     pareil = lambda k, x: set(cfg.get(k) or {}) == set(x or {}) if k == "env" else (cfg.get(k) or ([] if k == "extraArgs" else None)) == x
     patch = {k: x for k, x in voulu.items() if not pareil(k, x)}
-    if patch: print(a["id"], a["urlKey"], json.dumps({"adapterConfig": patch}))
+    type_voulu = voulus[a["urlKey"]]["adapter"].get("type")
+    corps = {"adapterConfig": patch} if patch else {}
+    if type_voulu and a.get("adapterType") != type_voulu: corps["adapterType"] = type_voulu
+    if corps: print(a["id"], a["urlKey"], json.dumps(corps))
 ' "$ICI/services/paperclip/.paperclip.yaml" | while read -r id cle corps; do
     if curl -fs -o /dev/null -X PATCH -H 'Content-Type: application/json' "$api/agents/$id" -d "$corps"; then vert "Paperclip : réglages de $cle mis à jour ($corps)"
     else rouge "Paperclip : réglages de $cle refusés ($corps)"; fi
@@ -104,8 +107,11 @@ organisation_agence() {
       && vert "Paperclip : discussion, décisions, résumés et cartes d'état activés" || rouge "Paperclip : fonctions expérimentales non activées"
     skills_paperclip "$api/api"
     reglages_paperclip "$api/api"
-    # Abonnement Claude : deux connexions dans le navigateur, possibles seulement depuis un terminal
-    if [ -t 0 ]; then bash "$PAPERCLIP_COMMUN/connecter-claude" "$ICI/services/paperclip" Agence
+    # Abonnement Claude, seulement s'il reste un agent claude_local (modèle local par défaut : adaptateur pi_local et Colibri) :
+    # deux connexions dans le navigateur, possibles seulement depuis un terminal
+    if ! grep -q 'type: "claude_local"' "$ICI/services/paperclip/.paperclip.yaml"; then
+      vert "Paperclip : agents sur le modèle local (pi et Colibri), pas d'abonnement Claude à connecter"
+    elif [ -t 0 ]; then bash "$PAPERCLIP_COMMUN/connecter-claude" "$ICI/services/paperclip" Agence
     else jaune "Paperclip : lancer connecter-claude dans un terminal, sinon aucun agent ne tourne."; fi
   fi
 }

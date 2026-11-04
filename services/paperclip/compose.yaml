@@ -5,7 +5,7 @@
 # ni la mémoire de Claude ni ses transcripts, ni les autres mémoires d'agents, ni dev/outils (données clients).
 services:
   app:
-    image: agence-paperclip:sha-8f8a0ab   # construite par compose depuis le Dockerfile si elle manque
+    image: agence-paperclip:sha-8f8a0ab-pi   # construite par compose depuis le Dockerfile si elle manque
     build: .
     restart: unless-stopped
     network_mode: host
@@ -25,6 +25,8 @@ services:
       AGENCE_MAISON: /home/humain   # dossier personnel vu par les agents (anonyme) : jetons, réglages, dépôts, montés dessous
       PATH: /home/humain/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin   # commandes de l'agence
       TZ: Europe/Paris
+      # Modèle des agents (adaptateur pi_local) : Colibri de la machine, réveillé à la demande sur 127.0.0.1:8400 (dépôt installation)
+      PAPERCLIP_PI_PROVIDERS: '{"colibri":{"baseUrl":"http://127.0.0.1:8400/v1","api":"openai-completions","apiKey":"colibri","models":[{"id":"qwen3.6-colibri","name":"Qwen3.6-35B (Colibri)","reasoning":false,"input":["text"],"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0},"contextWindow":65536,"maxTokens":8192,"compat":{"supportsDeveloperRole":false,"supportsStore":false}}]}}'
     volumes:
       - "${DONNEES}/paperclip:/paperclip"
       # Commandes et jetons (les leurs, et ceux d'Humain que ticket et facture utilisent ; maquette prend le jeton Penpot de l'agent,

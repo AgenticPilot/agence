@@ -3,6 +3,7 @@
 # Les navigateurs eux-mêmes restent ceux de ~/.cache/ms-playwright, montés en lecture seule. PyYAML : devis lit .paperclip.yaml.
 # Client Docker, Compose et make : les cibles des dépôts (QA, e2e, Lighthouse, hook de commit) passent par `docker compose run`,
 # servies par le démon du service docker (compose.yaml), joint par la socket du volume partagé.
+# pi : moteur des agents (adaptateur pi_local), à la version de l'adaptateur de cette image, sur le Colibri de la machine.
 FROM docker:27.5.1-cli AS docker-cli
 
 FROM ghcr.io/paperclipai/paperclip:sha-8f8a0ab
@@ -17,3 +18,4 @@ RUN apt-get update \
       libcups2t64 libdrm2 libdbus-1-3 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 \
       libcairo2 libasound2t64 libatspi2.0-0t64 libx11-6 libxcb1 libxext6 fonts-liberation fonts-noto-color-emoji python3-yaml \
  && rm -rf /var/lib/apt/lists/*
+RUN npm install -g @earendil-works/pi-coding-agent@0.74.0 && npm cache clean --force
