@@ -4,14 +4,14 @@
 
 ## Ce que c'est
 
-Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des clients : une préprod par dépôt client de Forgejo, chacune sur son port, chacune protégée par son propre compte client. Les préprods sont construites et relancées par la commande [`preprod`](../outils/preprod.md), à chaque push sur la branche principale.
+Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des clients : une préprod par dépôt client de Forgejo, chacune à son nom (`<slug>.preprod.agence.internal`), chacune protégée par son propre compte client. Les préprods sont construites et relancées par la commande [`preprod`](../outils/preprod.md), à chaque push sur la branche principale.
 
 ## Accès
 
 | Depuis | Adresse |
 |---|---|
-| La machine qui l'héberge | `http://localhost:7100` (liste des préprods), puis `7101`, `7102`… |
-| Les autres appareils (Tailscale) | `http://preprod.agence.internal`, puis `7101`, `7102`… |
+| La machine qui l'héberge | `http://localhost:7100` (liste des préprods) |
+| Les autres appareils (Tailscale) | `http://preprod.agence.internal` (liste), `http://<slug>.preprod.agence.internal` (chaque préprod), par l'aiguilleur du dépôt installation |
 
 Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes outils ») :
 

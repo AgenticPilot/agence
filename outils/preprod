@@ -4,15 +4,16 @@
   preprod                    un passage (ce que lance le minuteur, toutes les minutes) : redéploie les préprods dont la
                              branche principale a avancé depuis le dernier passage
   preprod deployer <slug>    construit et (re)lance la préprod du client maintenant
-  preprod arreter <slug>     arrête la préprod (le port reste réservé ; plus de redéploiement avant le prochain `deployer`)
-  preprod liste              préprods, ports et états
+  preprod arreter <slug>     arrête la préprod (son port interne reste réservé ; plus de redéploiement avant le prochain `deployer`)
+  preprod liste              préprods, adresses et états
   preprod --installer        installe et démarre le minuteur systemd utilisateur (preprod.timer) ; --retirer le retire
 
 Un dépôt client est vu au premier passage sans être déployé : sa préprod naît au premier push qui suit, ou par `deployer`.
 Préprod : le service web (ou php) du compose.yaml du dépôt, construit sous le projet preprod-<slug>, écoute sur 127.0.0.1,
-port public + 10000 ; Caddy le publie sur le port public (7101, 7102…), puis tailscale serve sur le réseau Tailscale.
+port 7101, 7102… + 10000 ; Caddy la publie à son nom, http://<slug>.preprod.<DOMAINE>, que l'aiguilleur du dépôt
+installation lui envoie sur le réseau Tailscale.
 Comptes : chaque préprod accepte son compte client (identifiant <slug>, mot de passe créé au premier déploiement, à donner
-au client pour sa recette) et le compte preprod de l'agence ; la liste des préprods (7100) n'accepte que le compte preprod.
+au client pour sa recette) et le compte preprod de l'agence ; la liste des préprods (http://preprod.<DOMAINE>) n'accepte que le compte preprod.
 Mots de passe des clients : ~/services/preprod/comptes (rangés dans KeePassXC par coffre-outils du dépôt installation). Variables passées au site : son adresse, le DSN de son projet GlitchTip et son site
 Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
 Journal de construction : ~/.local/state/agence/preprods/<slug>.log ; états : preprods.json, à côté.
@@ -34,7 +35,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # pas de __pycache__ dans lib/
 ICI = Path(os.path.realpath(__file__)).parent.parent
 sys.path.insert(0, str(ICI / "lib"))
-from agence_api import FJ, MAISON, MACHINE, adresse, forgejo, glitchtip, matomo  # noqa: E402
+from agence_api import DOMAINE, FJ, MAISON, adresse, forgejo, glitchtip, matomo  # noqa: E402
 
 DONNEES = Path(subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
                                '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DONNEES_SERVICES:-$1/services}"', "-", MAISON],
@@ -73,9 +74,13 @@ def tete(slug):
     return forgejo("GET", f"repos/{slug}/{slug}/branches/{principale}")["commit"]["id"]
 
 
-def statut(slug, sha, etat, description, port):
+def lien(slug):
+    return adresse(f"{slug}.preprod")
+
+
+def statut(slug, sha, etat, description):
     forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": etat, "context": "préprod", "description": description,
-                                                            "target_url": f"http://{MACHINE}:{port}"})
+                                                            "target_url": lien(slug)})
 
 
 def suivi(nom):
@@ -86,12 +91,12 @@ def suivi(nom):
     return (cles[0]["dsn"]["public"] if cles else ""), str(site)
 
 
-def variables(nom, port, interne, secret):
+def variables(nom, slug, interne, secret):
     """Variables des compose.yaml des modèles (next, nuxt, sveltekit, symfony, vanilla) : un modèle ignore celles des autres."""
-    site_url = f"http://{MACHINE}:{port}"
+    site_url = lien(slug)
     dsn, site = suivi(nom)
     matomo_url = f"{adresse('matomo')}/"
-    v = {"PORT": str(interne), "HTTP_PORT": str(interne), "SITE_HOST": MACHINE, "ORIGIN": site_url, "APP_SECRET": secret,
+    v = {"PORT": str(interne), "HTTP_PORT": str(interne), "SITE_HOST": f"{slug}.preprod.{DOMAINE}", "ORIGIN": site_url, "APP_SECRET": secret,
          "NEXT_PUBLIC_SITE_URL": site_url, "NUXT_PUBLIC_SITE_URL": site_url, "PUBLIC_SITE_URL": site_url}
     for p in ("", "NEXT_PUBLIC_", "NUXT_", "NUXT_PUBLIC_", "PUBLIC_"):
         v[f"{p}GLITCHTIP_DSN"] = dsn
@@ -127,23 +132,23 @@ def compte(slug, nom, e):
     comptes = DONNEES / "comptes"
     lignes = [l for l in (comptes.read_text().splitlines() if comptes.exists() else []) if l.split("\t")[2:3] != [slug]]
     comptes.touch(mode=0o600)
-    comptes.write_text("\n".join([*lignes, f"Préprod {nom}\thttp://{MACHINE}:{e['port']}\t{slug}\t{mdp}"]) + "\n")
+    comptes.write_text("\n".join([*lignes, f"Préprod {nom}\t{lien(slug)}\t{slug}\t{mdp}"]) + "\n")
     noter(slug, f"compte client {slug} créé (mot de passe dans {comptes})")
 
 
 def caddy(slug, nom, port, interne, hachage=None):
     site = DONNEES / "sites" / f"{slug}.caddy"
     if port:
-        # Compte preprod de l'agence (auth.caddy, écrit par preparer.sh) et compte du client
+        # Compte preprod de l'agence (auth.caddy, écrit par preparer.sh) et compte du client ; 7100 : port du Caddy (service.conf)
         agence = next(l.strip() for l in (DONNEES / "auth.caddy").read_text().splitlines() if l.strip().startswith("preprod "))
-        site.write_text(f"# {nom}\nhttp://:{port} {{\n\tbind 127.0.0.1\n\tbasic_auth {{\n\t\t{agence}\n\t\t{slug} {hachage}\n\t}}\n"
+        site.write_text(f"# {nom}\n{lien(slug)}:7100 {{\n\tbind 127.0.0.1\n\tbasic_auth {{\n\t\t{agence}\n\t\t{slug} {hachage}\n\t}}\n"
                         f"\treverse_proxy 127.0.0.1:{interne}\n}}\n")
     else:
         site.unlink(missing_ok=True)
     return lancer(["docker", "exec", CADDY, "caddy", "reload", "--config", "/etc/caddy/Caddyfile"])
 
 
-def audit(slug, sha, port, interne, e):
+def audit(slug, sha, interne, e):
     """Lighthouse sur la page d'accueil de la préprod : rapport HTML servi par Caddy (7100/rapports/<slug>.html), scores et
     verdict posés sur le commit dans Forgejo (contexte « audit »)."""
     rapports = DONNEES / "accueil/rapports"
@@ -162,10 +167,10 @@ def audit(slug, sha, port, interne, e):
     if not ok or not rapport.exists():
         e["audit"] = "échec de Lighthouse"
         forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "error", "context": "audit", "description": e["audit"],
-                                                                "target_url": f"http://{MACHINE}:{port}"})
+                                                                "target_url": lien(slug)})
         return
     scores = {c: round((v["score"] or 0) * 100) for c, v in json.loads(rapport.read_text())["categories"].items()}
-    historique(slug, sha, port, rapport)
+    historique(slug, sha, rapport)
     rapport.unlink()
     e["audit"] = " · ".join(f"{NOMS.get(c, c)} {s}" for c, s in scores.items())
     reussi = all(scores.get(c, 0) >= s for c, s in SEUILS.items())
@@ -174,7 +179,7 @@ def audit(slug, sha, port, interne, e):
     noter(slug, f"audit : {e['audit']}")
 
 
-def historique(slug, sha, port, rapport):
+def historique(slug, sha, rapport):
     """Rapport Lighthouse envoyé au serveur Lighthouse CI (service lhci), s'il est installé : un projet par client, un build
     par commit déployé, comparé à celui du commit parent quand il a aussi été audité. Jeton de chaque projet dans
     ~/services/lhci/projets.json. Un échec est noté au journal, sans bloquer le déploiement."""
@@ -197,7 +202,7 @@ def historique(slug, sha, port, rapport):
     try:
         principale = forgejo("GET", f"repos/{slug}/{slug}")["default_branch"]
         if slug not in connus:
-            p = lhci("POST", "projects", {"name": slug, "externalUrl": f"http://{MACHINE}:{port}", "baseBranch": principale})
+            p = lhci("POST", "projects", {"name": slug, "externalUrl": lien(slug), "baseBranch": principale})
             connus[slug] = {"id": p["id"], "jeton": p["token"]}
             projets.touch(mode=0o600)
             projets.write_text(json.dumps(connus, indent=2) + "\n")
@@ -208,7 +213,7 @@ def historique(slug, sha, port, rapport):
             "author": commit["commit"]["author"]["name"], "avatarUrl": "", "committedAt": commit["commit"]["author"]["date"],
             "ancestorHash": commit["parents"][0]["sha"] if commit["parents"] else "", "runAt": datetime.now().astimezone().isoformat(),
             "externalBuildUrl": f"{adresse('forgejo')}/{slug}/{slug}/commit/{sha}"}, p["jeton"])
-        lhci("POST", f"projects/{p['id']}/builds/{build['id']}/runs", {"url": f"http://{MACHINE}:{port}/", "lhr": rapport.read_text()},
+        lhci("POST", f"projects/{p['id']}/builds/{build['id']}/runs", {"url": f"{lien(slug)}/", "lhr": rapport.read_text()},
              p["jeton"])
         lhci("PUT", f"projects/{p['id']}/builds/{build['id']}/lifecycle", "sealed", p["jeton"])
     except (urllib.error.URLError, OSError, KeyError, SystemExit) as erreur:
@@ -216,19 +221,20 @@ def historique(slug, sha, port, rapport):
 
 
 def accueil(etats, clients):
-    lignes = "".join(f'<tr><td><a href="http://{MACHINE}:{e["port"]}">{html.escape(clients.get(s, s))}</a></td><td>{e["port"]}</td>'
+    lignes = "".join(f'<tr><td><a href="{lien(s)}">{html.escape(clients.get(s, s))}</a></td>'
                      f'<td>{e["etat"]}</td><td>{e.get("date", "")}</td><td><code>{e["sha"][:8]}</code></td>'
                      f'<td><a href="rapports/{s}.report.html">{html.escape(e.get("audit", ""))}</a></td></tr>'
                      for s, e in sorted(etats.items()) if e.get("port"))
     (DONNEES / "accueil/index.html").write_text(
         '<!doctype html><html lang="fr"><meta charset="utf-8"><title>Préprods</title>'
         '<style>body{font-family:system-ui;margin:2rem}td,th{padding:.3rem 1rem;text-align:left}</style>'
-        '<h1>Préprods</h1><table><tr><th>Client</th><th>Port</th><th>État</th><th>Déployée le</th><th>Commit</th><th>Audit Lighthouse</th></tr>'
-        f'{lignes or "<tr><td colspan=6>Aucune préprod.</td></tr>"}</table></html>\n')
+        '<h1>Préprods</h1><table><tr><th>Client</th><th>État</th><th>Déployée le</th><th>Commit</th><th>Audit Lighthouse</th></tr>'
+        f'{lignes or "<tr><td colspan=5>Aucune préprod.</td></tr>"}</table></html>\n')
 
 
 def surveillance(etats, clients):
-    """Sondes Gatus des préprods en ligne (service surveillance), avec le mot de passe du compte preprod."""
+    """Sondes Gatus des préprods en ligne (service surveillance), avec le mot de passe du compte preprod : Caddy des préprods
+    en local, préprod choisie par son nom (en-tête Host)."""
     dossier = DONNEES.parent / "surveillance"
     if not (dossier / "config").is_dir():
         return
@@ -237,8 +243,8 @@ def surveillance(etats, clients):
     alertes = (dossier / "alertes").read_text().strip() if (dossier / "alertes").exists() else "[]"
     sondes = dossier / "config/preprods.yaml"
     contenu = ("endpoints:\n" + "".join(
-        f'  - name: "{clients.get(s, s)}"\n    group: Préprods\n    url: http://127.0.0.1:{e["port"]}/\n    interval: 2m\n'
-        f'    headers:\n      Authorization: "Basic {auth}"\n    conditions: ["[STATUS] == 200", "[RESPONSE_TIME] < 5000"]\n'
+        f'  - name: "{clients.get(s, s)}"\n    group: Préprods\n    url: http://127.0.0.1:7100/\n    interval: 2m\n'
+        f'    headers:\n      Host: {s}.preprod.{DOMAINE}\n      Authorization: "Basic {auth}"\n    conditions: ["[STATUS] == 200", "[RESPONSE_TIME] < 5000"]\n'
         f'    alerts: {alertes}\n' for s, e in sorted(etats.items()) if e.get("etat") == "en ligne") if any(
         e.get("etat") == "en ligne" for e in etats.values()) else "endpoints: []\n")
     # Réécrit seulement s'il change : Gatus relit sa configuration à chaque écriture et repart de zéro pour les seuils d'alerte
@@ -246,7 +252,7 @@ def surveillance(etats, clients):
         sondes.write_text(contenu)
 
 
-def marque_page(nom, port):
+def marque_page(nom, slug):
     """Ligne « Recette » de marque-pages/<Nom>.tsv, à la place du modèle en commentaire (page d'accueil, navigateur Agence)."""
     chemin = ICI / "marque-pages" / f"{nom}.tsv"
     if not chemin.exists():
@@ -254,7 +260,7 @@ def marque_page(nom, port):
     lignes = chemin.read_text().splitlines()
     if any(l.startswith("Recette") for l in lignes):
         return
-    chemin.write_text("\n".join(f"Recette (préprod)\thttp://{{{{MACHINE}}}}:{port}" if l.startswith("# Recette\t") else l
+    chemin.write_text("\n".join(f"Recette (préprod)\t{lien(slug)}" if l.startswith("# Recette\t") else l
                                 for l in lignes) + "\n")
 
 
@@ -268,7 +274,7 @@ def deployer(slug, nom, etats):
     ETAT.mkdir(parents=True, exist_ok=True)
     journal = ETAT / f"{slug}.log"
     journal.write_text(f"{datetime.now():%F %T} préprod de {nom} ({slug}), commit {sha}\n")
-    statut(slug, sha, "pending", "construction en cours", port)
+    statut(slug, sha, "pending", "construction en cours")
     noter(slug, f"construction de {sha[:8]} (journal {journal})")
 
     clone, entete = CLONES / slug, ["-c", f"http.extraHeader=Authorization: token {FJ}"]
@@ -279,7 +285,7 @@ def deployer(slug, nom, etats):
         CLONES.mkdir(parents=True, exist_ok=True)
         ok = lancer(["git", *entete, "clone", "-q", f"http://127.0.0.1:3030/{slug}/{slug}.git", str(clone)], journal) \
             and lancer(["git", "-C", str(clone), "reset", "-q", "--hard", sha], journal)
-    env = {**os.environ, **variables(nom, port, interne, e["secret"])}
+    env = {**os.environ, **variables(nom, slug, interne, e["secret"])}
     projet = ["docker", "compose", "-p", f"preprod-{slug}", "-f", "compose.yaml"]
     if ok:
         config = json.loads(subprocess.run([*projet, "config", "--format", "json"], capture_output=True, text=True, env=env,
@@ -292,6 +298,9 @@ def deployer(slug, nom, etats):
         # Image propre à la préprod (le modèle Symfony fixe un nom d'image commun) ; port sur 127.0.0.1 seulement, jamais
         # sur toutes les interfaces comme en développement (Docker passerait outre le pare-feu)
         surcharge = f"services:\n  {service}:\n    image: preprod-{slug}:latest\n    restart: unless-stopped\n"
+        if "SITE_URL" in config[service].get("environment", {}):
+            # Le modèle Symfony compose SITE_URL avec SITE_HOST et le port interne : adresse publiée à la place
+            surcharge += f"    environment:\n      SITE_URL: {lien(slug)}\n"
         if config[service].get("network_mode") != "host":
             # Réseau Docker commun à toutes les préprods : un réseau par projet épuiserait les plages d'adresses de Docker
             if not lancer(["docker", "network", "inspect", "preprod"]):
@@ -306,15 +315,14 @@ def deployer(slug, nom, etats):
     if ok:
         compte(slug, nom, e)
         caddy(slug, nom, port, interne, e["hachage"])
-        lancer(["timeout", "20", "tailscale", "serve", "--bg", f"--http={port}", f"http://127.0.0.1:{port}"])
-        marque_page(nom, port)
+        marque_page(nom, slug)
         # Image précédente, sans étiquette depuis la reconstruction
         lancer(["docker", "image", "prune", "-f", "--filter", f"label=com.docker.compose.project=preprod-{slug}"])
-        statut(slug, sha, "success", "préprod en ligne", port)
-        noter(slug, f"en ligne sur http://{MACHINE}:{port}")
-        audit(slug, sha, port, interne, e)
+        statut(slug, sha, "success", "préprod en ligne")
+        noter(slug, f"en ligne sur {lien(slug)}")
+        audit(slug, sha, interne, e)
     else:
-        statut(slug, sha, "failure", f"échec, journal {journal}", port)
+        statut(slug, sha, "failure", f"échec, journal {journal}")
         noter(slug, f"échec, voir {journal}")
 
 
@@ -324,7 +332,6 @@ def arreter(slug, etats):
         sys.exit(f"preprod : pas de préprod pour {slug}")
     lancer(["docker", "compose", "-p", f"preprod-{slug}", "down"])
     caddy(slug, slug, None, None)
-    lancer(["timeout", "20", "tailscale", "serve", f"--http={e['port']}", "off"])
     e["etat"] = "arrêtée"
     noter(slug, "arrêtée")
 
@@ -380,7 +387,7 @@ def main():
             elif args == ["liste"]:
                 for slug, e in sorted(etats.items()):
                     if e.get("port"):
-                        print(f"{clients.get(slug, slug):<24} http://{MACHINE}:{e['port']:<6} {e['etat']:<9} {e.get('date', '')}")
+                        print(f"{clients.get(slug, slug):<24} {lien(slug):<48} {e['etat']:<9} {e.get('date', '')}")
                 return
             else:
                 sys.exit(__doc__ if not args or args[0] not in ("deployer", "arreter") else f"preprod : dépôt client inconnu : {args[-1]}")

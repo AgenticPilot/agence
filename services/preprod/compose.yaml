@@ -1,7 +1,8 @@
-# Préprods : Caddy devant les préprods des sites des clients, chacune sur son port (7101, 7102…), protégée par mot de passe
-# (compte preprod, ADMIN_PASSWORD). Le port 7100 liste les préprods. Publié sur Tailscale en http://preprod.${DOMAINE}.
+# Préprods : Caddy devant les préprods des sites des clients, chacune à son nom (<slug>.preprod.${DOMAINE}), protégée par mot de
+# passe (compte preprod, ADMIN_PASSWORD), toutes sur le port 7100, qui liste aussi les préprods. Publié sur Tailscale en
+# http://preprod.${DOMAINE} et http://<slug>.preprod.${DOMAINE} par l'aiguilleur du dépôt installation.
 # Les préprods elles-mêmes sont construites et lancées par la commande outils/preprod (minuteur systemd utilisateur).
-# Réseau de la machine : chaque préprod écoute sur 127.0.0.1, port public + 10000.
+# Réseau de la machine : chaque préprod écoute sur 127.0.0.1, port 7101, 7102… + 10000.
 services:
   caddy:
     image: caddy:2.11.7-alpine
