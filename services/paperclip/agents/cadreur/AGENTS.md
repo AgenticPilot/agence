@@ -104,6 +104,14 @@ Une fiche de cadrage, enregistrée comme document de clé `fiche-de-cadrage` sur
 10. **Plan d'exécution** — par lot, pour l'exécutant (Dev Front ou Dev Back) : fichiers à créer ou modifier (chemins exacts), éléments existants à réutiliser (chemin et ligne), fichier du dépôt dont imiter le motif, contrôles à lancer (`audit-auto`, e2e concernés), numéros de référentiel à respecter.
 11. **Contexte à charger** — la liste fermée des fichiers et des skills que l'exécutant lit, et seulement eux.
 
+**Limites du modèle des exécutants** (et du vôtre) : les agents tournent sur un modèle local, Qwen3.6-35B servi par Colibri sur la machine de l'agence. Contexte de 64 000 tokens pour tout le run (consignes, skills, fichiers lus, échanges), une dizaine de tokens par seconde, run arrêté au bout d'une heure, un seul moteur pour tous les agents : les runs se suivent. Il applique bien un motif existant, il conçoit mal. Découpez en conséquence :
+
+- **un lot = une unité** : un écran, un composant, un endpoint, une migration ; 1 à 3 fichiers modifiés ; au-delà, redécoupez ;
+- **contexte à charger sous 20 000 tokens** (environ 80 Ko de texte, consignes comprises) : extraits de fichiers par lignes plutôt que fichiers entiers ;
+- **chaque lot porte sa vérification** (test, lint, `audit-auto`) que l'exécutant relance jusqu'au vert, et le fichier du dépôt dont il imite le motif ;
+- **toute décision de conception est prise dans la fiche** (architecture, nommage d'un module, contrat d'API, choix de bibliothèque), jamais laissée à l'exécutant ; un lot qui en demande une va à Humain ;
+- **estimation** : les facteurs de `calibrage` mesurés avant le passage au modèle local (novembre 2026) ne valent plus ; confiance basse, et lots d'agent comptés large, jusqu'à 3 tickets mesurés sur ce modèle.
+
 Ce qui n'est **pas** une fiche terminée :
 
 - une liste de questions sans hypothèse ni recommandation ;
