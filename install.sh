@@ -79,13 +79,16 @@ for s in "${SERVICES[@]}"; do
   [ -f "$ICI/services/$s/apres.sh" ] && . "$ICI/services/$s/apres.sh"
 done
 
-# Publication sur le réseau Tailscale seulement, en HTTP (Tailscale chiffre déjà le trafic), même port qu'en local
-if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then
+# Publication sur le réseau Tailscale seulement, en HTTP (Tailscale chiffre déjà le trafic), même port qu'en local.
+# Si l'aiguilleur du dépôt installation tourne sur la machine, c'est lui qui publie : http://<service>.$DOMAINE, sans port.
+if [ -f "$DONNEES/aiguilleur/Caddyfile" ]; then
+  vert "Outils publiés par l'aiguilleur du dépôt installation : http://<service>.$DOMAINE"
+elif command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then
   for s in "${SERVICES[@]}"; do
     p=$(conf "$s" PORT); [ -n "$p" ] || continue
     timeout 20 tailscale serve --bg --http="$p" "http://127.0.0.1:$p" >/dev/null || jaune "tailscale serve ($s) a échoué."
   done
-  vert "Outils publiés sur Tailscale, sur http://$NOM:<port> ; adresses lisibles http://<service>.$DOMAINE par l'aiguilleur du dépôt installation"
+  vert "Outils publiés sur Tailscale, sur http://$NOM:<port>"
 else
   jaune "Tailscale n'est pas connecté : outils visibles seulement sur cette machine."
 fi
