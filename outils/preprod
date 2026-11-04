@@ -432,8 +432,19 @@ def deployer(slug, nom, etats, api=False):
             surcharge += (f'    ports: !override ["127.0.0.1:{interne}:{cible}"]\n'
                           "networks:\n  default:\n    name: preprod\n    external: true\n")
         (ETAT / f"{slug}.compose.yaml").write_text(surcharge)
-        ok = lancer([*projet, "-f", str(ETAT / f"{slug}.compose.yaml"), "up", "-d", "--build", "--remove-orphans", service],
-                    journal, env, clone) and pret(interne)
+        construction = ["--build"]
+        if api:
+            # Image construite par le réseau de la machine : celui des builds de Compose ne résout pas les noms Tailscale,
+            # et les pages statiques (menu des catégories, plan du site) seraient générées sans l'API. docker compose
+            # demande pour cela un droit (network.host) qu'il ne sait pas accorder ; docker build, si.
+            b = config[service].get("build", {})
+            ok = lancer(["docker", "build", "--network", "host", *(["--target", b["target"]] if b.get("target") else []),
+                         "-f", b.get("dockerfile", "Dockerfile"), "--label", f"com.docker.compose.project=preprod-{slug}",
+                         *[a for k, v in (b.get("args") or {}).items() for a in ("--build-arg", f"{k}={v}")],
+                         "-t", f"preprod-{slug}:latest", b.get("context", ".")], journal, env, clone)
+            construction = ["--no-build"]
+        ok = ok and lancer([*projet, "-f", str(ETAT / f"{slug}.compose.yaml"), "up", "-d", *construction, "--remove-orphans",
+                            service], journal, env, clone) and pret(interne)
     e.update(sha=sha, etat="en ligne" if ok else "échec", date=f"{datetime.now():%d/%m %H:%M}")
     if ok:
         compte(slug, nom, e)
