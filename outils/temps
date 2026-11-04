@@ -17,11 +17,8 @@
 # exister dans Kimai (Kimai ne la crée pas par l'API) : « agent » existe depuis le 11/10/2026.
 # Code de retour non nul si Kimai est injoignable ou refuse la requête.
 set -uo pipefail
-# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire) et nom de la machine sur
-# Tailscale (NOM_MACHINE de machine.conf ou agence.conf), pour les jetons et les liens cliquables depuis le téléphone ou un autre poste
+# Dossier personnel réel du compte (les agents Paperclip tournent avec un HOME temporaire), pour les jetons
 MAISON=${AGENCE_MAISON:-$(getent passwd "$(id -un)" | cut -d: -f6)}   # AGENCE_MAISON : forcé dans le conteneur Paperclip
-# shellcheck disable=SC1091
-NOM_MACHINE=$(HOME=$MAISON; for c in "$MAISON/.config/installation/machine.conf" "$MAISON/.config/agence/agence.conf"; do [ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${NOM_MACHINE:-localhost}")
 URL="${KIMAI_URL:-http://127.0.0.1:8010}"
 JETON_FICHIER="${KIMAI_JETON:-$MAISON/.config/kimai/jeton}"
 
