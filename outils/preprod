@@ -105,7 +105,8 @@ def variables(nom, slug, interne, secret):
     """Variables des compose.yaml des modèles (next, nuxt, sveltekit, symfony, vanilla) : un modèle ignore celles des autres."""
     site_url = lien(slug)
     dsn, site = suivi(nom)
-    matomo_url = f"{adresse('matomo')}/"
+    # https (autorité interne de l'aiguilleur) : en http, l'appel à Matomo fait échouer « bonnes pratiques » de Lighthouse
+    matomo_url = f"https://matomo.{DOMAINE}/"
     v = {"PORT": str(interne), "HTTP_PORT": str(interne), "SITE_HOST": f"{slug}.preprod.{DOMAINE}", "ORIGIN": site_url, "APP_SECRET": secret,
          "NEXT_PUBLIC_SITE_URL": site_url, "NUXT_PUBLIC_SITE_URL": site_url, "PUBLIC_SITE_URL": site_url}
     for p in ("", "NEXT_PUBLIC_", "NUXT_", "NUXT_PUBLIC_", "PUBLIC_"):
@@ -178,7 +179,7 @@ def audit(slug, sha, interne, e):
     ok = lancer(["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
                  "-v", f"{cache}:/tmp/.npm", "-v", f"{rapports}:/out", AUDIT_IMAGE, "sh", "-c",
                  'CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome) npx -y ' + LIGHTHOUSE +
-                 f' http://127.0.0.1:{interne}/ --chrome-flags="--headless=new --no-sandbox" --output=json --output=html'
+                 f' http://127.0.0.1:{interne}/ --chrome-flags="--headless=new --no-sandbox --ignore-certificate-errors" --output=json --output=html'
                  f' --output-path=/out/{slug} --locale=fr --quiet'], ETAT / f"{slug}.log")
     rapport = rapports / f"{slug}.report.json"
     if not ok or not rapport.exists():
