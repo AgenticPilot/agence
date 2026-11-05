@@ -10,3 +10,5 @@ services/paperclip/memoire/reference/*
 !services/paperclip/memoire/reference/identites/
 services/paperclip/memoire/reference/identites/*
 !services/paperclip/memoire/reference/identites/_modele.json
+# Cache Python des scripts de lib/
+__pycache__/
