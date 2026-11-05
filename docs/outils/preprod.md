@@ -20,7 +20,7 @@ Un dépôt vu pour la première fois n'est pas déployé : sa préprod naît au 
 - image de production et base PostgreSQL du `compose.yaml` du dépôt, dont le volume est gardé d'un déploiement à l'autre ; migrations Doctrine à chaque déploiement ;
 - au premier déploiement seulement : données de démonstration (fixtures, chargées par l'image de développement), puis compte de l'admin (`COURRIEL`, mot de passe dans `~/services/preprod/comptes`, libellé « Admin <Client> ») ;
 - pas de mot de passe Caddy : le navigateur appelle l'API depuis le site, et `/admin` a sa propre connexion. CORS limité à l'adresse du site ;
-- le site reçoit `API_URL` : l'adresse publique au build (navigateur), l'adresse du conteneur de l'API à l'exécution (serveur du site).
+- le site reçoit `API_URL` : l'adresse publique au build (navigateur), l'adresse du conteneur de l'API à l'exécution (serveur du site) ; le modèle Nuxt, qui ne lit que les variables `NUXT_*`, la reçoit aussi en `NUXT_API_URL`.
 - le site est alors construit par `docker build --network host` : le réseau des builds de Docker ne résout pas les noms Tailscale, et les pages statiques (menu des catégories, plan du site, sitemap) seraient générées sans l'API. `docker compose` demande pour cela un droit (`network.host`) qu'il ne sait pas accorder.
 
 ## Ce qu'elle fait

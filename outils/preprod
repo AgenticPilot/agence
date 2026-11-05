@@ -424,6 +424,9 @@ def deployer(slug, nom, etats, api=False):
             # Le serveur du site joint l'API sans passer par Tailscale : en local sur le réseau de la machine, sinon par son conteneur
             environnement["API_URL"] = (f"http://127.0.0.1:{etats[f'{slug}-api']['port'] + 10000}" if hote
                                         else f"http://preprod-{slug}-api-php-1:8080")
+            if "NUXT_PUBLIC_API_URL" in config[service].get("environment", {}):
+                # Le modèle Nuxt ne lit que les variables NUXT_* : celle du serveur seul (boilerplate-nuxt)
+                environnement["NUXT_API_URL"] = environnement["API_URL"]
         if environnement:
             surcharge += "    environment:\n" + "".join(f"      {k}: {v}\n" for k, v in environnement.items())
         if not hote:
