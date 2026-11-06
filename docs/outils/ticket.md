@@ -21,7 +21,7 @@ Supprimer la commande, le jeton, et révoquer le jeton dans Teable.
 - Écrit dans : [Teable](../services/teable.md)
 - Voir aussi : [temps](temps.md), pour chronométrer le travail d'un ticket dans Kimai
 - Lit aussi : [Kimai](../services/kimai.md) pour `ticket synchro`, avec le jeton `~/.config/kimai/jeton`
-- PR de démonstration : organisation « agence » de [Forgejo](../services/forgejo.md), dépôts fictifs aux noms masqués (trg, repamoto…), PR ouvertes par les agents
+- PR de démonstration : organisation « agence » de [Forgejo](../services/forgejo.md), dépôts fictifs aux noms masqués (rrc, repamoto…), PR ouvertes par les agents
 - Voir aussi : [maquette](maquette.md), [facture](facture.md)
 - Tourne avec : `curl` et jq (dépôt installation, `logiciels/developpement/jq.md`)
 

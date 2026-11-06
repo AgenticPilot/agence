@@ -131,13 +131,13 @@ def dolibarr_donnees(corr_temps):
 
 # --- Forgejo ---
 # Clients fictifs : organisation Forgejo au nom du dépôt
-CLIENTS = {"trg": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": "PHL fast",
+CLIENTS = {"rrc": "RRC", "repamoto": "Repamoto", "batagora": "Batagora", "phl": "PHL fast",
            "tid-eshop": "TID e-shop", "circuit-center": "Circuit Center", "oraki": "Oraki",
            "cosidam": "Cosidam", "radio-tuira": "Radio Tuira", "quai-des-jantes": "Quai des Jantes", "jantes-gommes": "Jantes & Gommes",
            "wering": "Wering"}
 # Modèle front de chaque dépôt client (dépôts modèles du compte agence, copiés de GitHub par services/forgejo/miroirs.sh).
 # Un modèle déjà forké dans l'organisation du client donne une copie, sans lien de fork
-MODELES_FRONT = {"trg": "boilerplate-next", "repamoto": "boilerplate-nuxt",
+MODELES_FRONT = {"rrc": "boilerplate-next", "repamoto": "boilerplate-nuxt",
                  "batagora": "boilerplate-symfony", "phl": "boilerplate-html",
                  "tid-eshop": "boilerplate-svelte",
                  "circuit-center": "boilerplate-next", "oraki": "boilerplate-next",
@@ -388,6 +388,6 @@ paperclip_donnees()
 equipe, corr_maquettes, corr_projets_penpot = penpot_donnees()
 liens = {**{f"3030/agence/{d['name']}/": f"3030/{d['name']}/{d['name']}/" for d in lire("forgejo/repos.json")},
          **{f"agence/{d['name']}": f"{d['name']}/{d['name']}" for d in lire("forgejo/repos.json")},
-         "PR trg/": "PR trg/trg/",
+         "PR rrc/": "PR rrc/rrc/",
          "9ba4765f-e9b1-80d1-8008-c67f627c777a": equipe, **corr_maquettes, **corr_projets_penpot}
 teable_donnees(liens)
