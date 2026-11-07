@@ -332,12 +332,13 @@ def deployer_api(slug, nom, etats):
     clone = CLONES / cle
     ok = cloner(clone, f"{slug}/api", sha, journal)
     base = f"postgresql://app:{e['base']}@preprod-{cle}-database-1:5432/app?serverVersion=18&charset=utf8"
+    medias = medias_api(cle)
     # Image de production à la place de celle de développement (code monté, compte de l'hôte) ; base sur le réseau des préprods
     surcharge = ETAT / f"{cle}.compose.yaml"
     surcharge.write_text(
         f"services:\n  php:\n    image: preprod-{cle}:latest\n    build:\n      target: prod\n    restart: unless-stopped\n"
-        f'    user: !reset null\n    volumes: !reset []\n    ports: !override ["127.0.0.1:{interne}:8080"]\n'
-        f'    environment:\n      DATABASE_URL: "{base}"\n      APP_SECRET: {e["secret"]}\n'
+        f'    user: !reset null\n    volumes: !override ["{medias}:/app/var/media"]\n    ports: !override ["127.0.0.1:{interne}:8080"]\n'
+        f'    environment:\n      DATABASE_URL: "{base}"\n      APP_SECRET: {e["secret"]}\n      MEDIA_BASE_URL: {lien(cle)}\n'
         f"      CORS_ALLOW_ORIGIN: '^{re.escape(lien(slug))}$'\n      DEFAULT_URI: {lien(cle)}\n"
         f"  database:\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: {e['base']}\n"
         "networks:\n  default:\n    name: preprod\n    external: true\n")
@@ -359,6 +360,16 @@ def deployer_api(slug, nom, etats):
         noter(cle, f"échec, voir {journal}")
 
 
+def medias_api(cle):
+    """Images envoyées par l'admin (ADR 0002 du modèle) : dossier gardé d'un déploiement à l'autre, monté sur var/media de
+    l'image de production, qui le sert sous /media. Ouvert en écriture : l'image tourne en www-data, les fixtures avec le
+    compte de l'hôte."""
+    medias = DONNEES / "medias" / cle
+    medias.mkdir(parents=True, exist_ok=True)
+    medias.chmod(0o777)
+    return medias
+
+
 def donnees_demo(cle, clone, base, journal):
     """Fixtures du modèle, chargées une fois, dans la base neuve : l'image de production n'a pas les dépendances de
     développement ; l'image de développement les installe dans le clone (vendor/ et var/ restent hors de l'image de
@@ -366,7 +377,7 @@ def donnees_demo(cle, clone, base, journal):
     image = f"preprod-{cle}:dev"
     return lancer(["docker", "build", "--target", "dev", "-t", image, "."], journal, cwd=clone) and lancer(
         ["docker", "run", "--rm", "--network", "preprod", "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{clone}:/app",
-         "-e", "APP_ENV=dev", "-e", f"DATABASE_URL={base}", image, "sh", "-c",
+         "-v", f"{medias_api(cle)}:/app/var/media", "-e", "APP_ENV=dev", "-e", f"DATABASE_URL={base}", image, "sh", "-c",
          "composer install --no-interaction --no-progress && php bin/console doctrine:fixtures:load --no-interaction"], journal)
 
 
