@@ -16,13 +16,15 @@ ADMIN=agence
 vert()  { printf '\033[1;32m%s\033[0m\n' "$*"; }
 jaune() { printf '\033[1;33m%s\033[0m\n' "$*"; }
 rouge() { printf '\033[1;31m%s\033[0m\n' "$*"; }
+# sudo seulement si l'utilisateur n'a pas accès à Docker (même règle que lib/commun.sh)
+docker_() { if docker info >/dev/null 2>&1; then docker "$@"; else sudo docker "$@"; fi; }
 
 for _ in $(seq 1 60); do curl -fs "$URL/api/healthz" >/dev/null && break; sleep 2; done
 curl -fs "$URL/api/healthz" >/dev/null || { rouge "Forgejo ne répond pas sur $URL."; exit 1; }
 
 # Compte administrateur, créé une seule fois (l'outil forgejo doit tourner sous l'utilisateur git du conteneur)
-if ! sudo docker exec -u git forgejo forgejo admin user list --admin | awk 'NR>1 {print $2}' | grep -qx "$ADMIN"; then
-  sudo docker exec -u git forgejo forgejo admin user create --admin --username "$ADMIN" \
+if ! docker_ exec -u git forgejo forgejo admin user list --admin | awk 'NR>1 {print $2}' | grep -qx "$ADMIN"; then
+  docker_ exec -u git forgejo forgejo admin user create --admin --username "$ADMIN" \
     --password "$ADMIN_PASSWORD" --email "${COURRIEL:-$ADMIN@forgejo.local}" --must-change-password=false >/dev/null \
     && vert "Forgejo : compte $ADMIN créé" || { rouge "Forgejo : création du compte $ADMIN impossible."; exit 1; }
 fi
