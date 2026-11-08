@@ -15,13 +15,13 @@ Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des
 
 La liste a son propre nom, `preprods`, hors du domaine des préprods : sous `preprod.agence.internal`, le gestionnaire de mots de passe proposait le compte `preprod` sur chaque `<slug>.preprod.agence.internal`. L'ancien nom redirige (301, sans mot de passe) vers le nouveau, chemin compris.
 
-La liste montre une carte par préprod : client, adresse, modèle du site (Next.js, Nuxt, SvelteKit, Symfony, Vanilla), dernier déploiement et commit, API et admin s'il y en a, scores du dernier audit Lighthouse, et sa disponibilité lue dans la [surveillance](surveillance.md) (état, disponibilité sur 24 h, 7 et 30 jours, temps de réponse moyen sur 24 h, 30 dernières sondes). Page statique réécrite par `preprod` à chaque passage du minuteur (chaque minute), qui interroge l'API de Gatus en local : la page indique l'heure de sa génération. Style dans [`liste.css`](../../services/preprod/liste.css), intégré à la page : rien n'est chargé d'ailleurs.
+La liste montre une carte par préprod : client, adresse, modèle du site (Next.js, Nuxt, SvelteKit, Symfony, Vanilla), dernier déploiement et commit, API et admin s'il y en a, scores du dernier audit Lighthouse, et son état : en veille (démarrée à la première visite) ou démarrée. Page statique réécrite par `preprod` à chaque passage du minuteur (chaque minute) : la page indique l'heure de sa génération. Les préprods ne sont pas dans la [surveillance](surveillance.md) : la sonde les réveillerait sans cesse. Style dans [`liste.css`](../../services/preprod/liste.css), intégré à la page : rien n'est chargé d'ailleurs.
 
 Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes outils ») :
 
 - **un compte par client** : identifiant `<slug>` (`cosidam`…), mot de passe créé au premier déploiement de sa préprod, dans `~/services/preprod/comptes`. C'est celui à donner au client pour sa recette : il n'ouvre que sa préprod, ni celles des autres clients ni la liste ;
 - **le compte de l'admin d'une API de client** (préprod `<slug>-api`, voir [preprod](../outils/preprod.md)) : identifiant `COURRIEL`, dans `~/services/preprod/comptes`. L'API elle-même n'a pas de mot de passe Caddy ;
-- **le compte de l'agence** : `preprod`, mot de passe `ADMIN_PASSWORD` de `~/services/preprod/secrets.env`. Il ouvre la liste et toutes les préprods ; la surveillance s'en sert pour ses sondes.
+- **le compte de l'agence** : `preprod`, mot de passe `ADMIN_PASSWORD` de `~/services/preprod/secrets.env`. Il ouvre la liste et toutes les préprods.
 
 ## Installé comment
 

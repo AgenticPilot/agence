@@ -29,4 +29,3 @@ fi
       "$(conf "$o" PRODUIT)${l:+ ($l)}" "$p" "$ALERTES"
   done
 } > "$D/config/outils.yaml"
-echo "$ALERTES" > "$D/alertes"   # types d'alerte des sondes, relus par outils/preprod

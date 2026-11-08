@@ -4,9 +4,9 @@
 
 ## Ce que c'est
 
-Page d'état et sondes, libre (Apache 2.0) : Gatus interroge régulièrement chaque adresse, garde l'historique et alerte quand une adresse ne répond plus, puis quand elle est rétablie. Ici : les outils permanents de l'agence (Forgejo, Mailpit, n8n, Paperclip, Teable, Caddy des préprods), chaque minute, et les préprods en ligne, toutes les 2 minutes (code 200 en moins de 5 s). Alerte après 3 échecs de suite.
+Page d'état et sondes, libre (Apache 2.0) : Gatus interroge régulièrement chaque adresse, garde l'historique et alerte quand une adresse ne répond plus, puis quand elle est rétablie. Ici : les outils permanents de l'agence (Forgejo, Mailpit, n8n, Paperclip, Teable, Caddy des préprods), chaque minute. Alerte après 3 échecs de suite.
 
-Les services à la demande (`DEMANDE=oui`) ne sont pas sondés : la sonde les réveillerait sans cesse.
+Les services à la demande (`DEMANDE=oui`) et les préprods, en veille au repos, ne sont pas sondés : la sonde les réveillerait sans cesse.
 
 ## Accès
 
@@ -19,10 +19,7 @@ Page en lecture, sans compte. Alertes : ntfy de la machine (sujet `NTFY_SUJET` d
 
 ## Installé comment
 
-[`services/surveillance/compose.yaml`](../../services/surveillance/compose.yaml), lancé par `install.sh` de ce dépôt sauf s'il est écarté de `AGENCE_SERVICES` : image `twinproduction/gatus` en version figée, réseau de la machine, écoute sur `127.0.0.1`. Configuration générée dans `~/services/surveillance/config`, un fichier par source, que Gatus fusionne et relit à chaque changement :
-
-- `base.yaml` (stockage, alertes) et `outils.yaml` (outils permanents installés) : `preparer.sh`, à chaque `install.sh surveillance`
-- `preprods.yaml` : la commande [`preprod`](../outils/preprod.md), à chaque déploiement ou arrêt
+[`services/surveillance/compose.yaml`](../../services/surveillance/compose.yaml), lancé par `install.sh` de ce dépôt sauf s'il est écarté de `AGENCE_SERVICES` : image `twinproduction/gatus` en version figée, réseau de la machine, écoute sur `127.0.0.1`. Configuration générée dans `~/services/surveillance/config` par `preparer.sh`, à chaque `install.sh surveillance`, que Gatus fusionne et relit à chaque changement : `base.yaml` (stockage, alertes) et `outils.yaml` (outils permanents installés).
 
 ## Où sont les données
 
@@ -38,7 +35,7 @@ Changer la version de l'image dans `services/surveillance/compose.yaml` ([versio
 
 ## Liés
 
-- [Préprods](preprod.md) : les sites sondés ; leur liste (`http://preprods.agence.internal`) affiche la disponibilité lue dans l'API de Gatus
+- [Préprods](preprod.md) : leur Caddy est sondé, pas les préprods elles-mêmes
 - [Mattermost](mattermost.md) : canal « alertes »
 - ntfy (dépôt installation) : notifications sur le téléphone
 

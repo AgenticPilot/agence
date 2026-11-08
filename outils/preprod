@@ -12,9 +12,15 @@ Un dépôt client est vu au premier passage sans être déployé : sa préprod n
 Préprod : le service web (ou php) du compose.yaml du dépôt, construit sous le projet preprod-<slug>, écoute sur 127.0.0.1,
 port 7101, 7102… + 10000 ; Caddy la publie à son nom, http://<slug>.preprod.<DOMAINE>, que l'aiguilleur du dépôt
 installation lui envoie sur le réseau Tailscale.
+En veille au repos, comme les services à la demande (lib/demande.sh) : Caddy relaie vers le port public (7101…), qu'écoute
+systemd utilisateur (preprod-<slug>.socket) ; la première connexion démarre tous les conteneurs du projet, base comprise
+(preprod-<slug>-conteneurs.service), attend qu'ils répondent, puis relaie vers le port interne (preprod-<slug>.service,
+systemd-socket-proxyd). Sans connexion pendant DEMANDE_INACTIVITE (agence.conf, 15 min par défaut), tout s'arrête. Réveiller
+un site réveille son API (le serveur du site la joint par son conteneur). Un déploiement suspend la veille, construit, audite,
+puis remet la préprod en veille, conteneurs arrêtés. Pas de sonde dans la surveillance : elle la réveillerait sans cesse.
 Comptes : chaque préprod accepte son compte client (identifiant <slug>, mot de passe créé au premier déploiement, à donner
 au client pour sa recette) et le compte preprod de l'agence ; la liste des préprods (http://preprods.<DOMAINE>, régénérée à
-chaque passage avec la disponibilité lue dans la surveillance) n'accepte que le compte preprod.
+chaque passage, avec l'état de chaque préprod : en veille ou démarrée) n'accepte que le compte preprod.
 Mots de passe des clients : ~/services/preprod/comptes (rangés dans KeePassXC par coffre-outils du dépôt installation). Variables passées au site : son adresse, le DSN de son projet GlitchTip et son site
 Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
 API et admin : un client qui a aussi un dépôt <slug>/api (modèle boilerplate-api-platform) a une préprod <slug>-api,
@@ -33,7 +39,6 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -50,12 +55,16 @@ DONNEES = Path(subprocess.run(["bash", "-c", 'for c in "$1/.config/installation/
 COURRIEL = subprocess.run(["bash", "-c", ('for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
                                           '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${COURRIEL:-admin@outils.local}"'), "-", MAISON],
                           capture_output=True, text=True, env={**os.environ, "HOME": MAISON}, check=False).stdout.strip()
+# Inactivité avant la mise en veille, comme les services à la demande (DEMANDE_INACTIVITE de agence.conf)
+INACTIVITE = subprocess.run(["bash", "-c", ('for c in "$1/.config/installation/machine.conf" "$1/.config/agence/agence.conf"; do '
+                                            '[ -f "$c" ] && . "$c"; done 2>/dev/null; echo "${DEMANDE_INACTIVITE:-15min}"'), "-", MAISON],
+                            capture_output=True, text=True, env={**os.environ, "HOME": MAISON}, check=False).stdout.strip()
+UNITES = Path(MAISON) / ".config/systemd/user"
 ETAT = Path(MAISON) / ".local/state/agence/preprods"
 ETATS = ETAT.parent / "preprods.json"
 CLONES = Path(MAISON) / ".cache/agence/preprods"
 PREMIER_PORT = 7101
 CADDY = "preprod-caddy-1"
-GATUS = "http://127.0.0.1:8075/api/v1"   # surveillance (service.conf), sans compte
 # Audit Lighthouse de chaque préprod mise en ligne, seuils des modèles (.lighthouserc.json) : performance ≥ 90, accessibilité et SEO = 100
 AUDIT_IMAGE = "mcr.microsoft.com/playwright:v1.64.0-noble"
 LIGHTHOUSE = "lighthouse@13.5.0"
@@ -158,17 +167,58 @@ def compte(slug, nom, e):
     noter(slug, f"compte client {slug} créé (mot de passe dans {comptes})")
 
 
-def caddy(slug, nom, port, interne, hachage=None):
+def caddy(slug, nom, port, hachage=None):
     """Site Caddy de la préprod ; sans hachage (API d'un client), ouvert : le navigateur l'appelle depuis le front."""
     site = DONNEES / "sites" / f"{slug}.caddy"
     if port:
         # Compte preprod de l'agence (auth.caddy, écrit par preparer.sh) et compte du client ; 7100 : port du Caddy (service.conf)
         agence = next(l.strip() for l in (DONNEES / "auth.caddy").read_text().splitlines() if l.strip().startswith("preprod "))
         auth = f"\tbasic_auth {{\n\t\t{agence}\n\t\t{slug} {hachage}\n\t}}\n" if hachage else ""
-        site.write_text(f"# {nom}\n{lien(slug)}:7100 {{\n\tbind 127.0.0.1\n{auth}\treverse_proxy 127.0.0.1:{interne}\n}}\n")
+        site.write_text(f"# {nom}\n{lien(slug)}:7100 {{\n\tbind 127.0.0.1\n{auth}\treverse_proxy 127.0.0.1:{port}\n}}\n")
     else:
         site.unlink(missing_ok=True)
     return lancer(["docker", "exec", CADDY, "caddy", "reload", "--config", "/etc/caddy/Caddyfile"])
+
+
+def unites(slug):
+    return [f"preprod-{slug}.socket", f"preprod-{slug}.service", f"preprod-{slug}-conteneurs.service"]
+
+
+def suspendre(slug):
+    """Veille suspendue (déploiement, arrêt) : socket, relais et conteneurs arrêtés, plus rien ne les relance."""
+    lancer(["systemctl", "--user", "stop", *unites(slug)])
+
+
+def veille(slug, etats):
+    """Unités systemd de la préprod (lib/demande.sh) posées, puis préprod en veille : conteneurs du projet arrêtés par le
+    socket au démarrage (le restart de Docker les relance au boot), réveillés à la première connexion sur le port public.
+    Un site qui a une API la réveille avec lui : son serveur joint le conteneur de l'API sans passer par Caddy."""
+    port, interne = etats[slug]["port"], etats[slug]["port"] + 10000
+    socket, relais, conteneurs = unites(slug)
+    projet = f"/usr/bin/docker compose -p preprod-{slug}"
+    api = f"\nWants=preprod-{slug}-api-conteneurs.service\nAfter=preprod-{slug}-api-conteneurs.service" \
+        if etats.get(f"{slug}-api", {}).get("port") else ""
+    UNITES.mkdir(parents=True, exist_ok=True)
+    (UNITES / socket).write_text(
+        f"[Unit]\nDescription=Préprod {slug}, réveillée à la première connexion\n\n[Socket]\nListenStream=127.0.0.1:{port}\n"
+        "ExecStartPre=-/bin/sh -c 'timeout 120 sh -c \"until docker info >/dev/null 2>&1; do sleep 2; done\"; "
+        f"{projet} stop'\n\n[Install]\nWantedBy=sockets.target\n")
+    (UNITES / relais).write_text(
+        f"[Unit]\nDescription=Relais vers la préprod {slug}\nRequires={conteneurs}\nAfter={conteneurs}\n\n[Service]\n"
+        f"ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time={INACTIVITE} 127.0.0.1:{interne}\n")
+    # After du socket : jamais démarrés pendant que le socket les arrête. Prête quand elle répond sous 500 (un 404 suffit),
+    # comme pret() ; %% : échappement de systemd
+    (UNITES / conteneurs).write_text(
+        f"[Unit]\nDescription=Conteneurs de la préprod {slug}\nStopWhenUnneeded=yes\nAfter={socket}{api}\n\n[Service]\nType=oneshot\n"
+        f"RemainAfterExit=yes\nTimeoutStartSec=5min\nExecStart={projet} start\nExecStart=/bin/sh -c 'until curl -s -o /dev/null "
+        f"-w %%{{http_code}} http://127.0.0.1:{interne}/ | grep -q \"^[1-4]\"; do sleep 1; done'\nExecStop={projet} stop\n")
+    suspendre(slug)
+    ok = lancer(["systemctl", "--user", "daemon-reload"]) and lancer(["systemctl", "--user", "enable", "--now", socket])
+    noter(slug, f"en veille, réveillée à la première connexion sur le port {port}" if ok else "mise en veille impossible")
+
+
+def eveillee(slug):
+    return lancer(["systemctl", "--user", "is-active", "--quiet", f"preprod-{slug}-conteneurs.service"])
 
 
 def audit(slug, sha, interne, e):
@@ -262,28 +312,6 @@ def historique(slug, sha, rapport):
         noter(slug, f"historique Lighthouse non envoyé : {erreur}")
 
 
-def disponibilites():
-    """Disponibilité des préprods dans la surveillance (Gatus), par nom de sonde : dernières sondes, disponibilité sur 24 h,
-    7 et 30 jours, temps de réponse moyen sur 24 h. Vide si la surveillance ne répond pas : la liste s'affiche sans."""
-    def lire(chemin):
-        with urllib.request.urlopen(f"{GATUS}/{chemin}", timeout=3) as reponse:
-            return reponse.read().decode()
-
-    resultat = {}
-    try:
-        for sonde in json.loads(lire("endpoints/statuses")):
-            if sonde["group"] != "Préprods":
-                continue
-            cle = urllib.parse.quote(sonde["key"])
-            sondes = [r["success"] for r in sonde.get("results") or []][-30:]
-            resultat[sonde["name"]] = {"cle": sonde["key"], "sondes": sondes,
-                                       **{p: float(lire(f"endpoints/{cle}/uptimes/{p}")) for p in ("24h", "7d", "30d")},
-                                       "reponse": int(lire(f"endpoints/{cle}/response-times/24h"))}
-    except (OSError, ValueError, KeyError):
-        pass
-    return resultat
-
-
 def modele(slug):
     """Modèle du site, d'après les dépendances de son clone (next, nuxt, sveltekit, symfony, vanilla)."""
     clone = CLONES / slug
@@ -298,28 +326,17 @@ def modele(slug):
     return "Symfony" if (clone / "composer.json").exists() else "Vanilla"
 
 
-def pourcent(valeur):
-    return "100 %" if valeur >= 1 else f"{valeur * 100:.2f} %".replace(".", ",")
-
-
 def accueil(etats, clients):
     """Liste des préprods (http://preprods.<DOMAINE>, compte preprod), réécrite à chaque passage du minuteur : une carte
-    par site, avec son API, son dernier déploiement, son audit Lighthouse et sa disponibilité lue dans Gatus."""
-    dispo = disponibilites()
-    forgejo_url, gatus_url = adresse("forgejo"), adresse("surveillance")
+    par site, avec son API, son état (en veille ou démarrée), son dernier déploiement et son audit Lighthouse."""
+    forgejo_url = adresse("forgejo")
 
-    def etat(e, d):
+    def etat(slug, e):
         if e.get("etat") != "en ligne":
             return f'<span class="pastille pastille--ko">{html.escape(e.get("etat", "inconnu").capitalize())}</span>'
-        if d and d["sondes"] and not d["sondes"][-1]:
-            return '<span class="pastille pastille--ko">Injoignable</span>'
-        return '<span class="pastille pastille--ok">En ligne</span>'
-
-    def ligne(libelle, d):
-        if not d:
-            return f'<tr><th scope="row">{libelle}</th><td colspan="4">pas de sonde</td></tr>'
-        return (f'<tr><th scope="row">{libelle}</th><td>{pourcent(d["24h"])}</td><td>{pourcent(d["7d"])}</td>'
-                f'<td>{pourcent(d["30d"])}</td><td>{d["reponse"]} ms</td></tr>')
+        if eveillee(slug):
+            return '<span class="pastille pastille--ok">Démarrée</span>'
+        return '<span class="pastille">En veille</span>'
 
     def scores(audit):
         if not (audit or "")[-1:].isdigit():
@@ -335,35 +352,21 @@ def accueil(etats, clients):
     sites = {s: e for s, e in etats.items() if e.get("port") and not (s.endswith("-api") and s[:-4] in etats)}
     for s, e in sorted(sites.items(), key=lambda x: clients.get(x[0], x[0]).lower()):
         nom = clients.get(s, s)
-        d = dispo.get(nom)
         api = etats.get(f"{s}-api") if etats.get(f"{s}-api", {}).get("port") else None
-        da = dispo.get(f"{s}-api")
-        sondes = d["sondes"] if d else []
-        historique = ""
-        if sondes:
-            barres = "".join('<span></span>' if ok else '<span class="echec"></span>' for ok in sondes)
-            historique = (f'<div class="sondes" aria-hidden="true">{barres}</div>'
-                          f'<p class="legende">{sum(sondes)} sondes réussies sur les {len(sondes)} dernières (une toutes les 2 min)</p>')
         liens = [f'<li><a href="{lien(s)}">Préprod</a></li>', f'<li><a href="{forgejo_url}/{s}/{s}">Dépôt</a></li>']
         if api:
             liens += [f'<li><a href="{lien(s + "-api")}{api.get("sonde", "")}">API</a></li>',
                       f'<li><a href="{lien(s + "-api")}/admin">Admin</a></li>']
         if (DONNEES / "accueil/rapports" / f"{s}.report.html").exists():
             liens.append(f'<li><a href="rapports/{s}.report.html">Rapport Lighthouse</a></li>')
-        if d:
-            liens.append(f'<li><a href="{gatus_url}/endpoints/{urllib.parse.quote(d["cle"])}">Surveillance</a></li>')
         sha = e.get("sha", "")
         commit = f'<a href="{forgejo_url}/{s}/{s}/commit/{sha}"><code>{sha[:8]}</code></a>' if sha else "—"
         cartes.append(
-            f'<article class="carte" aria-labelledby="c-{s}"><header><h2 id="c-{s}">{html.escape(nom)}</h2>{etat(e, d)}'
+            f'<article class="carte" aria-labelledby="c-{s}"><header><h2 id="c-{s}">{html.escape(nom)}</h2>{etat(s, e)}'
             f'<p class="adresse"><code>{lien(s).removeprefix("http://")}</code></p></header>'
             f'<dl class="faits"><dt>Modèle</dt><dd>{modele(s)}</dd><dt>Déployée le</dt><dd>{html.escape(e.get("date", "—"))}</dd>'
             f'<dt>Commit</dt><dd>{commit}</dd>'
-            + (f'<dt>API</dt><dd>{etat(api, da)}</dd>' if api else "") + '</dl>'
-            f'<section aria-labelledby="d-{s}"><h3 id="d-{s}">Disponibilité</h3><table class="dispo">'
-            '<thead><tr><th scope="col"><span class="evitement">Service</span></th><th scope="col">24 h</th>'
-            '<th scope="col">7 j</th><th scope="col">30 j</th><th scope="col">Réponse (24 h)</th></tr></thead>'
-            f'<tbody>{ligne("Site", d)}{ligne("API", da) if api else ""}</tbody></table>{historique}</section>'
+            + (f'<dt>API</dt><dd>{etat(f"{s}-api", api)}</dd>' if api else "") + '</dl>'
             f'<section aria-labelledby="a-{s}"><h3 id="a-{s}">Audit Lighthouse</h3>{scores(e.get("audit"))}</section>'
             f'<ul class="liens" aria-label="Liens de {html.escape(nom)}">{"".join(liens)}</ul></article>')
 
@@ -372,39 +375,17 @@ def accueil(etats, clients):
               f'<li class="pastille pastille--ok">{en_ligne} en ligne</li>'
               + (f'<li class="pastille pastille--ko">{len(sites) - en_ligne} hors ligne</li>' if len(sites) > en_ligne else ""))
     maintenant = datetime.now()
-    source = (f'disponibilité lue dans la <a href="{gatus_url}">surveillance</a>' if dispo
-              else "surveillance injoignable : disponibilité absente")
     (DONNEES / "accueil/index.html").write_text(
         '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<title>Préprods de l\'agence</title><style>{(ICI / "services/preprod/liste.css").read_text()}</style></head><body>'
         '<a class="evitement" href="#contenu">Aller aux préprods</a>'
         '<header class="entete"><h1>Préprods</h1>'
         f'<p>Mise à jour le <time datetime="{maintenant.isoformat(timespec="minutes")}">{maintenant:%d/%m/%Y à %H:%M}</time>, '
-        f'à chaque passage du minuteur ; {source}.</p><ul class="resume" aria-label="Résumé">{resume}</ul></header>'
+        f'à chaque passage du minuteur. Une préprod en veille démarre à sa première visite (moins d\'une minute).</p><ul class="resume" aria-label="Résumé">{resume}</ul></header>'
         '<main id="contenu">'
         + (f'<div class="grille">{"".join(cartes)}</div>' if cartes else
            '<p class="vide">Aucune préprod. Une préprod naît au premier push sur la branche principale d\'un dépôt client.</p>')
         + '</main></body></html>\n')
-
-
-def surveillance(etats, clients):
-    """Sondes Gatus des préprods en ligne (service surveillance), avec le mot de passe du compte preprod : Caddy des préprods
-    en local, préprod choisie par son nom (en-tête Host)."""
-    dossier = DONNEES.parent / "surveillance"
-    if not (dossier / "config").is_dir():
-        return
-    mdp = next(l.split("=", 1)[1] for l in (DONNEES / "secrets.env").read_text().splitlines() if l.startswith("ADMIN_PASSWORD="))
-    auth = base64.b64encode(f"preprod:{mdp}".encode()).decode()
-    alertes = (dossier / "alertes").read_text().strip() if (dossier / "alertes").exists() else "[]"
-    sondes = dossier / "config/preprods.yaml"
-    contenu = ("endpoints:\n" + "".join(
-        f'  - name: "{clients.get(s, s)}"\n    group: Préprods\n    url: http://127.0.0.1:7100{e.get("sonde", "/")}\n    interval: 2m\n'
-        f'    headers:\n      Host: {s}.preprod.{DOMAINE}\n      Authorization: "Basic {auth}"\n    conditions: ["[STATUS] == 200", "[RESPONSE_TIME] < 5000"]\n'
-        f'    alerts: {alertes}\n' for s, e in sorted(etats.items()) if e.get("etat") == "en ligne") if any(
-        e.get("etat") == "en ligne" for e in etats.values()) else "endpoints: []\n")
-    # Réécrit seulement s'il change : Gatus relit sa configuration à chaque écriture et repart de zéro pour les seuils d'alerte
-    if not sondes.exists() or sondes.read_text() != contenu:
-        sondes.write_text(contenu)
 
 
 def marque_page(nom, slug):
@@ -474,6 +455,7 @@ def deployer_api(slug, nom, etats):
         "networks:\n  default:\n    name: preprod\n    external: true\n")
     projet = ["docker", "compose", "-p", f"preprod-{cle}", "-f", "compose.yaml", "-f", str(surcharge)]
     console = [*projet, "exec", "-T", "php", "php", "bin/console"]
+    suspendre(cle)
     reseau(journal)
     ok = ok and lancer([*projet, "up", "-d", "--build", "--remove-orphans", "php"], journal, cwd=clone) and pret(interne) \
         and lancer([*console, "doctrine:migrations:migrate", "--no-interaction"], journal, cwd=clone)
@@ -481,13 +463,17 @@ def deployer_api(slug, nom, etats):
         ok = donnees_demo(cle, clone, base, journal) and admin(nom, cle, console, clone, e, journal)
     e.update(sha=sha, etat="en ligne" if ok else "échec", date=f"{datetime.now():%d/%m %H:%M}")
     if ok:
-        caddy(cle, f"{nom} (API)", e["port"], interne)
+        caddy(cle, f"{nom} (API)", e["port"])
         lancer(["docker", "image", "prune", "-f", "--filter", f"label=com.docker.compose.project=preprod-{cle}"])
         statut(slug, sha, "success", "API en ligne", "api")
         noter(cle, f"en ligne sur {lien(cle)} (admin : {lien(cle)}/admin)")
     else:
         statut(slug, sha, "failure", f"échec, journal {journal}", "api")
         noter(cle, f"échec, voir {journal}")
+    veille(cle, etats)
+    if eveillee(slug):
+        # Site démarré : son serveur a besoin de l'API, qui reste démarrée avec lui
+        lancer(["systemctl", "--user", "start", f"preprod-{cle}-conteneurs.service"])
 
 
 def medias_api(cle):
@@ -543,6 +529,10 @@ def deployer(slug, nom, etats, api=False):
     noter(slug, f"construction de {sha[:8]} (journal {journal})")
 
     clone = CLONES / slug
+    suspendre(slug)
+    if api:
+        # API réveillée pour la construction (pages statiques) et l'audit (rendu serveur) ; elle se rendort après l'inactivité
+        lancer(["curl", "-s", "-o", "/dev/null", "-m", "300", f"http://127.0.0.1:{etats[f'{slug}-api']['port']}/"])
     ok = cloner(clone, f"{slug}/{slug}", sha, journal)
     env = {**os.environ, **variables(nom, slug, interne, e["secret"]), **({"API_URL": lien(f"{slug}-api")} if api else {})}
     projet = ["docker", "compose", "-p", f"preprod-{slug}", "-f", "compose.yaml"]
@@ -593,7 +583,7 @@ def deployer(slug, nom, etats, api=False):
     e.update(sha=sha, etat="en ligne" if ok else "échec", date=f"{datetime.now():%d/%m %H:%M}")
     if ok:
         compte(slug, nom, e)
-        caddy(slug, nom, port, interne, e["hachage"])
+        caddy(slug, nom, port, e["hachage"])
         marque_page(nom, slug)
         # Image précédente, sans étiquette depuis la reconstruction
         lancer(["docker", "image", "prune", "-f", "--filter", f"label=com.docker.compose.project=preprod-{slug}"])
@@ -603,14 +593,20 @@ def deployer(slug, nom, etats, api=False):
     else:
         statut(slug, sha, "failure", f"échec, journal {journal}")
         noter(slug, f"échec, voir {journal}")
+    veille(slug, etats)
 
 
 def arreter(slug, etats):
     e = etats.get(slug)
     if not e or not e.get("port"):
         sys.exit(f"preprod : pas de préprod pour {slug}")
+    suspendre(slug)
+    lancer(["systemctl", "--user", "disable", unites(slug)[0]])
+    for u in unites(slug):
+        (UNITES / u).unlink(missing_ok=True)
+    lancer(["systemctl", "--user", "daemon-reload"])
     lancer(["docker", "compose", "-p", f"preprod-{slug}", "down"])
-    caddy(slug, slug, None, None)
+    caddy(slug, slug, None)
     e["etat"] = "arrêtée"
     noter(slug, "arrêtée")
 
@@ -665,7 +661,14 @@ def main():
                 for slug, e in etats.items():
                     if e.get("etat") == "en ligne" and not e.get("hachage") and slug in clients:
                         compte(slug, clients[slug], e)
-                        caddy(slug, clients[slug], e["port"], e["port"] + 10000, e["hachage"])
+                        caddy(slug, clients[slug], e["port"], e["hachage"])
+                # Préprods en ligne d'avant la veille : unités posées, Caddy relayé vers le port public
+                for slug, e in etats.items():
+                    if e.get("etat") == "en ligne" and not (UNITES / unites(slug)[0]).exists():
+                        veille(slug, etats)
+                        api = slug.endswith("-api") and slug[:-4] in clients
+                        caddy(slug, f"{clients[slug[:-4]]} (API)" if api else clients.get(slug, slug), e["port"],
+                              None if api else e.get("hachage"))
             elif args[0] == "deployer" and len(args) == 2 and args[1] in clients:
                 deployer(args[1], clients[args[1]], etats, args[1] in apis)
             elif args[0] == "arreter" and len(args) == 2:
@@ -673,7 +676,8 @@ def main():
             elif args == ["liste"]:
                 for slug, e in sorted(etats.items()):
                     if e.get("port"):
-                        print(f"{clients.get(slug, slug):<24} {lien(slug):<48} {e['etat']:<9} {e.get('date', '')}")
+                        etat = ("démarrée" if eveillee(slug) else "en veille") if e["etat"] == "en ligne" else e["etat"]
+                        print(f"{clients.get(slug, slug):<24} {lien(slug):<48} {etat:<9} {e.get('date', '')}")
                 return
             else:
                 sys.exit(__doc__ if not args or args[0] not in ("deployer", "arreter") else f"preprod : dépôt client inconnu : {args[-1]}")
@@ -681,7 +685,12 @@ def main():
             ETATS.write_text(json.dumps(etats, indent=1, ensure_ascii=False))
             if DONNEES.joinpath("accueil").is_dir():
                 accueil(etats, clients)
-                surveillance(etats, clients)
+                # Sondes des préprods retirées de la surveillance : elles les réveilleraient sans cesse. Gatus ne voit pas
+                # qu'un fichier disparaît, seulement qu'un autre change : outils.yaml touché pour qu'il relise sa configuration
+                sondes = DONNEES.parent / "surveillance/config/preprods.yaml"
+                if sondes.exists():
+                    sondes.unlink()
+                    (sondes.parent / "outils.yaml").touch()
 
 
 main()

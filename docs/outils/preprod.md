@@ -26,18 +26,32 @@ Un dépôt vu pour la première fois n'est pas déployé : sa préprod naît au 
 ## Ce qu'elle fait
 
 1. Clone ou met à jour le dépôt dans `~/.cache/agence/preprods/<slug>`, au commit de la branche principale.
-2. Construit et lance le service `web` (ou `php`, modèle Symfony) de son `compose.yaml`, projet Docker `preprod-<slug>`, avec une surcharge : image `preprod-<slug>:latest`, port sur `127.0.0.1` seulement (7101, 7102… + 10000), réseau Docker commun `preprod`.
+2. Suspend la veille de la préprod (et réveille son API), puis construit et lance le service `web` (ou `php`, modèle Symfony) de son `compose.yaml`, projet Docker `preprod-<slug>`, avec une surcharge : image `preprod-<slug>:latest`, port interne sur `127.0.0.1` seulement (7101, 7102… + 10000), réseau Docker commun `preprod`.
 3. Passe au site son adresse (`http://<slug>.preprod.agence.internal`, variables de chaque modèle : `NEXT_PUBLIC_SITE_URL`, `NUXT_PUBLIC_SITE_URL`, `PUBLIC_SITE_URL`, `ORIGIN`… ; `SITE_URL` du modèle Symfony par la surcharge), le DSN de son projet GlitchTip et son site Matomo, environnement `preprod`.
-4. Attend que le site réponde, crée au premier déploiement le compte du client (identifiant `<slug>`, mot de passe dans `~/services/preprod/comptes`), écrit son site Caddy à son nom (compte du client et compte `preprod` de l'agence), ajoute la ligne « Recette (préprod) » à `marque-pages/<Client>.tsv`.
-5. Pose l'état sur le commit dans Forgejo (contexte « préprod » : en cours, en ligne, échec), met à jour la liste (`http://preprods.agence.internal`, avec la disponibilité lue dans Gatus, réécrite aussi à chaque passage) et les sondes de la [surveillance](../services/surveillance.md).
+4. Attend que le site réponde, crée au premier déploiement le compte du client (identifiant `<slug>`, mot de passe dans `~/services/preprod/comptes`), écrit son site Caddy à son nom (compte du client et compte `preprod` de l'agence), relayé vers le port public (7101…), ajoute la ligne « Recette (préprod) » à `marque-pages/<Client>.tsv`.
+5. Pose l'état sur le commit dans Forgejo (contexte « préprod » : en cours, en ligne, échec), met à jour la liste (`http://preprods.agence.internal`, avec l'état de chaque préprod, en veille ou démarrée, réécrite aussi à chaque passage).
 6. Audite la page d'accueil avec Lighthouse, en trois passages dont il garde le médian (score de performance), pour ne pas noter une préprod sur un passage lancé pendant d'autres déploiements : rapport HTML sur `http://preprods.agence.internal/rapports/<slug>.report.html`, scores posés sur le commit (contexte « audit »), puis rapport envoyé à [Lighthouse CI](../services/lhci.md) s'il est installé, pour l'historique commit par commit.
+7. Remet la préprod en veille, conteneurs arrêtés, même en cas d'échec.
+
+## En veille au repos
+
+Comme les services à la demande ([`lib/demande.sh`](../../lib/demande.sh)) : une préprod ne consomme rien tant que personne ne l'ouvre.
+
+- `preprod-<slug>.socket` : systemd utilisateur écoute le port public (7101…), vers lequel Caddy relaie. Au démarrage du socket (boot, mise en veille), il arrête les conteneurs du projet, que `restart: unless-stopped` relancerait au boot.
+- `preprod-<slug>-conteneurs.service` : à la première connexion, démarre tous les conteneurs du projet (`docker compose -p preprod-<slug> start`, base comprise pour une API), puis attend que la préprod réponde ; la première requête attend ce démarrage au lieu d'échouer.
+- `preprod-<slug>.service` : relaie vers le port interne (`systemd-socket-proxyd`) ; sans connexion pendant `DEMANDE_INACTIVITE` (`agence.conf`, 15 minutes par défaut), il s'arrête, puis les conteneurs (`StopWhenUnneeded`).
+- Le serveur d'un site joint son API par le conteneur de l'API, sans passer par Caddy : les conteneurs du site réclament ceux de l'API (`Wants=`), démarrés avant eux et arrêtés après eux. Le navigateur, lui, réveille l'API par son adresse publique.
+- La surveillance ne sonde pas les préprods : la sonde les réveillerait sans cesse. Le Caddy des préprods reste sondé.
+- `preprod liste` et la liste des préprods disent « en veille » ou « démarrée » ; `preprod arreter` retire les unités.
+- Une préprod d'avant la veille reçoit ses unités au passage suivant du minuteur.
 
 Adresse : `http://<slug>.preprod.agence.internal`, routée par l'aiguilleur du dépôt installation vers le Caddy des préprods (7100), qui choisit la préprod par son nom. Ports internes : 7101, 7102… + 10000, dans l'ordre des premiers déploiements, gardés ensuite. Journal de construction : `~/.local/state/agence/preprods/<slug>.log`. États : `~/.local/state/agence/preprods.json`.
 
 ## Limites
 
 - L'API des sites (`API_URL`, `http://localhost:8090` par défaut) n'est joignable que du modèle Symfony, en réseau de la machine : depuis les autres, `localhost` est le conteneur.
-- Une préprod tourne en permanence : `preprod arreter` celles qui ne servent plus (`preprod arreter <slug>-api` pour une API).
+- Une préprod en veille garde ses images et ses volumes : `preprod arreter` celles qui ne servent plus (`preprod arreter <slug>-api` pour une API).
+- La première visite attend le démarrage de la préprod (et de son API).
 - La base de l'API d'un client n'est pas sauvegardée : c'est un volume Docker (`preprod-<slug>-api_database_data`), des données de démonstration.
 
 ## Installé comment
