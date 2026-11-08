@@ -11,7 +11,11 @@ Serveur web libre (Apache 2.0), ici en relais devant les préprods des sites des
 | Depuis | Adresse |
 |---|---|
 | La machine qui l'héberge | `http://localhost:7100` (liste des préprods) |
-| Les autres appareils (Tailscale) | `http://preprod.agence.internal` (liste), `http://<slug>.preprod.agence.internal` (chaque préprod), par l'aiguilleur du dépôt installation |
+| Les autres appareils (Tailscale) | `http://preprods.agence.internal` (liste), `http://<slug>.preprod.agence.internal` (chaque préprod), par l'aiguilleur du dépôt installation |
+
+La liste a son propre nom, `preprods`, hors du domaine des préprods : sous `preprod.agence.internal`, le gestionnaire de mots de passe proposait le compte `preprod` sur chaque `<slug>.preprod.agence.internal`. L'ancien nom redirige (301, sans mot de passe) vers le nouveau, chemin compris.
+
+La liste montre une carte par préprod : client, adresse, modèle du site (Next.js, Nuxt, SvelteKit, Symfony, Vanilla), dernier déploiement et commit, API et admin s'il y en a, scores du dernier audit Lighthouse, et sa disponibilité lue dans la [surveillance](surveillance.md) (état, disponibilité sur 24 h, 7 et 30 jours, temps de réponse moyen sur 24 h, 30 dernières sondes). Page statique réécrite par `preprod` à chaque passage du minuteur (chaque minute), qui interroge l'API de Gatus en local : la page indique l'heure de sa génération. Style dans [`liste.css`](../../services/preprod/liste.css), intégré à la page : rien n'est chargé d'ailleurs.
 
 Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes outils ») :
 
@@ -25,7 +29,7 @@ Deux sortes de comptes, rangés dans KeePassXC par `coffre-outils` (« Comptes o
 
 ## Où sont les données
 
-`~/services/preprod` : mot de passe de l'agence, comptes des clients (`comptes`), sites, page de la liste. Les préprods elles-mêmes se reconstruisent depuis Forgejo : leurs images Docker (`preprod-<slug>:latest`) ne sont pas à sauvegarder.
+`~/services/preprod` : mot de passe de l'agence, comptes des clients (`comptes`), sites, page de la liste (`accueil/`). Les préprods elles-mêmes se reconstruisent depuis Forgejo : leurs images Docker (`preprod-<slug>:latest`) ne sont pas à sauvegarder.
 
 ## Mettre à jour
 

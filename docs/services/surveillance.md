@@ -38,7 +38,7 @@ Changer la version de l'image dans `services/surveillance/compose.yaml` ([versio
 
 ## Liés
 
-- [Préprods](preprod.md) : les sites sondés
+- [Préprods](preprod.md) : les sites sondés ; leur liste (`http://preprods.agence.internal`) affiche la disponibilité lue dans l'API de Gatus
 - [Mattermost](mattermost.md) : canal « alertes »
 - ntfy (dépôt installation) : notifications sur le téléphone
 

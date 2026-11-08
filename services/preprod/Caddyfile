@@ -13,4 +13,12 @@ http://:7100 {
 	file_server
 }
 
+# Ancien nom de la liste, redirigé sans mot de passe vers preprods.<DOMAINE> : il partageait son domaine avec les préprods
+# (<slug>.preprod.<DOMAINE>), et le gestionnaire de mots de passe proposait le compte preprod sur chacune. Adresse sans
+# schéma : http et https (aiguilleur) restent chacun sur le sien.
+http://preprod.{$DOMAINE}:7100 {
+	bind 127.0.0.1
+	redir * //preprods.{$DOMAINE}{uri} permanent
+}
+
 import /etc/caddy/sites/*.caddy

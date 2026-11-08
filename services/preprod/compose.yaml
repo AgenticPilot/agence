@@ -1,6 +1,7 @@
 # Préprods : Caddy devant les préprods des sites des clients, chacune à son nom (<slug>.preprod.${DOMAINE}), protégée par mot de
 # passe (compte preprod, ADMIN_PASSWORD), toutes sur le port 7100, qui liste aussi les préprods. Publié sur Tailscale en
-# http://preprod.${DOMAINE} et http://<slug>.preprod.${DOMAINE} par l'aiguilleur du dépôt installation.
+# http://preprods.${DOMAINE} (liste ; l'ancien http://preprod.${DOMAINE} y redirige) et http://<slug>.preprod.${DOMAINE} par
+# l'aiguilleur du dépôt installation.
 # Les préprods elles-mêmes sont construites et lancées par la commande outils/preprod (minuteur systemd utilisateur).
 # Réseau de la machine : chaque préprod écoute sur 127.0.0.1, port 7101, 7102… + 10000.
 services:
@@ -9,6 +10,8 @@ services:
     restart: unless-stopped
     network_mode: host
     mem_limit: 128M
+    environment:
+      DOMAINE: ${DOMAINE}   # noms de la liste dans le Caddyfile
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ${DONNEES}/preprod/auth.caddy:/etc/caddy/auth.caddy:ro
