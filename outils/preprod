@@ -60,6 +60,8 @@ GATUS = "http://127.0.0.1:8075/api/v1"   # surveillance (service.conf), sans com
 AUDIT_IMAGE = "mcr.microsoft.com/playwright:v1.64.0-noble"
 LIGHTHOUSE = "lighthouse@13.5.0"
 SEUILS = {"performance": 90, "accessibility": 100, "seo": 100}
+# Médiane de 3 passages (numberOfRuns des modèles) : un passage unique, lancé pendant d'autres déploiements, sous-estime la performance
+PASSAGES = 3
 NOMS = {"performance": "performance", "accessibility": "accessibilité", "seo": "SEO", "best-practices": "bonnes pratiques",
         "agentic-browsing": "navigation par agents"}
 
@@ -170,34 +172,46 @@ def caddy(slug, nom, port, interne, hachage=None):
 
 
 def audit(slug, sha, interne, e):
-    """Lighthouse sur la page d'accueil de la préprod : rapport HTML servi par Caddy (7100/rapports/<slug>.html), scores et
-    verdict posés sur le commit dans Forgejo (contexte « audit »)."""
+    """Lighthouse sur la page d'accueil de la préprod, PASSAGES fois : rapport du passage médian (score de performance)
+    servi par Caddy (7100/rapports/<slug>.html), scores et verdict posés sur le commit dans Forgejo (contexte « audit »)."""
     rapports = DONNEES / "accueil/rapports"
     rapports.mkdir(exist_ok=True)
     cache = CLONES.parent / "npm"
     cache.mkdir(parents=True, exist_ok=True)
-    lien = f"{adresse('preprods')}/rapports/{slug}.report.html"
+    url_rapport = f"{adresse('preprods')}/rapports/{slug}.report.html"
     forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "pending", "context": "audit", "description": "Lighthouse en cours",
-                                                            "target_url": lien})
-    ok = lancer(["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
-                 "-v", f"{cache}:/tmp/.npm", "-v", f"{rapports}:/out", AUDIT_IMAGE, "sh", "-c",
-                 'CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome) npx -y ' + LIGHTHOUSE +
-                 f' http://127.0.0.1:{interne}/ --chrome-flags="--headless=new --no-sandbox --ignore-certificate-errors" --output=json --output=html'
-                 f' --output-path=/out/{slug} --locale=fr --quiet'], ETAT / f"{slug}.log")
-    rapport = rapports / f"{slug}.report.json"
-    if not ok or not rapport.exists():
+                                                            "target_url": url_rapport})
+    passages = []
+    for numero in range(PASSAGES):
+        sortie = f"{slug}-{numero}"
+        ok = lancer(["docker", "run", "--rm", "--network", "host", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+                     "-v", f"{cache}:/tmp/.npm", "-v", f"{rapports}:/out", AUDIT_IMAGE, "sh", "-c",
+                     'CHROME_PATH=$(ls -d /ms-playwright/chromium-*/chrome-linux*/chrome) npx -y ' + LIGHTHOUSE +
+                     f' http://127.0.0.1:{interne}/ --chrome-flags="--headless=new --no-sandbox --ignore-certificate-errors" --output=json --output=html'
+                     f' --output-path=/out/{sortie} --locale=fr --quiet'], ETAT / f"{slug}.log")
+        brut = rapports / f"{sortie}.report.json"
+        if ok and brut.exists():
+            passages.append((json.loads(brut.read_text())["categories"]["performance"]["score"] or 0, sortie))
+    if not passages:
         e["audit"] = "échec de Lighthouse"
         forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "error", "context": "audit", "description": e["audit"],
                                                                 "target_url": lien(slug)})
         return
+    retenu = sorted(passages)[len(passages) // 2][1]
+    for extension in ("json", "html"):
+        (rapports / f"{retenu}.report.{extension}").replace(rapports / f"{slug}.report.{extension}")
+    for _, sortie in passages:
+        for extension in ("json", "html"):
+            (rapports / f"{sortie}.report.{extension}").unlink(missing_ok=True)
+    rapport = rapports / f"{slug}.report.json"
     scores = {c: round((v["score"] or 0) * 100) for c, v in json.loads(rapport.read_text())["categories"].items()}
     historique(slug, sha, rapport)
     rapport.unlink()
     e["audit"] = " · ".join(f"{NOMS.get(c, c)} {s}" for c, s in scores.items())
     reussi = all(scores.get(c, 0) >= s for c, s in SEUILS.items())
     forgejo("POST", f"repos/{slug}/{slug}/statuses/{sha}", {"state": "success" if reussi else "failure", "context": "audit",
-                                                            "description": e["audit"], "target_url": lien})
-    noter(slug, f"audit : {e['audit']}")
+                                                            "description": e["audit"], "target_url": url_rapport})
+    noter(slug, f"audit : {e['audit']} (passage médian sur {len(passages)})")
 
 
 def historique(slug, sha, rapport):
