@@ -66,6 +66,8 @@ ETATS = ETAT.parent / "preprods.json"
 CLONES = Path(MAISON) / ".cache/agence/preprods"
 PREMIER_PORT = 7101
 CADDY = "preprod-caddy-1"
+# Racine de l'autorité interne de l'aiguilleur (dépôt installation) : le build d'un site la reconnaît pour lire son API en https
+RACINE = DONNEES.parent / "aiguilleur" / "racine.crt"
 # Audit Lighthouse de chaque préprod mise en ligne, seuils des modèles (.lighthouserc.json) : performance ≥ 90, accessibilité et SEO = 100
 AUDIT_IMAGE = "mcr.microsoft.com/playwright:v1.64.0-noble"
 LIGHTHOUSE = "lighthouse@13.5.0"
@@ -101,6 +103,26 @@ def tete(slug, depot=None):
 
 def lien(slug):
     return adresse(f"{slug}.preprod")
+
+
+def avec_racine(dockerfile, slug):
+    """Arguments de docker build qui font reconnaître RACINE à chaque étape (NODE_EXTRA_CA_CERTS) : le build d'un site lit son API
+    par son adresse https. Copie du Dockerfile et certificat écrits hors du dépôt du client, dans ETAT."""
+    contexte = ETAT / "racine"
+    contexte.mkdir(parents=True, exist_ok=True)
+    (contexte / "racine.crt").write_bytes(RACINE.read_bytes())
+    ajout = ("COPY --from=preprod-racine racine.crt /usr/local/share/preprod-racine.crt\n"
+             "ENV NODE_EXTRA_CA_CERTS=/usr/local/share/preprod-racine.crt\n")
+    lignes = Path(dockerfile).read_text().splitlines(keepends=True)
+    copie = ETAT / f"{slug}.Dockerfile"
+    copie.write_text("".join(l + (ajout if re.match(r"FROM\s", l, re.I) else "") for l in lignes))
+    return ["-f", str(copie), "--build-context", f"preprod-racine={contexte}"]
+
+
+def lien_https(slug):
+    """Adresse https de la préprod (certificats de l'autorité interne de l'aiguilleur, RACINE) : celle des API et de leurs médias,
+    pour qu'un site ouvert en https ne charge rien en http (contenu mixte bloqué, contrôle is-on-https de Lighthouse)."""
+    return lien(slug).replace("http://", "https://", 1)
 
 
 def statut(slug, sha, etat, description, depot=None):
@@ -454,8 +476,9 @@ def deployer_api(slug, nom, etats):
     surcharge.write_text(
         f"services:\n  php:\n    image: preprod-{cle}:latest\n    build:\n      target: prod\n    restart: unless-stopped\n"
         f'    user: !reset null\n    volumes: !override ["{medias}:/app/var/media"]\n    ports: !override ["127.0.0.1:{interne}:8080"]\n'
-        f'    environment:\n      DATABASE_URL: "{base}"\n      APP_SECRET: {e["secret"]}\n      MEDIA_BASE_URL: {lien(cle)}\n'
-        f"      CORS_ALLOW_ORIGIN: '^{re.escape(lien(slug))}$'\n      DEFAULT_URI: {lien(cle)}\n"
+        f'    environment:\n      DATABASE_URL: "{base}"\n      APP_SECRET: {e["secret"]}\n      MEDIA_BASE_URL: {lien_https(cle)}\n'
+        # Site ouvert en http ou en https : les deux origines sont admises
+        f"      CORS_ALLOW_ORIGIN: '^{re.escape(lien(slug)).replace('http:', 'https?:', 1)}$'\n      DEFAULT_URI: {lien_https(cle)}\n"
         f"      MAILER_DSN: smtp://mailpit-app-1:1025\n      MAILER_FROM: no-reply@{slug}.preprod.{DOMAINE}\n"
         "    networks: [default, mailpit]\n"
         f"  database:\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: {e['base']}\n"
@@ -542,7 +565,7 @@ def deployer(slug, nom, etats, api=False):
         # API réveillée pour la construction (pages statiques) et l'audit (rendu serveur) ; elle se rendort après l'inactivité
         lancer(["curl", "-s", "-o", "/dev/null", "-m", "300", f"http://127.0.0.1:{etats[f'{slug}-api']['port']}/"])
     ok = cloner(clone, f"{slug}/{slug}", sha, journal)
-    env = {**os.environ, **variables(nom, slug, interne, e["secret"]), **({"API_URL": lien(f"{slug}-api")} if api else {})}
+    env = {**os.environ, **variables(nom, slug, interne, e["secret"]), **({"API_URL": lien_https(f"{slug}-api")} if api else {})}
     projet = ["docker", "compose", "-p", f"preprod-{slug}", "-f", "compose.yaml"]
     if ok:
         config = json.loads(subprocess.run([*projet, "config", "--format", "json"], capture_output=True, text=True, env=env,
@@ -582,7 +605,8 @@ def deployer(slug, nom, etats, api=False):
             # demande pour cela un droit (network.host) qu'il ne sait pas accorder ; docker build, si.
             b = config[service].get("build", {})
             ok = lancer(["docker", "build", "--network", "host", *(["--target", b["target"]] if b.get("target") else []),
-                         "-f", b.get("dockerfile", "Dockerfile"), "--label", f"com.docker.compose.project=preprod-{slug}",
+                         *avec_racine(clone / b.get("context", ".") / b.get("dockerfile", "Dockerfile"), slug),
+                         "--label", f"com.docker.compose.project=preprod-{slug}",
                          *[a for k, v in (b.get("args") or {}).items() for a in ("--build-arg", f"{k}={v}")],
                          "-t", f"preprod-{slug}:latest", b.get("context", ".")], journal, env, clone)
             construction = ["--no-build"]
