@@ -25,7 +25,8 @@ Mots de passe des clients : ~/services/preprod/comptes (rangés dans KeePassXC p
 Matomo (environnement « preprod »). L'état de chaque déploiement est posé sur le commit dans Forgejo (contexte « préprod »).
 API et admin : un client qui a aussi un dépôt <slug>/api (modèle boilerplate-api-platform) a une préprod <slug>-api,
 http://<slug>-api.preprod.<DOMAINE> (admin sur /admin, compte dans ~/services/preprod/comptes), déployée à chaque push
-sur sa branche principale ; son site reçoit son adresse (API_URL).
+sur sa branche principale ; son site reçoit son adresse (API_URL). Ses mails (MAILER_DSN, MAILER_FROM no-reply@<slug>.preprod…)
+vont au Mailpit de l'agence.
 Journal de construction : ~/.local/state/agence/preprods/<slug>.log ; états : preprods.json, à côté.
 """
 import base64
@@ -444,15 +445,22 @@ def deployer_api(slug, nom, etats):
     ok = cloner(clone, f"{slug}/api", sha, journal)
     base = f"postgresql://app:{e['base']}@preprod-{cle}-database-1:5432/app?serverVersion=18&charset=utf8"
     medias = medias_api(cle)
-    # Image de production à la place de celle de développement (code monté, compte de l'hôte) ; base sur le réseau des préprods
+    # Image de production à la place de celle de développement (code monté, compte de l'hôte) ; base sur le réseau des préprods.
+    # Mails (Symfony Mailer, MAILER_DSN et MAILER_FROM, sans effet sur une API qui n'en envoie pas) vers le Mailpit de l'agence,
+    # sur son réseau Docker ; le Mailpit du compose.yaml du dépôt, s'il en a un, démarre sans port publié (8026 serait déjà pris).
+    mailpit_depot = ok and "mailpit" in subprocess.run(["docker", "compose", "-f", "compose.yaml", "config", "--services"], cwd=clone,
+                                                       capture_output=True, text=True).stdout.split()
     surcharge = ETAT / f"{cle}.compose.yaml"
     surcharge.write_text(
         f"services:\n  php:\n    image: preprod-{cle}:latest\n    build:\n      target: prod\n    restart: unless-stopped\n"
         f'    user: !reset null\n    volumes: !override ["{medias}:/app/var/media"]\n    ports: !override ["127.0.0.1:{interne}:8080"]\n'
         f'    environment:\n      DATABASE_URL: "{base}"\n      APP_SECRET: {e["secret"]}\n      MEDIA_BASE_URL: {lien(cle)}\n'
         f"      CORS_ALLOW_ORIGIN: '^{re.escape(lien(slug))}$'\n      DEFAULT_URI: {lien(cle)}\n"
+        f"      MAILER_DSN: smtp://mailpit-app-1:1025\n      MAILER_FROM: no-reply@{slug}.preprod.{DOMAINE}\n"
+        "    networks: [default, mailpit]\n"
         f"  database:\n    restart: unless-stopped\n    environment:\n      POSTGRES_PASSWORD: {e['base']}\n"
-        "networks:\n  default:\n    name: preprod\n    external: true\n")
+        + ("  mailpit:\n    ports: !reset []\n" if mailpit_depot else "")
+        + "networks:\n  default:\n    name: preprod\n    external: true\n  mailpit:\n    name: mailpit_default\n    external: true\n")
     projet = ["docker", "compose", "-p", f"preprod-{cle}", "-f", "compose.yaml", "-f", str(surcharge)]
     console = [*projet, "exec", "-T", "php", "php", "bin/console"]
     suspendre(cle)
