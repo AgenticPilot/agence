@@ -1,6 +1,6 @@
 """TID e-shop : plateforme B2B de commande en ligne pour les professionnels du bâtiment (fictif)."""
 from composants import (GRIS, bouton, champ, contenu, entete, fil, grille, img, marge, mobile, pagination, pied,
-                        points_carrousel, titre_section)
+                        points_carrousel, tablette, titre_section)
 from bibli import taille
 from maquette import Ecran
 
@@ -308,7 +308,7 @@ def catalogue(e):
         e.y += 64
         e.texte("128 produits", m, e.y, contenu(e), 15, 600, GRIS["doux"])
         e.y += 32
-        grille(e, 4, 1, carte_raccord, H_RACCORD, ecart=16)
+        grille(e, 4, 1, carte_raccord, H_RACCORD, ecart=16, colonnes_tablette=2)
     else:
         bascule_vue(e, m + contenu(e) - 96, e.y + 4)
         e.y += 72
@@ -346,7 +346,7 @@ def fiche(e):
     recherche(e)
     fil(e, *(("Catalogue", "Électroportatif") if mobile(e) else ("Accueil", "Catalogue", "Électroportatif", "Perceuse-visseuse 18 V")))
     m = marge(e)
-    lg = contenu(e) if mobile(e) else 640
+    lg = (contenu(e) - 24) // 2 if tablette(e) else contenu(e) if mobile(e) else 640
     hg = 300 if mobile(e) else 560
     e.image("Photo principale", m, e.y, lg, hg, img("mid", "perceuse"), rayon=12)
     hv = 64 if mobile(e) else 100
@@ -355,9 +355,9 @@ def fiche(e):
         e.image(f"Vignette {k + 1}", m + k * (lv + 12), e.y + hg + 12, lv, hv, img("mid", v), rayon=8)
         if k == 0:
             e.rect("Vignette active", m, e.y + hg + 12, lv, hv, "#FFFFFF", rayon=8, bordure=VERT, opacite=0)
-    x = m if mobile(e) else m + 680
-    l = contenu(e) if mobile(e) else contenu(e) - 680
-    y = e.y + hg + hv + 36 if mobile(e) else e.y
+    x = m + lg + 24 if tablette(e) else m if mobile(e) else m + 680
+    l = contenu(e) - (x - m)
+    y = e.y + hg + hv + 36 if mobile(e) and not tablette(e) else e.y
     y += e.texte("Réf. TID-EL-18204 · Électroportatif", x, y, l, 14, 600, GRIS["doux"]) + 8
     y += e.texte("Perceuse-visseuse 18 V, 2 batteries 4 Ah et chargeur", x, y, l, 26 if mobile(e) else 30, 800, GRIS["texte"]) + 8
     y += e.texte("Mandrin autoserrant 13 mm, deux vitesses, livrée en coffret.", x, y, l, 16, 400, GRIS["doux"]) + 24
@@ -493,7 +493,7 @@ def panier(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

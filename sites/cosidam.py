@@ -296,7 +296,7 @@ def fiche_offre(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

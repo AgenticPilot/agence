@@ -108,12 +108,12 @@ def accueil(e):
                 ("boites-lettres", "Conseil · 4 min", "Bien emballer un objet fragile en cinq étapes"),
                 ("boite-murale", "Service · 2 octobre", "Le dépôt en boîte à colis arrive dans 400 communes")]
 
-    def carte_article(e, x, y, l, i):
+    def carte_article(e, x, y, l, i, h_img=200):
         image, meta, titre = articles[i]
-        e.image(f"Visuel {titre}", x, y, l, 200, img("phl", image), rayon=10)
-        h = e.texte(meta, x, y + 216, l, 14, 600, BLEU)
-        e.texte(titre, x, y + 226 + h, l, 20, 700, GRIS["texte"])
-    grille(e, 3, 3, carte_article, 300)
+        e.image(f"Visuel {titre}", x, y, l, h_img, img("phl", image), rayon=10)
+        h = e.texte(meta, x, y + h_img + 16, l, 14, 600, BLEU)
+        e.texte(titre, x, y + h_img + 26 + h, l, 20, 700, GRIS["texte"])
+    grille(e, 3, 3, carte_article, 300, une=200)
     newsletter(e, T, "Les bons plans PHL fast", "Codes promo et nouveautés, une fois par mois.")
     pied(e, T, PIED)
 
@@ -407,7 +407,7 @@ def suivi(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

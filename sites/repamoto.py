@@ -152,7 +152,7 @@ def listing(e):
         e.y += 64
         e.texte("245 motos", m, e.y, contenu(e), 16, 600, GRIS["texte"])
         e.y += 36
-        grille(e, 4, 1, carte_moto, 360, ecart=16)
+        grille(e, 4, 1, carte_moto, 360, ecart=16, colonnes_tablette=2)
     else:
         lf = 280
         hf = facettes(e, m, e.y, lf, groupes, ORANGE, {"Toutes (245)", "Toutes", "Occasion garantie", "Tous les prix"})
@@ -170,7 +170,7 @@ def listing(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

@@ -1,5 +1,5 @@
 """Radio Tuira : radio d'information et de dialogue, en français et en langue locale (fictif)."""
-from composants import GRIS, bouton, contenu, fil, img, marge, mobile, pagination, pied, titre_section
+from composants import GRIS, bouton, colonnes, contenu, fil, img, marge, mobile, pagination, pied, tablette, titre_section
 from maquette import Ecran
 
 NOM = "Radio Tuira"
@@ -120,7 +120,7 @@ def accueil(e):
     # On en parle
     e.y += 64
     en_tete_section(e, "On en parle", "Toutes les émissions")
-    cols = 1 if mobile(e) else 3
+    cols = colonnes(e, 3, tablette_=3)
     lc = (contenu(e) - (cols - 1) * 24) // cols
     hmax = 0
     for i, (etiquette, titre, date, image, couleur) in enumerate(DEBAT):
@@ -128,13 +128,14 @@ def accueil(e):
         y = e.y + (i // cols) * (hmax + 24 if mobile(e) else 0)
         e.image(f"Visuel {etiquette}", x, y, lc, 220, img("radio-tuira", image), rayon=6)
         e.rect(f"Bandeau {etiquette}", x, y + 150, lc, 70, couleur, rayon=6, opacite=0.85)
-        e.texte(etiquette, x + 20, y + 174, lc - 90, 18, 700, "#FFFFFF")
+        he = e.texte(etiquette, x + 20, y + 174, lc - 90, 18, 700, "#FFFFFF")
+        e.elements[-1]["y"] = y + 150 + (70 - he) // 2
         bouton_lecture(e, x + lc - 56, y + 165)
         yy = y + 236
         yy += e.texte(titre, x, yy, lc, 17, 700, GRIS["texte"]) + 6
         yy += e.texte(date, x, yy, lc, 13, 400, GRIS["doux"])
         hmax = max(hmax, yy - y)
-    e.y += hmax if not mobile(e) else 3 * (hmax + 24) - 24
+    e.y += hmax if cols == 3 else 3 * (hmax + 24) - 24
     # Vidéo
     e.y += 72
     if mobile(e):
@@ -159,7 +160,7 @@ def accueil(e):
     y0 = e.y
     e.y += 56
     en_tete_section(e, "Magazines", "Tous les magazines", "#FFFFFF", "#FFFFFF")
-    l_carte = round(contenu(e) * 0.8) if mobile(e) else (contenu(e) - 4 * 20) // 4
+    l_carte = (contenu(e) - 20) // 2 if tablette(e) else round(contenu(e) * 0.8) if mobile(e) else (contenu(e) - 4 * 20) // 4
     rangee(e, MAGAZINES, l_carte, 180 if mobile(e) else 170, sombre=True)
     e.y += 56
     e.elements.insert(debut, {"t": "rect", "nom": "Fond magazines", "x": 0, "y": y0, "l": e.largeur, "h": e.y - y0, "c": NUIT, "r": 0,
@@ -167,7 +168,7 @@ def accueil(e):
     # Mini-magazines
     e.y += 56
     en_tete_section(e, "Mini-magazines", "Tous les mini-magazines")
-    l_carte = round(contenu(e) * 0.6) if mobile(e) else (contenu(e) - 5 * 20) // 6
+    l_carte = (contenu(e) - 2 * 20) // 3 if tablette(e) else round(contenu(e) * 0.6) if mobile(e) else (contenu(e) - 5 * 20) // 6
     rangee(e, MINIS, l_carte, 130 if mobile(e) else 110)
     pied(e, T, PIED)
 
@@ -186,7 +187,7 @@ def actualites(e):
     e.rect("Trait onglets", m, e.y, contenu(e), 1, GRIS["trait"])
     e.y += 32
     articles = [UNE] + BREVES + [(r, t, d, i) for r, t, d, i in MAGAZINES[:3]] + [MINIS[0], MINIS[1]]
-    cols = 1 if mobile(e) else 3
+    cols = colonnes(e, 3)
     lc = (contenu(e) - (cols - 1) * 24) // cols
     h_rangee = 0
     y = e.y
@@ -280,7 +281,7 @@ def episode(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

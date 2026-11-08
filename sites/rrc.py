@@ -1,6 +1,6 @@
 """RRC : réseau de concessions automobiles multimarques (fictif)."""
 from composants import (GRIS, barre_tri, bouton, champ, entete, facettes, fil, grille, hero, img, marge, mobile, pagination, pied,
-                        points_carrousel, puces_filtres, titre_section, contenu)
+                        points_carrousel, puces_filtres, tablette, titre_section, contenu)
 from maquette import Ecran
 
 NOM = "RRC"
@@ -69,7 +69,7 @@ def accueil(e):
         e.rect("Pastille pictogramme", x + 16, y + 16, 40, 40, T["accent"], rayon=20)
         e.icone(pictos[i], x + 26, y + 26, 20, T["primaire"])
         e.texte(raccourcis[i], x + 16, y + 70, l - 32, 16, 700, GRIS["texte"])
-    grille(e, 6, 6, raccourci, 112, colonnes_mobile=2, ecart=16)
+    grille(e, 6, 6, raccourci, 112, colonnes_mobile=2, ecart=16, colonnes_tablette=3)
     # Stock
     titre_section(e, "Nos véhicules du moment", "Tout le stock")
     grille(e, 4, 4, carte_vehicule, 400, defilement=True)
@@ -115,11 +115,11 @@ def accueil(e):
     articles = [("route", "Bien préparer un long trajet en voiture électrique"), ("interieur", "Leasing ou achat : comment choisir"),
                 ("entretien", "Les 5 points à vérifier avant l'hiver")]
 
-    def carte_article(e, x, y, l, i):
-        e.image(f"Visuel {articles[i][1]}", x, y, l, 200, img("rrc", articles[i][0]), rayon=10)
-        e.texte("Conseil · 4 min", x, y + 216, l, 14, 600, GRIS["doux"])
-        e.texte(articles[i][1], x, y + 244, l, 20, 700, GRIS["texte"])
-    grille(e, 3, 3, carte_article, 300)
+    def carte_article(e, x, y, l, i, h_img=200):
+        e.image(f"Visuel {articles[i][1]}", x, y, l, h_img, img("rrc", articles[i][0]), rayon=10)
+        e.texte("Conseil · 4 min", x, y + h_img + 16, l, 14, 600, GRIS["doux"])
+        e.texte(articles[i][1], x, y + h_img + 44, l, 20, 700, GRIS["texte"])
+    grille(e, 3, 3, carte_article, 300, une=200)
     pied(e, T, PIED)
 
 
@@ -139,7 +139,7 @@ def listing(e):
         e.y += 64
         e.texte("1 031 véhicules", m, e.y, contenu(e), 16, 600, GRIS["texte"])
         e.y += 36
-        grille(e, 4, 1, carte_vehicule, 400, ecart=16)
+        grille(e, 4, 1, carte_vehicule, 400, ecart=16, colonnes_tablette=2)
     else:
         largeur_filtres = 280
         facettes(e, m, e.y, largeur_filtres, groupes, T["primaire"], {"Kestrel (412)", "Électrique"})
@@ -161,15 +161,15 @@ def fiche(e):
     entete(e, T, LIENS)
     fil(e, "Accueil", "Occasion", "Kestrel", "Kestrel Trail 4x4")
     m = marge(e)
-    l_galerie = contenu(e) if mobile(e) else 760
+    l_galerie = (contenu(e) - 24) // 2 if tablette(e) else contenu(e) if mobile(e) else 760
     e.image("Photo principale", m, e.y, l_galerie, 300 if mobile(e) else 500, img("rrc", "vehicule-4"), rayon=12)
     y_vignettes = e.y + (300 if mobile(e) else 500) + 12
     for k, v in enumerate(["vehicule-4", "interieur", "route", "coucher"]):
         lv = (l_galerie - 36) // 4
         e.image(f"Vignette {k + 1}", m + k * (lv + 12), y_vignettes, lv, 90 if not mobile(e) else 60, img("rrc", v), rayon=8)
-    x = m if mobile(e) else m + 800
-    l = contenu(e) if mobile(e) else contenu(e) - 800
-    y = y_vignettes + 100 if mobile(e) else e.y
+    x = m + l_galerie + 24 if tablette(e) else m if mobile(e) else m + 800
+    l = contenu(e) - (x - m)
+    y = y_vignettes + 100 if mobile(e) and not tablette(e) else e.y
     e.rect("Encart prix", x, y, l, 470, "#FFFFFF", rayon=12, bordure=GRIS["trait"])
     e.texte("Occasion · Garantie 12 mois", x + 24, y + 24, l - 48, 14, 700, GRIS["doux"])
     e.texte("Kestrel Trail 4x4", x + 24, y + 52, l - 48, 30, 800, GRIS["texte"])
@@ -294,7 +294,7 @@ def vitrine(e):
 
 def pages():
     def ecrans(f, mobile_aussi=True):
-        liste = [Ecran("Desktop", 1440)] + ([Ecran("Mobile", 390)] if mobile_aussi else [])
+        liste = [Ecran("Desktop", 1440)] + ([Ecran("Tablette", 768), Ecran("Mobile", 390)] if mobile_aussi else [])
         for e in liste:
             f(e)
         return liste

@@ -1,5 +1,6 @@
 """Wering Foundation : fondation d'entreprise engagée contre les violences faites aux femmes (fictif)."""
-from composants import GRIS, bouton, contenu, fil, grille, img, marge, mobile, pagination, pied, points_carrousel, titre_section
+from composants import (GRIS, bouton, colonnes, contenu, fil, grille, img, largeurs_une, marge, mobile, pagination, pied, points_carrousel,
+                        tablette, titre_section)
 from maquette import Ecran
 
 NOM = "Wering"
@@ -120,14 +121,15 @@ def accueil(e):
     e.elements.insert(debut, {"t": "rect", "nom": "Fond programmes", "x": 0, "y": y0, "l": e.largeur, "h": e.y - y0, "c": ROSE, "r": 0, "b": None, "o": 1})
     # Actualités
     titre_section(e, "LES DERNIÈRES ACTUALITÉS", "Toutes les actualités", y_marge=72)
-    cols = 1 if mobile(e) else 3
-    lc = (contenu(e) - (cols - 1) * 32) // cols
-    hmax = 0
-    for i, art in enumerate(ACTUS[:3]):
-        x = m + (i % cols) * (lc + 32)
-        y = e.y + (i // cols) * (hmax + 32)
-        hmax = max(hmax, carte_actu(e, x, y, lc, art))
-    e.y += hmax if not mobile(e) else 3 * (hmax + 32) - 32
+    if not mobile(e) or tablette(e):
+        hc = max(carte_actu(Ecran("Mesure", 0), 0, 0, largeurs_une(e, 32)[1], art) for art in ACTUS[1:3])
+        grille(e, 3, 3, lambda e, x, y, l, i, h_img=220: carte_actu(e, x, y, l, ACTUS[i], h_img), hc, ecart=32, une=220)
+    else:
+        hmax = 0
+        for i, art in enumerate(ACTUS[:3]):
+            y = e.y + i * (hmax + 32)
+            hmax = max(hmax, carte_actu(e, m, y, contenu(e), art))
+        e.y += 3 * (hmax + 32) - 32
     # Histoires et témoignages : mosaïque façon réseau social
     e.y += 80
     e.y += e.texte("Histoires, témoignages et plus encore.", m, e.y, contenu(e), 22 if mobile(e) else 28, 700, NUIT, "center") + 12
@@ -136,9 +138,9 @@ def accueil(e):
 
     def histoire(e, x, y, l, i):
         e.image(f"Histoire {i + 1}", x, y, l, l, img("wering", f"histoire-{i + 1}"), rayon=4)
-    cols = 2 if mobile(e) else 4
+    cols = colonnes(e, 4, 2, 4)
     lc = (contenu(e) - (cols - 1) * 16) // cols
-    grille(e, 4, 4, histoire, lc, colonnes_mobile=2, ecart=16)
+    grille(e, 4, 4, histoire, lc, colonnes_mobile=2, ecart=16, colonnes_tablette=4)
     # Bandeau d'impact
     e.y += 80
     h = 520 if mobile(e) else 420
@@ -171,7 +173,7 @@ def newsroom(e):
     e.rect("Trait onglets", m, e.y, contenu(e), 1, GRIS["trait"])
     e.y += 40
     articles = ACTUS + ACTUS[:2]
-    cols = 1 if mobile(e) else 3
+    cols = colonnes(e, 3)
     lc = (contenu(e) - (cols - 1) * 32) // cols
     y, h_rangee = e.y, 0
     for i, art in enumerate(articles):
@@ -210,7 +212,7 @@ def programmes(e):
         e.rect(f"Chiffre {lib}", x, y, l, 140, ROSE, rayon=4)
         e.texte(val, x + 24, y + 28, l - 48, 34, 800, BAIE)
         e.texte(lib, x + 24, y + 82, l - 48, 15, 600, NUIT)
-    grille(e, 4, 4, chiffre, 140, colonnes_mobile=2, ecart=16)
+    grille(e, 4, 4, chiffre, 140, colonnes_mobile=2, ecart=16, colonnes_tablette=4)
     # Partenaires par pays
     titre_section(e, "SOUTENIR LES SURVIVANTES, PAYS PAR PAYS", y_marge=72)
 
@@ -241,7 +243,7 @@ def programmes(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

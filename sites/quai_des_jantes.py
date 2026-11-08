@@ -1,6 +1,6 @@
 """Quai des Jantes : vente en ligne de jantes alu, jantes tôle et pneus, montage en centres partenaires (fictif)."""
 from composants import (GRIS, barre_tri, bouton, champ, contenu, entete, facettes, fil, grille, hero, img, marge, mobile, pagination, pied,
-                        puces_filtres, titre_section)
+                        puces_filtres, tablette, titre_section)
 from chartes import luminance
 from maquette import Ecran
 
@@ -146,7 +146,7 @@ def listing(e):
         e.y += 64
         e.texte("96 jantes", m, e.y, contenu(e), 16, 600, GRIS["texte"])
         e.y += 36
-        grille(e, 4, 1, carte_jante, 420, ecart=16)
+        grille(e, 4, 1, carte_jante, 420, ecart=16, colonnes_tablette=2)
     else:
         lf = 280
         hf = facettes(e, m, e.y, lf, groupes, ROUGE, {'17" (96)', "5x112"})
@@ -169,7 +169,9 @@ def fiche(e):
     fil(e, "Accueil", "Jantes alu", "Velox", f"{nom} {taille}")
     couleur = FINITIONS[finition]
     # Galerie
-    if mobile(e):
+    if tablette(e):
+        lg, hg = (contenu(e) - 24) // 2, 300
+    elif mobile(e):
         lg, hg = contenu(e), 300
     else:
         lg, hg = 620, 520
@@ -181,7 +183,9 @@ def fiche(e):
         dessin_jante(e, m + k * (lv + 12) + lv * 0.2, yv + lv * 0.1, round(lv * 0.6), couleur)
     fin_galerie = yv + lv * 0.8
     # Informations d'achat
-    if mobile(e):
+    if tablette(e):
+        x, y, l = m + lg + 24, e.y, contenu(e) - lg - 24
+    elif mobile(e):
         x, y, l = m, fin_galerie + 32, contenu(e)
     else:
         x, y, l = m + lg + 56, e.y, contenu(e) - lg - 56
@@ -248,7 +252,7 @@ def fiche(e):
 
 def pages():
     def ecrans(f):
-        liste = [Ecran("Desktop", 1440), Ecran("Mobile", 390)]
+        liste = [Ecran("Desktop", 1440), Ecran("Tablette", 768), Ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste

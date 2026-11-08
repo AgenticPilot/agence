@@ -1,6 +1,6 @@
 # maquettes-sites
 
-Maquettes Penpot des sites de démonstration (sites fictifs et portfolio), décrites en Python et poussées dans un Penpot local par son API. Chaque site a ses pages en desktop (1440) et en mobile (390), dessinées avec les composants de [boilerplates-ui](https://github.com/kewinMarchand/boilerplates-ui) rangés dans une bibliothèque Penpot partagée.
+Maquettes Penpot des sites de démonstration (sites fictifs et portfolio), décrites en Python et poussées dans un Penpot local par son API. Chaque site a ses pages en desktop (1440), en tablette (768) et en mobile (390) (le portfolio : desktop et mobile), dessinées avec les composants de [boilerplates-ui](https://github.com/kewinMarchand/boilerplates-ui) rangés dans une bibliothèque Penpot partagée.
 
 > **Dépôt privé.** Le portfolio cite de vrais clients et contient des captures de leurs sites. Ne pas rendre ce dépôt public sans leur accord.
 
@@ -9,7 +9,8 @@ Maquettes Penpot des sites de démonstration (sites fictifs et portfolio), décr
 | Chemin | Rôle |
 |---|---|
 | `sites/<site>.py` | Une maquette par site : `NOM` (fichier Penpot), `CHARTE`, `pages()` qui renvoie les pages et leurs écrans. `MINIATURE` (optionnel) choisit l'écran montré en aperçu dans le tableau de bord. |
-| `composants.py` | Blocs communs (en-tête, hero, grilles, facettes, newsletter, pied) qui avancent `e.y`. Couleurs de texte et de trait lues dans la palette de l'écran (`e.couleurs`, claire par défaut). |
+| `composants.py` | Blocs communs (en-tête, hero, grilles, facettes, newsletter, pied) qui avancent `e.y`, aux trois largeurs : en tablette (`tablette(e)`), mise en page mobile des fronts (menu burger, filtres en panneau) avec gouttière de 24, grilles sur deux colonnes (`colonnes(e, …)`), carrousel à deux diapositives. Grille d'articles des fronts (`grille(…, une=…)`) : article à la une sur 8 colonnes et les deux autres empilés sur 4 en desktop, 6/6 en tablette. Couleurs de texte et de trait lues dans la palette de l'écran (`e.couleurs`, claire par défaut). |
+| `charte_graphique.py` | Page « Charte graphique » ajoutée à chaque site (aperçu et Penpot) : palette de sa charte avec le contraste du texte prévu sur chaque couleur, typographie, espacements, rayons, et les composants de la bibliothèque que ses pages instancient. |
 | `maquette.py` | Écran (`Ecran`), rendu HTML d'aperçu, envoi dans Penpot, mesure exacte des textes. |
 | `bibli.py`, `bibliotheque.py` | Composants de boilerplates-ui dessinés pour Penpot, et mise à jour en place de la bibliothèque partagée « Bibliothèque boilerplates-ui » (tokens, une charte par site, composants, icônes). État du dernier passage : `penpot/bibliotheque-etat.json`.
 | `synchroniser.py` | Accepte « Mettre à jour » dans chaque maquette dont un composant de la bibliothèque a changé (ouvre le fichier dans l'interface et clique). | |

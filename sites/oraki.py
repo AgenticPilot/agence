@@ -833,11 +833,11 @@ def effets(a):
 
 def pages():
     def ecrans(f, nom_notes):
-        d, mo = Ecran("Desktop", 1440, NOIR), Ecran("Mobile", 390, NOIR)
-        for e in (d, mo):
+        d, t, mo = Ecran("Desktop", 1440, NOIR), Ecran("Tablette", 768, NOIR), Ecran("Mobile", 390, NOIR)
+        for e in (d, t, mo):
             e.notes = []
             f(e)
-        return [d, annotations(d, nom_notes), mo]
+        return [d, annotations(d, nom_notes), t, mo]
     a = Ecran("Effets clés", 1440, "#F4F4F2")
     effets(a)
     a.rect("Marge basse", 0, a.y, 10, 1, "#F4F4F2")

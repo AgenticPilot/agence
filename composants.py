@@ -16,7 +16,7 @@ def img(site, nom):
 
 
 def marge(e):
-    return 120 if e.largeur >= 1024 else 16
+    return 120 if e.largeur >= 1024 else 24 if tablette(e) else 16
 
 
 def contenu(e):
@@ -25,6 +25,20 @@ def contenu(e):
 
 def mobile(e):
     return e.largeur < 1024
+
+
+def tablette(e):
+    """768 : mise en page mobile (menu burger, filtres en panneau) avec des grilles sur deux colonnes."""
+    return 640 <= e.largeur < 1024
+
+
+def colonnes(e, desktop, mobile_=1, tablette_=None):
+    """Colonnes d'une grille selon la largeur ; en tablette deux au plus par défaut (grille auto-fill des fronts, cartes de 240 px au moins)."""
+    if not mobile(e):
+        return desktop
+    if tablette(e):
+        return tablette_ or max(mobile_, min(desktop, 2))
+    return mobile_
 
 
 def bouton(e, txt, x, y, fond, couleur="#FFFFFF", l=None, contour=False, petit=False, icone=None):
@@ -57,7 +71,8 @@ def entete(e, T, liens, actions=("Compte", "Panier")):
     m = marge(e)
     if T.get("bandeau"):
         e.rect("Bandeau info", 0, e.y, e.largeur, 36, T["primaire"])
-        e.texte(T["bandeau"].split(" · ")[0] if mobile(e) else T["bandeau"], m, e.y + 9, contenu(e), 14, 400, "#FFFFFF", "center" if mobile(e) else "left")
+        court = mobile(e) and not tablette(e)
+        e.texte(T["bandeau"].split(" · ")[0] if court else T["bandeau"], m, e.y + 9, contenu(e), 14, 400, "#FFFFFF", "center" if court else "left")
         e.y += 36
     h = 64 if mobile(e) else 80
     e.rect("En-tête", 0, e.y, e.largeur, h, "#FFFFFF", bordure=GRIS["trait"])
@@ -79,24 +94,24 @@ def entete(e, T, liens, actions=("Compte", "Panier")):
 
 
 def fil(e, *items):
-    """Copie du composant Fil d'Ariane (en mobile, seulement les deux derniers niveaux)."""
+    """Copie du composant Fil d'Ariane (en mobile sous 640, seulement les deux derniers niveaux)."""
     e.y += 8
-    e.y += e.instance("Fil d'Ariane/Fil d'Ariane", marge(e), e.y, etapes=items[-2:] if mobile(e) else items)[1] + 8
+    e.y += e.instance("Fil d'Ariane/Fil d'Ariane", marge(e), e.y, etapes=items[-2:] if mobile(e) and not tablette(e) else items)[1] + 8
 
 
 def hero(e, T, image, titre, sous, cta, cta2=None, h=None, reserve=0):
     """Texte et boutons centrés verticalement dans la hauteur du visuel, moins `reserve` (bloc qui chevauche le bas)."""
-    h = h or (460 if mobile(e) else 560)
+    h = h or (520 if tablette(e) else 460 if mobile(e) else 560)
     m = marge(e)
     e.image("Visuel hero", 0, e.y, e.largeur, h, image)
     e.rect("Voile hero", 0, e.y, e.largeur, h, T.get("voile", "#000000"), opacite=0.5)
     debut = len(e.elements)
-    l = contenu(e) if mobile(e) else 640
+    l = 640 if tablette(e) or not mobile(e) else contenu(e)
     y = e.y
-    y += e.texte(titre, m, y, l, 34 if mobile(e) else 52, 800, "#FFFFFF", interligne=1.1) + 16
+    y += e.texte(titre, m, y, l, 44 if tablette(e) else 34 if mobile(e) else 52, 800, "#FFFFFF", interligne=1.1) + 16
     y += e.texte(sous, m, y, l, 17 if mobile(e) else 20, 400, "#FFFFFF") + 32
     x = m + bouton(e, cta, m, y, T["accent"], T.get("sur_accent", "#111111")) + 12
-    if cta2 and not mobile(e):
+    if cta2 and (tablette(e) or not mobile(e)):
         bouton(e, cta2, x, y, "#FFFFFF", T["primaire"])
     decalage = (h - reserve - (y + 44 - e.y)) // 2
     for el in e.elements[debut:]:
@@ -106,22 +121,46 @@ def hero(e, T, image, titre, sous, cta, cta2=None, h=None, reserve=0):
 
 def titre_section(e, titre, lien=None, y_marge=56):
     e.y += y_marge
-    e.texte(titre, marge(e), e.y, contenu(e) - (0 if mobile(e) else 200), 24 if mobile(e) else 32, 800, c(e)["texte"])
-    if lien and not mobile(e):
+    avec_lien = lien and (tablette(e) or not mobile(e))
+    e.texte(titre, marge(e), e.y, contenu(e) - (200 if avec_lien else 0), 24 if mobile(e) else 32, 800, c(e)["texte"])
+    if avec_lien:
         e.texte(lien + "  →", e.largeur - marge(e) - 240, e.y + 10, 240, 16, 700, c(e)["texte"], "right")
     e.y += 56 if mobile(e) else 64
 
 
-def grille(e, n, colonnes_desktop, carte, h, colonnes_mobile=1, ecart=24, defilement=False):
-    """Pose n cartes en grille. defilement=True en mobile : une rangée qui déborde (carrousel)."""
+def largeurs_une(e, ecart=24):
+    """Largeurs de la carte à la une et des deux cartes empilées : 8 et 4 colonnes sur 12 en desktop, 6 et 6 en tablette."""
+    if tablette(e):
+        l = (contenu(e) - ecart) // 2
+        return l, l
+    col = (contenu(e) - 11 * ecart) / 12
+    return round(8 * col + 7 * ecart), round(4 * col + 3 * ecart)
+
+
+def grille(e, n, colonnes_desktop, carte, h, colonnes_mobile=1, ecart=24, defilement=False, colonnes_tablette=None, une=None):
+    """Pose n cartes en grille. defilement=True en mobile : une rangée qui déborde (carrousel, deux diapositives en tablette).
+    une : hauteur du visuel des cartes d'articles ; hors mobile, la première à gauche, visuel allongé (carte(..., h_img=…)) pour égaler
+    les deux suivantes empilées à droite (grille d'articles des fronts : 8/4 en desktop, 6/6 en tablette), les autres en grille dessous."""
     m = marge(e)
     if mobile(e) and defilement:
-        l = round(contenu(e) * 0.8)
+        l = (contenu(e) - 12) // 2 if tablette(e) else round(contenu(e) * 0.8)
         for i in range(n):
             carte(e, m + i * (l + 12), e.y, l, i)
         e.y += h
         return
-    cols = colonnes_mobile if mobile(e) else colonnes_desktop
+    if une and (tablette(e) or not mobile(e)):
+        l, ld = largeurs_une(e, ecart)
+        carte(e, m, e.y, l, 0, h_img=une + h + ecart)
+        for i in (1, 2):
+            carte(e, m + l + ecart, e.y + (i - 1) * (h + ecart), ld, i)
+        e.y += 2 * h + ecart
+        if n > 3:
+            e.y += ecart
+            grille(e, n - 3, colonnes_desktop, lambda e, x, y, l, i: carte(e, x, y, l, i + 3), h, colonnes_mobile, ecart,
+                   colonnes_tablette=colonnes_tablette)
+        return
+    impair_de_trois = n % 2 and n % 3 == 0 and colonnes_desktop >= 3
+    cols = colonnes(e, colonnes_desktop, colonnes_mobile, colonnes_tablette or (3 if impair_de_trois else None))
     l = (contenu(e) - (cols - 1) * ecart) // cols
     for i in range(n):
         carte(e, m + (i % cols) * (l + ecart), e.y + (i // cols) * (h + ecart), l, i)
@@ -170,7 +209,7 @@ def barre_tri(e, x, y, l, total, couleur=None):
     """Total, liste déroulante de tri (copie du composant Champ) et bascule grille / liste (copies de Bouton icône)."""
     _, h = e.instance("Champ/Liste déroulante", x + l - 240, y, nom="Tri", libelle="Trier par", valeur="Pertinence", l=240, liste=True)
     e.texte(total, x, y + h - 32, 400, 16, 600, c(e)["texte"])
-    if not mobile(e):
+    if tablette(e) or not mobile(e):
         e.instance("Bouton icône/Primaire", x + l - 352, y + h - 44, nom="Vue grille", nom_icone="layout-grid")
         e.instance("Bouton icône/Contour", x + l - 300, y + h - 44, nom="Vue liste", nom_icone="rows-3")
     return h + 24
@@ -191,10 +230,14 @@ def newsletter(e, T, titre, texte):
     l = contenu(e) if mobile(e) else 560
     hauteur_textes = 40 + e.texte(titre, m, e.y + 40, l, 28, 800, "#FFFFFF") + 12
     hauteur_textes += e.texte(texte, m, e.y + hauteur_textes, l, 17, 400, "#FFFFFF")
-    h = hauteur_textes + 160 if mobile(e) else 200
+    h = hauteur_textes + (108 if tablette(e) else 160) if mobile(e) else 200
     e.elements.insert(len(e.elements) - 2, {"t": "rect", "nom": "Newsletter", "x": 0, "y": e.y, "l": e.largeur, "h": h, "c": T["primaire"],
                                             "r": 0, "b": None, "o": 1})
-    if mobile(e):
+    if tablette(e):
+        y = e.y + hauteur_textes + 24
+        e.instance("Champ/Texte sans libellé", m, y, nom="Champ e-mail", libelle="Votre adresse e-mail", l=contenu(e) - 156)
+        bouton(e, "S'inscrire", e.largeur - m - 144, y, T["accent"], T.get("sur_accent", "#111111"), 144)
+    elif mobile(e):
         y = e.y + hauteur_textes + 24
         e.instance("Champ/Texte sans libellé", m, y, nom="Champ e-mail", libelle="Votre adresse e-mail", l=contenu(e))
         bouton(e, "S'inscrire", m, y + 56, T["accent"], T.get("sur_accent", "#111111"), contenu(e))
@@ -208,10 +251,16 @@ def newsletter(e, T, titre, texte):
 def pied(e, T, colonnes):
     e.y += 0 if getattr(e, "fin_newsletter", None) == e.y else 80
     m = marge(e)
-    h = 110 + 60 * len(colonnes) + 110 if mobile(e) else 88 + 30 * max(len(liens) for _, liens in colonnes) + 110
+    liens_max = max(len(liens) for _, liens in colonnes)
+    h = 146 + 30 * liens_max + 110 if tablette(e) else 110 + 60 * len(colonnes) + 110 if mobile(e) else 88 + 30 * liens_max + 110
     e.rect("Pied de page", 0, e.y, e.largeur, h, T.get("pied", "#111318"))
     e.texte(T["nom"], m, e.y + 48, 300, 28, 800, "#FFFFFF")
-    if mobile(e):
+    if tablette(e):
+        l = contenu(e) // len(colonnes)
+        for k, (titre, liens) in enumerate(colonnes):
+            e.texte(titre, m + k * l, e.y + 110, l - 24, 16, 700, "#FFFFFF")
+            e.texte("\n".join(liens), m + k * l, e.y + 146, l - 24, 15, 400, "#B8BCC6", interligne=2)
+    elif mobile(e):
         y = e.y + 110
         for titre, _ in colonnes:
             e.texte(titre + "   +", m, y, contenu(e), 17, 700, "#FFFFFF")

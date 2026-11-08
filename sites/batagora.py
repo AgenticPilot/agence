@@ -1,5 +1,5 @@
 """Batagora : média éditorial sur les données publiques et la vie locale (fictif)."""
-from composants import GRIS, bouton, contenu, entete, fil, grille, img, marge, mobile, pagination, pied, titre_section
+from composants import GRIS, bouton, contenu, entete, fil, grille, img, marge, mobile, pagination, pied, tablette, titre_section
 from maquette import Ecran
 
 NOM = "Batagora"
@@ -64,16 +64,17 @@ def etiquette(e, txt, x, y, ton):
     return e.instance(f"Badge/{ton}", x, y, nom=f"Étiquette {txt}", libelle=txt)[0]
 
 
-def carte_article(e, x, y, l, i, liste=ARTICLES):
+def carte_article(e, x, y, l, i, liste=ARTICLES, h_img=210):
     titre, chapo, cat, auteur, date, duree, image = liste[i % len(liste)]
-    e.rect(f"Carte {titre[:30]}", x, y, l, h_carte(e, l), BLANC, rayon=12, bordure="#E4E1F0")
-    e.image(f"Visuel {titre[:30]}", x, y, l, 210, img("batagora", image), rayon=12)
-    e.texte(cat.upper(), x + 20, y + 230, l - 40, 12, 700, VIOLET)
-    yt = y + 254
+    h = h_carte(e, l) + h_img - 210
+    e.rect(f"Carte {titre[:30]}", x, y, l, h, BLANC, rayon=12, bordure="#E4E1F0")
+    e.image(f"Visuel {titre[:30]}", x, y, l, h_img, img("batagora", image), rayon=12)
+    e.texte(cat.upper(), x + 20, y + h_img + 20, l - 40, 12, 700, VIOLET)
+    yt = y + h_img + 44
     yt += e.texte(titre, x + 20, yt, l - 40, 20, 700, ENCRE, interligne=1.25) + 8
     e.texte(chapo, x + 20, yt, l - 40, 15, 400, GRIS["doux"], interligne=1.4)
-    e.rect("Séparateur", x + 20, y + h_carte(e, l) - 56, l - 40, 1, "#E4E1F0")
-    e.texte(f"Par {auteur} · {date} · {duree}", x + 20, y + h_carte(e, l) - 40, l - 40, 13, 400, GRIS["doux"])
+    e.rect("Séparateur", x + 20, y + h - 56, l - 40, 1, "#E4E1F0")
+    e.texte(f"Par {auteur} · {date} · {duree}", x + 20, y + h - 40, l - 40, 13, 400, GRIS["doux"])
 
 
 def lettre(e, titre, texte):
@@ -138,7 +139,7 @@ def accueil(e):
     e.y = y if mobile(e) else max(y, e.y + 480)
     # Derniers articles
     titre_section(e, "Les derniers articles", "Tous les articles")
-    grille(e, 3 if mobile(e) else 6, 3, carte_article, h_carte(e), ecart=16 if mobile(e) else 24)
+    grille(e, 3 if mobile(e) else 6, 3, carte_article, h_carte(e), ecart=16 if mobile(e) else 24, une=210)
     # Créations originales
     e.y += 80
     bloc = fond(e, "Bloc créations originales", 0, e.y, e.largeur, ENCRE)
@@ -227,7 +228,7 @@ def categorie(e):
     e.texte("128 articles · page 1 sur 15", m, e.y, contenu(e), 14, 400, GRIS["doux"])
     e.y += 40
     selection = [a for a in ARTICLES if a[2] == "Budgets publics"] + [a for a in ARTICLES if a[2] != "Budgets publics"]
-    grille(e, 5 if mobile(e) else 9, 3, lambda e, x, y, l, i: carte_article(e, x, y, l, i, selection), h_carte(e),
+    grille(e, 6 if tablette(e) else 5 if mobile(e) else 9, 3, lambda e, x, y, l, i: carte_article(e, x, y, l, i, selection), h_carte(e),
            ecart=16 if mobile(e) else 24)
     pagination(e, VIOLET, 5)
     pied_bata(e)
@@ -353,7 +354,7 @@ def article(e):
 
 def pages():
     def ecrans(f):
-        liste = [ecran("Desktop", 1440), ecran("Mobile", 390)]
+        liste = [ecran("Desktop", 1440), ecran("Tablette", 768), ecran("Mobile", 390)]
         for e in liste:
             f(e)
         return liste
