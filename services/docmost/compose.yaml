@@ -1,6 +1,8 @@
 # Docmost : wiki et documentation collaborative (espaces, pages, édition à plusieurs, diagrammes), alternative libre à Confluence et
 # Notion. Publié sur Tailscale en http://docmost.${DOMAINE}
 # D'après le docker-compose.yml officiel (dépôt docmost/docmost), versions des images figées.
+# Pas d'inscription publique : le premier compte crée l'espace de travail (compte.sh), les suivants entrent sur invitation.
+# Mails (invitations, réinitialisation du mot de passe) envoyés au Mailpit de l'agence, sur son réseau Docker.
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, APP_SECRET, DB_PASSWORD, REDIS_PASSWORD), générés à l'installation.
 services:
   app:
@@ -13,6 +15,14 @@ services:
       APP_SECRET: "${APP_SECRET}"
       DATABASE_URL: "postgresql://docmost:${DB_PASSWORD}@db:5432/docmost"
       REDIS_URL: "redis://default:${REDIS_PASSWORD}@cache:6379"
+      MAIL_DRIVER: smtp
+      MAIL_FROM_ADDRESS: wiki@outils.local
+      MAIL_FROM_NAME: Agence
+      SMTP_HOST: mailpit-app-1
+      SMTP_PORT: "1025"
+      SMTP_SECURE: "false"
+      SMTP_IGNORETLS: "true"
+    networks: [default, mailpit]
     depends_on:
       db: {condition: service_healthy}
       cache: {condition: service_healthy}
@@ -41,3 +51,5 @@ services:
       retries: 3
     environment:
       REDIS_PASSWORD: "${REDIS_PASSWORD}"
+networks:
+  mailpit: {external: true, name: mailpit_default}

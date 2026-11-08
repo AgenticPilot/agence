@@ -12,7 +12,7 @@ Base de données en tableaux, libre (cœur sous AGPL-3.0, kits de développement
 |---|---|
 | Autres machines, téléphone (Tailscale) | `http://teable.agence.internal` |
 
-Utiliser l'adresse Tailscale même sur la machine hôte : c'est celle déclarée dans `PUBLIC_ORIGIN`, et l'application s'y attend. Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/teable/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Ce compte administre l'instance, et les inscriptions sont fermées juste après sa création.
+Utiliser l'adresse Tailscale même sur la machine hôte : c'est celle déclarée dans `PUBLIC_ORIGIN`, et l'application s'y attend. Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/teable/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Ce compte administre l'instance ; les inscriptions sont fermées après sa création sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`), réglage posé par `apres.sh`. Mails (invitations, réinitialisation du mot de passe) dans [Mailpit](mailpit.md).
 
 ## Installé comment
 

@@ -12,7 +12,7 @@ Mesure d'audience libre (GPL-3.0), alternative à Google Analytics : visites, pa
 |---|---|
 | Toute machine du réseau Tailscale | `http://matomo.agence.internal` |
 
-Compte administrateur créé à l'installation : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/matomo/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Jeton d'API du compte : `~/.config/matomo/jeton`, créé par [jetons](../outils/jetons.md). Sites : « Agence (FICTIF) », puis un par client (RRC, Repamoto, Batagora, PHL fast, TID e-shop, Circuit Center, Oraki, Cosidam, Radio Tuira, Quai des Jantes, Jantes & Gommes, Wering), créés par [donnees-fictives](../outils/donnees-fictives.md) avec une adresse fictive à remplacer au déploiement. Le code de suivi d'un site est dans *Administration*, *Sites*, *Code de suivi*.
+Compte administrateur créé à l'installation : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/matomo/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Pas d'inscription publique. Mails (rapports programmés, réinitialisation du mot de passe) dans [Mailpit](mailpit.md), réglages SMTP posés par `apres.sh`. Jeton d'API du compte : `~/.config/matomo/jeton`, créé par [jetons](../outils/jetons.md). Sites : « Agence (FICTIF) », puis un par client (RRC, Repamoto, Batagora, PHL fast, TID e-shop, Circuit Center, Oraki, Cosidam, Radio Tuira, Quai des Jantes, Jantes & Gommes, Wering), créés par [donnees-fictives](../outils/donnees-fictives.md) avec une adresse fictive à remplacer au déploiement. Le code de suivi d'un site est dans *Administration*, *Sites*, *Code de suivi*.
 
 ## Installé comment
 

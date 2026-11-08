@@ -34,7 +34,7 @@ Changer ensemble les versions de `formbricks`, `hub` (celle du `docker-compose.d
 ## Liés
 
 - [Mailpit](mailpit.md) : où arrivent ses mails
-- [Documenso](documenso.md) : l'autre outil branché sur Mailpit
+- [Documenso](documenso.md) : un autre outil branché sur Mailpit
 - Homepage (dépôt installation, `logiciels/auto-heberge/homepage.md`) : la page d'accueil qui le liste
 
 [Retour à l'agence](../../README.md)

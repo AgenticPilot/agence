@@ -1,7 +1,8 @@
 # Tolgee : traduction des sites des clients (clés, langues, traduction en contexte dans la page, import et export des fichiers
 # i18n), alternative libre à Lokalise et Crowdin. Publié sur Tailscale en http://tolgee.${DOMAINE}
 # D'après la documentation officielle (docs.tolgee.io, Running with Docker, variante PostgreSQL séparé), versions des images figées.
-# Compte « admin » créé au premier démarrage avec ADMIN_PASSWORD ; inscriptions fermées, les autres comptes entrent sur invitation.
+# Compte « admin » créé au premier démarrage avec ADMIN_PASSWORD ; inscriptions fermées sauf INSCRIPTIONS=oui, les autres comptes
+# entrent sur invitation. Mails (invitations, réinitialisation du mot de passe) envoyés au Mailpit de l'agence, sur son réseau Docker.
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, JWT_SECRET, DB_PASSWORD), générés à l'installation.
 services:
   app:
@@ -19,7 +20,14 @@ services:
       TOLGEE_AUTHENTICATION_INITIAL_USERNAME: admin
       TOLGEE_AUTHENTICATION_INITIAL_PASSWORD: "${ADMIN_PASSWORD}"
       TOLGEE_AUTHENTICATION_JWT_SECRET: "${JWT_SECRET}"
-      TOLGEE_AUTHENTICATION_REGISTRATIONS_ALLOWED: "false"
+      TOLGEE_AUTHENTICATION_REGISTRATIONS_ALLOWED: "${INSCRIPTIONS_OUVERTES}"
+      TOLGEE_SMTP_HOST: mailpit-app-1
+      TOLGEE_SMTP_PORT: "1025"
+      TOLGEE_SMTP_AUTH: "false"
+      TOLGEE_SMTP_SSL_ENABLED: "false"
+      TOLGEE_SMTP_TLS_ENABLED: "false"
+      TOLGEE_SMTP_FROM: "Agence <traductions@outils.local>"
+    networks: [default, mailpit]
     depends_on:
       db: {condition: service_healthy}
   db:
@@ -35,3 +43,5 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+networks:
+  mailpit: {external: true, name: mailpit_default}

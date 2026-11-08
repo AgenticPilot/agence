@@ -13,7 +13,7 @@ Assistant de travail libre (MIT pour l'édition communautaire) : chat avec le LL
 | La machine serveur | `http://localhost:8050` |
 | Autres machines, téléphone (Tailscale) | `http://onyx.agence.internal` |
 
-Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, avec `.local` remplacé par `.example.com` (Onyx refuse les adresses en `.local`), soit `admin@outils.example.com` par défaut, mot de passe `ADMIN_PASSWORD` de `~/services/onyx/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Les inscriptions restent ouvertes aux appareils du réseau Tailscale : les restreindre dans *Admin*, *Utilisateurs* si besoin.
+Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, avec `.local` remplacé par `.example.com` (Onyx refuse les adresses en `.local`), soit `admin@outils.example.com` par défaut, mot de passe `ADMIN_PASSWORD` de `~/services/onyx/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Entrée sur invitation seulement sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`), réglage posé par `apres.sh`. Mails (invitations, réinitialisation du mot de passe) dans [Mailpit](mailpit.md).
 
 ## Contenu de l'agence
 

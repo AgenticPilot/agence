@@ -5,7 +5,8 @@ NOM_MACHINE=localhost                   # nom sur le réseau Tailscale (nom comp
 # DOMAINE=agence.internal                 # adresses des outils : http://<service>.<DOMAINE> (aiguilleur du dépôt installation)
 # DONNEES_SERVICES="$HOME/services"       # bases, réglages et secrets des services : un seul dossier à sauvegarder
 # COURRIEL=admin@outils.local             # adresse des comptes administrateur créés d'office (fictive, lue dans Mailpit)
-# INSCRIPTIONS=non                        # Penpot : non ferme les inscriptions (les comptes sont créés d'office)
+# INSCRIPTIONS=non                        # inscriptions publiques des services (Penpot, Forgejo, GlitchTip, Kimai, Mattermost, Teable,
+                                          # Tolgee, Onyx, Open WebUI, Documenso) : non les ferme (comptes créés d'office), oui les ouvre
 # Services lancés (par défaut : tous ceux de services/). Paperclip à part tant qu'un autre Paperclip porte l'organisation.
 # AGENCE_SERVICES="code-server dolibarr forgejo glitchtip kimai ia-locale laya mailpit matomo mattermost n8n onyx penpot preprod surveillance teable"
 # Agents : un compte et des jetons chacun dans Kimai, Forgejo et Mattermost (outils/jetons)

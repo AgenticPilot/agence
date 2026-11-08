@@ -13,7 +13,7 @@ Forge git libre et légère (dépôts, tickets, pull requests, intégration cont
 | La machine serveur | `http://localhost:3030` |
 | Autres machines, téléphone (Tailscale) | `http://forgejo.agence.internal` |
 
-Compte : `agence` (Forgejo réserve le nom `admin`), mot de passe `ADMIN_PASSWORD` de `~/services/forgejo/secrets.env`. Inscriptions fermées, consultation réservée aux comptes connectés.
+Compte : `agence` (Forgejo réserve le nom `admin`), mot de passe `ADMIN_PASSWORD` de `~/services/forgejo/secrets.env`. Inscriptions fermées sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`), consultation réservée aux comptes connectés. Mails (réinitialisation du mot de passe, administration) dans [Mailpit](mailpit.md) ; pas de notifications de dépôt par mail, trop nombreuses avec les agents.
 
 ## Les miroirs
 

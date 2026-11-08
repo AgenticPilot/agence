@@ -1,6 +1,7 @@
 # Dolibarr : ERP et comptabilité (plan comptable, export FEC, devis, factures). Publié sur Tailscale en http://dolibarr.${DOMAINE}
 # D'après l'exemple officiel du dépôt Dolibarr/dolibarr-docker, version de l'image figée.
-# Compte « admin » créé au premier démarrage (DOLI_ADMIN_PASSWORD), puis jamais réécrit.
+# Compte « admin » créé au premier démarrage (DOLI_ADMIN_PASSWORD), puis jamais réécrit. Pas d'inscription publique.
+# Mails envoyés au Mailpit de l'agence, sur son réseau Docker (réglages SMTP posés par apres.sh).
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, DB_PASSWORD, DB_ROOT_PASSWORD, INSTANCE_ID), générés à l'installation.
 services:
   app:
@@ -26,6 +27,7 @@ services:
       WWW_USER_ID: "${PUID}"
       WWW_GROUP_ID: "${PGID}"
       PHP_INI_DATE_TIMEZONE: "Europe/Paris"
+    networks: [default, mailpit]
     depends_on: [db]
   db:
     image: mariadb:11
@@ -36,3 +38,5 @@ services:
       MARIADB_DATABASE: dolibarr
       MARIADB_USER: dolibarr
       MARIADB_PASSWORD: "${DB_PASSWORD}"
+networks:
+  mailpit: {external: true, name: mailpit_default}

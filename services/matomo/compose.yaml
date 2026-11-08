@@ -1,6 +1,7 @@
 # Matomo : mesure d'audience libre, alternative à Google Analytics. Publié sur Tailscale en http://matomo.${DOMAINE}
 # D'après l'image officielle matomo (variante apache), version figée, et MariaDB. Installation sans clic par compte.sh
 # (assistant web piloté), compte « admin » et mots de passe dans secrets.env (ADMIN_PASSWORD, DB_PASSWORD, DB_ROOT_PASSWORD).
+# Pas d'inscription publique. Mails envoyés au Mailpit de l'agence, sur son réseau Docker (réglages SMTP posés par apres.sh).
 services:
   app:
     image: matomo:5.14.0-apache
@@ -15,6 +16,7 @@ services:
       MATOMO_DATABASE_PASSWORD: "${DB_PASSWORD}"
       MATOMO_DATABASE_DBNAME: matomo
       PHP_MEMORY_LIMIT: 512M
+    networks: [default, mailpit]
     depends_on: [db]
   db:
     image: mariadb:11
@@ -25,3 +27,5 @@ services:
       MARIADB_DATABASE: matomo
       MARIADB_USER: matomo
       MARIADB_PASSWORD: "${DB_PASSWORD}"
+networks:
+  mailpit: {external: true, name: mailpit_default}

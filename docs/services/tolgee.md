@@ -13,7 +13,7 @@ Plateforme de traduction libre (Apache-2.0) pour les sites et applications : cl�
 | Machine hôte | `http://localhost:8100` |
 | Autres machines, téléphone (Tailscale) | `http://tolgee.agence.internal` |
 
-Compte administrateur créé au premier démarrage : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/tolgee/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Inscriptions fermées : les autres comptes entrent sur invitation à un projet. Service à la demande : en veille au repos, réveillé par la première connexion.
+Compte administrateur créé au premier démarrage : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/tolgee/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Inscriptions fermées sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`) : les autres comptes entrent sur invitation à un projet, reçue dans [Mailpit](mailpit.md). Service à la demande : en veille au repos, réveillé par la première connexion.
 
 ## Installé comment
 

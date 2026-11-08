@@ -28,9 +28,13 @@ fi
 DONNEES="${DONNEES_SERVICES:-$HOME/services}"
 NOM="${NOM_MACHINE:-localhost}"; DOMAINE="${DOMAINE:-agence.internal}"; COURRIEL="${COURRIEL:-admin@outils.local}"
 GH="${GITHUB_COMPTE:-}"; read -r -a MIROIRS <<< "${MIROIRS_GITHUB:-}"
-if [ "${INSCRIPTIONS:-non}" = oui ]; then INSCRIPTION_PENPOT=enable-registration; else INSCRIPTION_PENPOT=disable-registration; fi
+# Inscriptions publiques des services (INSCRIPTIONS=oui les ouvre), sous les formes qu'attendent leurs compose.yaml
+if [ "${INSCRIPTIONS:-non}" = oui ]; then INSCRIPTION_PENPOT=enable-registration; INSCRIPTIONS_OUVERTES=true; INSCRIPTIONS_FERMEES=false
+else INSCRIPTION_PENPOT=disable-registration; INSCRIPTIONS_OUVERTES=false; INSCRIPTIONS_FERMEES=true; fi
 mapfile -t TOUS < <(cd "$ICI/services" && ls -d */ | tr -d /)
 read -r -a SERVICES <<< "${AGENCE_SERVICES:-${TOUS[*]}}"
+# Mailpit d'abord : les services qui envoient des mails rejoignent son réseau Docker (mailpit_default), qui doit exister
+if [[ " ${SERVICES[*]} " == *" mailpit "* ]]; then mapfile -t SERVICES < <(printf '%s\n' mailpit "${SERVICES[@]}" | awk '!vu[$0]++'); fi
 
 MODE=installer
 case "${1:-}" in --verifier|--arreter|--demarrer|--etat) MODE=${1#--}; shift ;; esac

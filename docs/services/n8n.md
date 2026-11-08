@@ -15,7 +15,7 @@ Interface en anglais : n8n 2.45 ne livre que l'anglais et l'espagnol.
 | La machine serveur | `http://localhost:5678` |
 | Autres machines, téléphone (Tailscale) | `http://n8n.agence.internal` |
 
-Compte propriétaire créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/n8n/secrets.env`, rangé dans KeePassXC par `coffre-outils`.
+Compte propriétaire créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/n8n/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Pas d'inscription publique : les autres comptes entrent sur invitation. Mails (invitations, réinitialisation du mot de passe) dans [Mailpit](mailpit.md), en `127.0.0.1:1025`.
 
 Les webhooks sont servis sur `http://n8n.agence.internal/webhook/<chemin>` : un outil de l'agence (Forgejo, Teable, GlitchTip) peut y envoyer ses événements.
 

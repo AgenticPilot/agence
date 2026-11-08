@@ -1,6 +1,7 @@
 # GlitchTip : suivi des erreurs des applications, compatible avec les SDK Sentry. Publié sur Tailscale en http://glitchtip.${DOMAINE}
 # Version légère : un seul conteneur applicatif (all_in_one) et PostgreSQL, sans Valkey (PostgreSQL sert de file et de cache).
-# Le premier compte créé dans l'interface est l'administrateur ; les inscriptions se ferment ensuite d'elles-mêmes.
+# Compte administrateur créé par compte.sh ; inscriptions fermées sauf INSCRIPTIONS=oui.
+# Mails (alertes, invitations, réinitialisation du mot de passe) envoyés au Mailpit de l'agence, sur son réseau Docker.
 # Secrets dans secrets.env (SECRET_KEY, DB_PASSWORD), générés à l'installation.
 services:
   postgres:
@@ -24,7 +25,10 @@ services:
       SECRET_KEY: "${SECRET_KEY}"
       GLITCHTIP_DOMAIN: "http://glitchtip.${DOMAINE}"
       DEFAULT_FROM_EMAIL: "glitchtip@${NOM}.local"
-      EMAIL_URL: "consolemail://"
-      ENABLE_USER_REGISTRATION: "False"
+      EMAIL_URL: "smtp://mailpit-app-1:1025"
+      ENABLE_USER_REGISTRATION: "${INSCRIPTIONS_OUVERTES}"
       ENABLE_ADMIN: "False"
       GLITCHTIP_ENABLE_LOGS: "False"
+    networks: [default, mailpit]
+networks:
+  mailpit: {external: true, name: mailpit_default}

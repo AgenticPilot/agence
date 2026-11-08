@@ -13,7 +13,7 @@ Interface de discussion façon ChatGPT pour les modèles qui tournent sur la mac
 | La machine serveur | `http://localhost:8093` |
 | Autres machines, téléphone (Tailscale) | `http://ia-locale.agence.internal` |
 
-Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, mot de passe `ADMIN_PASSWORD` de `~/services/ia-locale/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Un compte inscrit ensuite attend la validation de l'administrateur.
+Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf`, mot de passe `ADMIN_PASSWORD` de `~/services/ia-locale/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Inscriptions fermées sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`), réglage posé par `apres.sh` ; un compte inscrit attend alors la validation de l'administrateur. Open WebUI n'envoie pas de mail.
 
 ## Les modèles
 

@@ -43,7 +43,7 @@ flowchart LR
 
 `bash install.sh`, autonome : il suffit de Docker, et de Tailscale pour joindre les outils depuis d'autres appareils. Réglages dans `~/.config/agence/agence.conf` (modèle `agence.conf.exemple`, créé au premier lancement avec le nom de la machine sur Tailscale) ; le `machine.conf` du dépôt installation est lu avant s'il existe. Relançable sans risque :
 
-1. services, avec leur compte administrateur (`admin` ou `COURRIEL`, `agence` pour Forgejo), publiés sur Tailscale : sur leur port (`http://<machine>:<port>`), ou en `http://<service>.agence.internal` sans port quand l'aiguilleur du dépôt installation tourne sur la machine
+1. services, avec leur compte administrateur (`admin` ou `COURRIEL`, `agence` pour Forgejo), inscriptions publiques fermées (`INSCRIPTIONS=oui` dans `agence.conf` les ouvre), mails envoyés au [Mailpit](docs/services/mailpit.md) de l'agence (Mailpit démarré en premier), publiés sur Tailscale : sur leur port (`http://<machine>:<port>`), ou en `http://<service>.agence.internal` sans port quand l'aiguilleur du dépôt installation tourne sur la machine
 2. commandes liées dans `~/.local/bin`
 3. règles de l'organisation rendues avec les chemins et le nom de la machine (`services/paperclip/rendre.sh`), mémoire liée
 4. comptes des agents et jetons d'API (`jetons`)

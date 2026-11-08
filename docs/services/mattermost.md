@@ -29,7 +29,7 @@ docker exec mattermost-app-1 mmctl --local token generate <id> "agent de l'agenc
 
 [`services/mattermost/compose.yaml`](../../services/mattermost/compose.yaml), d'après le dépôt officiel `mattermost/docker`, sans son nginx (Tailscale publie le port), lancé par `install.sh` de ce dépôt sauf s'il est écarté de `AGENCE_SERVICES` (`~/.config/agence/agence.conf`) : image `mattermost/mattermost-team-edition` en version figée et PostgreSQL 18. Mot de passe de la base généré à l'installation dans `~/services/mattermost/secrets.env`. Mémoire limitée à 4 Go, comme dans l'exemple officiel. Deux réglages en plus de l'exemple : le mode local (`mmctl --local`, administration par un socket interne au conteneur, jamais exposé) et les jetons d'API personnels.
 
-Pas de serveur de mail : pas de notifications par mail, les messages et les notifications de l'application fonctionnent.
+Mails (notifications, invitations, réinitialisation du mot de passe) envoyés au [Mailpit](mailpit.md) de l'agence. Inscriptions sans invitation fermées sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`).
 
 ## Où sont les données
 

@@ -34,7 +34,7 @@ Changer la version de l'image dans `services/dolibarr/compose.yaml` ([versions](
 ## Liés
 
 - [Kimai](kimai.md) : les temps passés, base des factures
-- [Mailpit](mailpit.md) : boîte locale pour ses mails de test
+- [Mailpit](mailpit.md) : où arrivent ses mails (réglages SMTP posés par `apres.sh`)
 - Docker (dépôt installation, `logiciels/developpement/docker.md`)
 
 [Retour à l'agence](../../README.md)

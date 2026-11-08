@@ -2,6 +2,7 @@
 # Publié sur Tailscale en http://documenso.${DOMAINE}
 # D'après le compose de production officiel (dépôt documenso/documenso, docker/production/compose.yml), versions des images figées.
 # Mails (invitations à signer, document signé) envoyés à Mailpit, sur son réseau Docker : Mailpit doit être démarré avant.
+# Inscriptions fermées, sauf INSCRIPTIONS=oui ; le compte administrateur est créé par compte.sh.
 # Certificat de signature auto-signé, généré à l'installation (cert.p12). Documents stockés dans la base.
 # Mots de passe dans secrets.env (ADMIN_PASSWORD, NEXTAUTH_SECRET, ENCRYPTION_KEY, ENCRYPTION_SECONDARY_KEY, DB_PASSWORD,
 # SIGNING_PASSPHRASE), générés à l'installation.
@@ -27,6 +28,7 @@ services:
       NEXT_PRIVATE_SMTP_FROM_NAME: "Agence"
       NEXT_PRIVATE_SMTP_FROM_ADDRESS: "signature@outils.local"
       NEXT_PRIVATE_ALLOWED_SIGNUP_DOMAINS: "outils.local"
+      NEXT_PUBLIC_DISABLE_SIGNUP: "${INSCRIPTIONS_FERMEES}"
       NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: /opt/documenso/cert.p12
       NEXT_PRIVATE_SIGNING_PASSPHRASE: "${SIGNING_PASSPHRASE}"
       DOCUMENSO_DISABLE_TELEMETRY: "true"   # rien ne sort vers les serveurs de Documenso

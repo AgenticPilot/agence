@@ -11,8 +11,8 @@ hex()   { tr -dc 'a-f0-9' </dev/urandom | head -c "$1"; }   # clés de chiffreme
 # Variables communes aux compose.yaml de l'agence, dans un fichier à elle (celui d'installation n'est jamais touché)
 ecrire_commun() {
   mkdir -p "$DONNEES" && chmod 700 "$DONNEES"
-  printf 'DONNEES=%s\nMAISON=%s\nCOURRIEL=%s\nNOM=%s\nDOMAINE=%s\nPUID=%s\nPGID=%s\nINSCRIPTION_PENPOT=%s\n' \
-    "$DONNEES" "$HOME" "$COURRIEL" "$NOM" "$DOMAINE" "$(id -u)" "$(id -g)" "$INSCRIPTION_PENPOT" > "$COMMUN"
+  printf 'DONNEES=%s\nMAISON=%s\nCOURRIEL=%s\nNOM=%s\nDOMAINE=%s\nPUID=%s\nPGID=%s\nINSCRIPTION_PENPOT=%s\nINSCRIPTIONS_OUVERTES=%s\nINSCRIPTIONS_FERMEES=%s\n' \
+    "$DONNEES" "$HOME" "$COURRIEL" "$NOM" "$DOMAINE" "$(id -u)" "$(id -g)" "$INSCRIPTION_PENPOT" "$INSCRIPTIONS_OUVERTES" "$INSCRIPTIONS_FERMEES" > "$COMMUN"
 }
 # Mots de passe d'un service : créés une fois dans <données>/<service>/secrets.env, jamais réécrits.
 # VARIABLE seule : 24 caractères alphanumériques ; VARIABLE:hexN : N caractères hexadécimaux (clés de chiffrement).

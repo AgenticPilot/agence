@@ -1,5 +1,7 @@
 # Teable : tables à champs libres, vues kanban, commentaires et API, alternative libre à Podio. Publié sur Tailscale en http://teable.${DOMAINE}
 # D'après l'exemple officiel « standalone » (dépôt teableio/teable, dockers/examples/standalone), version de l'image figée.
+# Mails (invitations, réinitialisation du mot de passe) envoyés au Mailpit de l'agence, sur son réseau Docker. Teable n'envoie qu'avec
+# un compte SMTP : celui-ci est fictif, Mailpit ne demandant pas d'authentification (il ne la propose pas, le client s'en passe).
 # Mots de passe dans secrets.env (DB_PASSWORD, REDIS_PASSWORD), générés à l'installation.
 services:
   app:
@@ -13,6 +15,14 @@ services:
       PRISMA_DATABASE_URL: "postgresql://teable:${DB_PASSWORD}@db:5432/teable"
       BACKEND_CACHE_PROVIDER: "redis"
       BACKEND_CACHE_REDIS_URI: "redis://default:${REDIS_PASSWORD}@cache:6379/0"
+      BACKEND_MAIL_HOST: mailpit-app-1
+      BACKEND_MAIL_PORT: "1025"
+      BACKEND_MAIL_SECURE: "false"
+      BACKEND_MAIL_SENDER: tickets@outils.local
+      BACKEND_MAIL_SENDER_NAME: Agence
+      BACKEND_MAIL_AUTH_USER: agence
+      BACKEND_MAIL_AUTH_PASS: agence
+    networks: [default, mailpit]
     depends_on:
       db: {condition: service_healthy}
       cache: {condition: service_healthy}
@@ -40,3 +50,5 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+networks:
+  mailpit: {external: true, name: mailpit_default}

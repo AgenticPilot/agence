@@ -1,9 +1,10 @@
 # Penpot : maquettes et prototypes, alternative libre à Figma. http://penpot.${DOMAINE}
 # Version allégée du fichier officiel : sans console d'administration, serveur MCP ni capteur d'e-mails ; télémétrie coupée.
-# Inscriptions : INSCRIPTIONS dans machine.conf (oui pour créer son compte, puis non). Secrets PENPOT_SECRET_KEY, DB_PASSWORD.
+# Mails (invitations, réinitialisation du mot de passe) envoyés au Mailpit de l'agence, sur son réseau Docker.
+# Inscriptions : INSCRIPTIONS dans agence.conf (oui pour créer son compte, puis non). Secrets PENPOT_SECRET_KEY, DB_PASSWORD.
 # Les noms penpot-backend et penpot-exporter sont ceux qu'attend le frontend : ne pas les renommer.
 x-flags: &flags
-  PENPOT_FLAGS: "disable-email-verification disable-smtp disable-secure-session-cookies enable-login-with-password enable-access-tokens enable-prepl-server ${INSCRIPTION_PENPOT}"   # access-tokens : jetons d'API pour les scripts et les agents
+  PENPOT_FLAGS: "disable-email-verification enable-smtp disable-secure-session-cookies enable-login-with-password enable-access-tokens enable-prepl-server ${INSCRIPTION_PENPOT}"   # access-tokens : jetons d'API pour les scripts et les agents
 x-uri: &uri
   PENPOT_PUBLIC_URI: "http://penpot.${DOMAINE}"
 x-taille: &taille
@@ -37,6 +38,13 @@ services:
       PENPOT_OBJECTS_STORAGE_BACKEND: fs
       PENPOT_OBJECTS_STORAGE_FS_DIRECTORY: /opt/data/assets
       PENPOT_TELEMETRY_ENABLED: "false"
+      PENPOT_SMTP_DEFAULT_FROM: maquettes@outils.local
+      PENPOT_SMTP_DEFAULT_REPLY_TO: maquettes@outils.local
+      PENPOT_SMTP_HOST: mailpit-app-1
+      PENPOT_SMTP_PORT: "1025"
+      PENPOT_SMTP_TLS: "false"
+      PENPOT_SMTP_SSL: "false"
+    networks: [default, mailpit]
   penpot-exporter:
     image: penpotapp/exporter:2.18
     restart: unless-stopped
@@ -72,3 +80,5 @@ services:
       interval: 1s
       timeout: 3s
       retries: 5
+networks:
+  mailpit: {external: true, name: mailpit_default}

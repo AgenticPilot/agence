@@ -1,6 +1,8 @@
 # n8n : automatisation de flux (déclencheurs, webhooks, API des outils), alternative libre à Zapier. Publié sur Tailscale en http://n8n.${DOMAINE}
 # D'après la documentation officielle (installation Docker), version de l'image figée sur la stable, base SQLite dans le dossier de données.
 # Réseau de la machine : les flux joignent les outils de l'agence (Paperclip, Teable, Laya, Ollama…) en 127.0.0.1, comme les agents.
+# Pas d'inscription publique : compte propriétaire créé par compte.sh, les autres comptes entrent sur invitation.
+# Mails (invitations, réinitialisation du mot de passe) envoyés au Mailpit de l'agence, en 127.0.0.1:1025.
 # Secrets dans secrets.env (ADMIN_PASSWORD, ENCRYPTION_KEY qui chiffre les identifiants enregistrés), générés à l'installation.
 services:
   app:
@@ -23,3 +25,9 @@ services:
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_PERSONALIZATION_ENABLED: "false"
       N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_EMAIL_MODE: smtp
+      N8N_SMTP_HOST: 127.0.0.1
+      N8N_SMTP_PORT: "1025"
+      N8N_SMTP_SSL: "false"
+      N8N_SMTP_STARTTLS: "false"
+      N8N_SMTP_SENDER: "Agence <flux@outils.local>"

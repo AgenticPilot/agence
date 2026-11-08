@@ -8,7 +8,7 @@ Outil de design et de prototypage libre (MPL-2.0), alternative à Figma : maquet
 
 ## Accès
 
-`http://penpot.agence.internal` par Tailscale (`http://localhost:9001` sur la machine). Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/penpot/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Les inscriptions restent ouvertes tant que `INSCRIPTIONS=oui` dans `agence.conf` : passer à `non` et relancer `install.sh penpot` pour les fermer.
+`http://penpot.agence.internal` par Tailscale (`http://localhost:9001` sur la machine). Compte administrateur créé à l'installation : `COURRIEL` de `agence.conf` (`admin@outils.local` par défaut), mot de passe `ADMIN_PASSWORD` de `~/services/penpot/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Les inscriptions restent ouvertes tant que `INSCRIPTIONS=oui` dans `agence.conf` : passer à `non` et relancer `install.sh penpot` pour les fermer. Mails (invitations, réinitialisation du mot de passe) dans [Mailpit](mailpit.md).
 
 ## Installé comment
 

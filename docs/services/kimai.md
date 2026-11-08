@@ -13,7 +13,7 @@ Suivi du temps libre (AGPL-3.0), construit sur Symfony : temps par client, proje
 | Machine hôte | `http://localhost:8010` |
 | Autres machines, téléphone (Tailscale) | `http://kimai.agence.internal` |
 
-Compte administrateur créé à l'installation : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/kimai/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Connexion aussi possible avec son adresse, `COURRIEL` de `agence.conf`. Langue des nouveaux clients (et de leurs factures) : français, réglée au premier démarrage.
+Compte administrateur créé à l'installation : `admin`, mot de passe `ADMIN_PASSWORD` de `~/services/kimai/secrets.env`, rangé dans KeePassXC par `coffre-outils`. Connexion aussi possible avec son adresse, `COURRIEL` de `agence.conf`. Langue des nouveaux clients (et de leurs factures) : français, réglée au premier démarrage. Inscription publique fermée sauf `INSCRIPTIONS=oui` dans `agence.conf` (puis `bash install.sh <service>`) (réglage posé par `apres.sh`). Mails (réinitialisation du mot de passe) dans [Mailpit](mailpit.md).
 
 ## Installé comment
 
