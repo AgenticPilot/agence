@@ -13,7 +13,7 @@ Formulaires et enquêtes libres (AGPL-3.0) : questionnaires par lien, ou intégr
 | Machine hôte | `http://localhost:8110` |
 | Autres machines, téléphone (Tailscale) | `http://formbricks.agence.internal` |
 
-**Premier compte** : créé à la première visite, par la page d'installation de Formbricks (adresse `COURRIEL` de `agence.conf` conseillée, mot de passe à ranger dans KeePassXC). Ensuite, les autres comptes n'entrent que sur invitation : Formbricks ferme les inscriptions sur une installation auto-hébergée. Les mails (invitations, notifications) arrivent dans [Mailpit](mailpit.md). Service à la demande : en veille au repos, réveillé par la première connexion ; le réveil est plus long que pour les autres outils (une à deux minutes), car les migrations se rejouent à chaque démarrage. Comme pour Documenso, se connecter par l'adresse Tailscale : les cookies sont liés à `WEBAPP_URL`.
+**Premier compte** : créé à la première visite, par la page d'installation de Formbricks (adresse `COURRIEL` de `agence.conf` conseillée, mot de passe à ranger dans KeePassXC) ; pas de `compte.sh` : la version 6.0.2 n'a ni variable de compte initial ni API d'inscription, seulement une action serveur de la page. Ensuite, les autres comptes n'entrent que sur invitation : Formbricks ferme les inscriptions sur une installation auto-hébergée. Les mails (invitations, notifications) arrivent dans [Mailpit](mailpit.md). Service à la demande : en veille au repos, réveillé par la première connexion ; le réveil est plus long que pour les autres outils (une à deux minutes), car les migrations se rejouent à chaque démarrage. Comme pour Documenso, se connecter par l'adresse Tailscale : les cookies sont liés à `WEBAPP_URL`.
 
 ## Installé comment
 
