@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 
+import charte_graphique
 import icones
 from maquette import ICI, apercu, mesurer, penpot, rpc
 
@@ -17,13 +18,18 @@ def capturer(url, sortie, largeur, hauteur):
                    check=True, env={**os.environ, "PLAYWRIGHT": PLAYWRIGHT})
 
 
+def construire():
+    p = module.pages()
+    return p + [charte_graphique.page(module.NOM, p, getattr(module, "CHARTE", "defaut"))]
+
+
 site = sys.argv[1]
 module = importlib.import_module(f"sites.{site}")
-pages = module.pages()
+pages = construire()
 for _ in range(3):  # textes pas encore mesurés : mesure exacte puis recalcul (les hauteurs déplacent la suite de la page)
     if not mesurer():
         break
-    pages = module.pages()
+    pages = construire()
 dossier = os.path.join(ICI, "rendus", site)
 os.makedirs(dossier, exist_ok=True)
 
