@@ -28,7 +28,7 @@ bash ~/Documents/dev/installation/scripts/install.sh paperclip
 
 Le module importe l'organisation si elle n'existe pas encore, puis met ses agents en pause.
 
-Les agents tournent sur un **modèle local**, sans compte Claude : adaptateur `pi_local` (pi 0.74.0 dans l'image, `Dockerfile`) et Colibri de la machine (`PAPERCLIP_PI_PROVIDERS` dans `compose.yaml`), réveillé à la demande sur `127.0.0.1:8400` par le module `installeurs` du dépôt installation. Runs limités à une heure, les uns après les autres sur un seul moteur ; le Cadreur découpe les lots en conséquence. Pour remettre un agent sur Claude : `type: "claude_local"` et son modèle dans `.paperclip.yaml` ; l'installation lance alors [`connecter-claude`](../../docs/outils/connecter-claude.md).
+Les agents tournent sur un **modèle local**, sans compte Claude : adaptateur `pi_local` (pi 0.74.0 dans l'image, `Dockerfile`) et Colibri de la machine (`PAPERCLIP_PI_PROVIDERS` dans `compose.yaml`), réveillé à la demande sur `127.0.0.1:8400` par le module `installeurs` du dépôt installation. Runs limités à une heure, les uns après les autres sur un seul moteur ; le Cadreur découpe les lots en conséquence. Pour changer de moteur sans réinstaller : [`modele-agents`](../../docs/outils/modele-agents.md) (`modele-agents claude` ou `modele-agents local`, pour tous les agents ou ceux qu'on nomme). Pour que le passage sur Claude survive à une réinstallation : `type: "claude_local"` et son modèle dans `.paperclip.yaml` ; l'installation lance alors [`connecter-claude`](../../docs/outils/connecter-claude.md).
 
 Les grilles d'audit (accessibilité, sécurité, tests e2e) sont en annexe des instructions du Gardien et du Dev Front.
 

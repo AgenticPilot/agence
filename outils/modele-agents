@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""modele-agents : moteur des agents Paperclip de l'agence, modèle local ou abonnement Claude, en une commande.
+
+  modele-agents                                     état : adaptateur et modèle de chaque agent
+  modele-agents local [agent…]                      modèle local (pi et Colibri) : réglages de services/paperclip/.paperclip.yaml
+  modele-agents claude [--modele M] [agent…]        abonnement Claude (adaptateur claude_local), M = opus (défaut), sonnet ou haiku
+
+Sans agent nommé : tous les agents. Un agent se nomme par son nom affiché ou son urlKey (« Dev Front » ou dev-front).
+Claude : relie l'agent à la connexion Anthropic de l'organisation (connecter-claude l'a créée ; sans elle, l'outil s'arrête),
+avec les réglages d'avant le passage au modèle local (effort medium, 120 tours, commandes sans demande d'autorisation).
+Local : remet l'adaptateur, le modèle, le délai et l'environnement de .paperclip.yaml, et retire les réglages propres à Claude.
+Consignes, skills et mémoire des agents ne changent pas. .paperclip.yaml reste la référence : une réinstallation remet le local.
+"""
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import yaml
+
+sys.dont_write_bytecode = True
+API = os.environ.get("PAPERCLIP_API", "http://127.0.0.1:3101/api")
+ICI = Path(os.path.realpath(__file__)).parent.parent
+VOULUS = ICI / "services/paperclip/.paperclip.yaml"
+PROPRES_A_CLAUDE = ("effort", "dangerouslySkipPermissions", "maxTurnsPerRun", "extraArgs")
+MODELES_CLAUDE = ("opus", "sonnet", "haiku")   # alias seulement : un identifiant complet fait échouer le run sur l'abonnement
+
+
+def appel(methode, chemin, corps=None):
+    requete = urllib.request.Request(f"{API}/{chemin}", method=methode, headers={"Content-Type": "application/json"},
+                                     data=json.dumps(corps).encode() if corps is not None else None)
+    with urllib.request.urlopen(requete, timeout=120) as reponse:
+        return json.load(reponse)
+
+
+def organisation():
+    return next(c["id"] for c in appel("GET", "companies") if c["name"] == "Agence" and c.get("status") != "archived")
+
+
+def choisis(agents, noms):
+    if not noms:
+        return agents
+    cles = {n.lower() for n in noms}
+    retenus = [a for a in agents if a["name"].lower() in cles or a["urlKey"] in cles]
+    inconnus = cles - {a["name"].lower() for a in retenus} - {a["urlKey"] for a in retenus}
+    if inconnus:
+        sys.exit(f"modele-agents : agent inconnu : {', '.join(sorted(inconnus))}")
+    return retenus
+
+
+def patcher(agent, corps):
+    try:
+        appel("PATCH", f"agents/{agent['id']}", corps)
+        a = appel("GET", f"agents/{agent['id']}")
+        print(f"{a['name']:<22} {a['adapterType']:<12} {a['adapterConfig'].get('model')}")
+        return True
+    except urllib.error.HTTPError as erreur:
+        print(f"{agent['name']:<22} refusé : HTTP {erreur.code} {erreur.read().decode()[:300]}")
+        return False
+
+
+def vers_local(agent, voulus):
+    voulu = voulus.get(agent["urlKey"], {}).get("adapter", {})
+    if not voulu:
+        print(f"{agent['name']:<22} absent de .paperclip.yaml, laissé tel quel")
+        return True
+    config = {k: v for k, v in (agent.get("adapterConfig") or {}).items() if k not in PROPRES_A_CLAUDE}
+    config.update({k: voulu["config"][k] for k in ("model", "timeoutSec", "env") if k in voulu.get("config", {})})
+    runtime = {k: v for k, v in (agent.get("runtimeConfig") or {}).items() if k != "aiConnection"}
+    return patcher(agent, {"adapterType": voulu["type"], "adapterConfig": config, "runtimeConfig": runtime})
+
+
+def vers_claude(agent, voulus, modele, connexion):
+    config = dict(agent.get("adapterConfig") or {})
+    config.pop("timeoutSec", None)
+    config.update({"model": modele, "effort": "medium", "dangerouslySkipPermissions": True, "maxTurnsPerRun": 120})
+    env = voulus.get(agent["urlKey"], {}).get("adapter", {}).get("config", {}).get("env")
+    if env:
+        config["env"] = env
+    runtime = dict(agent.get("runtimeConfig") or {})
+    runtime["aiConnection"] = {"provider": "anthropic", "method": "subscription", "mode": "shared",
+                               "connectionId": connexion["id"], "grantId": connexion["grantId"]}
+    return patcher(agent, {"adapterType": "claude_local", "adapterConfig": config, "runtimeConfig": runtime})
+
+
+def main(args):
+    orga = organisation()
+    agents = [a for a in appel("GET", f"companies/{orga}/agents") if a.get("status") != "terminated"]
+    if not args or args == ["etat"]:
+        for a in agents:
+            print(f"{a['name']:<22} {a['adapterType']:<12} {a['adapterConfig'].get('model')}  ({a['status']})")
+        return 0
+    voulus = yaml.safe_load(VOULUS.read_text())["agents"]
+    if args[0] == "local":
+        return 0 if all([vers_local(a, voulus) for a in choisis(agents, args[1:])]) else 1
+    if args[0] == "claude":
+        reste, modele = args[1:], "opus"
+        if reste[:1] == ["--modele"]:
+            if len(reste) < 2 or reste[1] not in MODELES_CLAUDE:
+                sys.exit(f"modele-agents : --modele attend {', '.join(MODELES_CLAUDE)}")
+            modele, reste = reste[1], reste[2:]
+        connexions = appel("GET", f"companies/{orga}/ai-connections")["connections"]
+        connexion = next((c for c in connexions if c["provider"] == "anthropic" and c["method"] == "subscription"
+                          and c.get("status") == "connected"), None)
+        if not connexion:
+            sys.exit("modele-agents : aucune connexion Anthropic connectée dans Paperclip, lancer d'abord connecter-claude.")
+        return 0 if all([vers_claude(a, voulus, modele, connexion) for a in choisis(agents, reste)]) else 1
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except urllib.error.URLError as erreur:
+        sys.exit(f"modele-agents : Paperclip injoignable sur {API} ({erreur.reason})")

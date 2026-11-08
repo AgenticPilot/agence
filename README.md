@@ -113,6 +113,7 @@ Chaque service : `compose.yaml`, `service.conf` (port, carte de la page d'accuei
 | `client` | nouveau client créé dans tous les outils, d'un coup | [client](docs/outils/client.md) |
 | `preprod` | préprod de chaque dépôt client, reconstruite à chaque push | [preprod](docs/outils/preprod.md) |
 | `connecter-claude` | abonnement Claude de Paperclip, avec un jeton d'un an | [connecter-claude](docs/outils/connecter-claude.md) |
+| `modele-agents` | agents sur le modèle local ou sur l'abonnement Claude, en une commande | [modele-agents](docs/outils/modele-agents.md) |
 | `renovate` | mises à jour des dépendances des dépôts GitHub, en PR chaque lundi | [renovate](docs/outils/renovate.md) |
 
 Aucun secret dans ce dépôt : mots de passe dans `~/services/<service>/secrets.env`, jetons dans `~/.config/<outil>/jeton` et `~/.config/agents/<agent>/`. Toutes les données sont FICTIVES.
