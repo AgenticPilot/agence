@@ -9,11 +9,12 @@ Sans agent nommé : tous les agents. Un agent se nomme par son nom affiché ou s
 Claude : relie l'agent à la connexion Anthropic de l'organisation (connecter-claude l'a créée ; sans elle, l'outil s'arrête),
 avec les réglages d'avant le passage au modèle local (effort medium, 120 tours, commandes sans demande d'autorisation).
 Local : remet l'adaptateur, le modèle, le délai et l'environnement de .paperclip.yaml, et retire les réglages propres à Claude.
-Un agent relié à une connexion IA (passé sur Claude) est refusé : Paperclip ne laisse pas détacher la connexion.
+La connexion IA d'un agent passé sur Claude est retirée dans la base de Paperclip : son API ne sait pas la détacher.
 Consignes, skills et mémoire des agents ne changent pas. .paperclip.yaml reste la référence : une réinstallation remet le local.
 """
 import json
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -23,6 +24,7 @@ import yaml
 
 sys.dont_write_bytecode = True
 API = os.environ.get("PAPERCLIP_API", "http://127.0.0.1:3101/api")
+CONTENEUR = "paperclip-app-1"
 ICI = Path(os.path.realpath(__file__)).parent.parent
 VOULUS = ICI / "services/paperclip/.paperclip.yaml"
 PROPRES_A_CLAUDE = ("effort", "dangerouslySkipPermissions", "maxTurnsPerRun", "extraArgs")
@@ -62,15 +64,26 @@ def patcher(agent, corps):
         return False
 
 
+def detacher_connexion(agent):
+    # L'API ne détache pas une connexion IA (omise, elle est remise ; vide ou nulle, refusée) et aucune n'accepte pi_local :
+    # on la retire de runtime_config dans la base embarquée de Paperclip, avant le PATCH vers le local.
+    script = ("const sql=require('postgres')('postgres://paperclip:paperclip@127.0.0.1:54329/paperclip');"
+              "sql`update agents set runtime_config = runtime_config - 'aiConnection' where id = ${process.argv[1]}`"
+              ".then(()=>sql.end()).catch(e=>{console.error(e.message);process.exit(1)})")
+    subprocess.run(["docker", "exec", "-w", "/app/packages/db", CONTENEUR, "node", "-e", script, agent["id"]], check=True)
+
+
 def vers_local(agent, voulus):
     voulu = voulus.get(agent["urlKey"], {}).get("adapter", {})
     if not voulu:
         print(f"{agent['name']:<22} absent de .paperclip.yaml, laissé tel quel")
         return True
     if (agent.get("runtimeConfig") or {}).get("aiConnection"):
-        # Paperclip remet la connexion omise, refuse une connexion vide, et aucune n'accepte pi_local.
-        print(f"{agent['name']:<22} refusé : relié à une connexion IA, que Paperclip ne laisse pas détacher ; reste sur Claude")
-        return False
+        try:
+            detacher_connexion(agent)
+        except subprocess.CalledProcessError:
+            print(f"{agent['name']:<22} refusé : connexion IA impossible à retirer dans la base ({CONTENEUR})")
+            return False
     config = {k: v for k, v in (agent.get("adapterConfig") or {}).items() if k not in PROPRES_A_CLAUDE}
     config.update({k: voulu["config"][k] for k in ("model", "timeoutSec", "env") if k in voulu.get("config", {})})
     return patcher(agent, {"adapterType": voulu["type"], "adapterConfig": config})
