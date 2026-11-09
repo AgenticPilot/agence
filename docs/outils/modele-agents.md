@@ -14,9 +14,9 @@ modele-agents local Graphiste                  # un seul agent revient au local
 
 Un agent se nomme par son nom affiché ou son urlKey (`dev-front`). Sans nom : tous les agents.
 
-**Le retour au local ne marche pas pour un agent passé sur Claude** : Paperclip refuse (422 « Select an AI connection compatible with the new harness and model »). Le serveur remet la connexion Anthropic quand la requête l'omet, refuse une connexion vide ou nulle, et aucun type de connexion n'accepte `pi_local`. Un agent passé sur Claude y reste ; `local` ne vaut que pour un agent qui n'a jamais eu de connexion.
+**Le retour au local ne marche pas pour un agent passé sur Claude** : Paperclip refuse (422 « Select an AI connection compatible with the new harness and model »). Le serveur remet la connexion Anthropic quand la requête l'omet, refuse une connexion vide ou nulle, et aucun type de connexion n'accepte `pi_local`. Un agent passé sur Claude y reste ; `local` ne vaut que pour un agent qui n'a jamais eu de connexion, et refuse les autres en le disant.
 
-- **local** : remet l'adaptateur, le modèle, le délai d'un run et l'environnement écrits dans [`services/paperclip/.paperclip.yaml`](../../services/paperclip/.paperclip.yaml) (`pi_local`, Colibri), et retire les réglages propres à Claude (effort, plafond de tours, commandes sans demande d'autorisation, lien vers la connexion).
+- **local** : remet l'adaptateur, le modèle, le délai d'un run et l'environnement écrits dans [`services/paperclip/.paperclip.yaml`](../../services/paperclip/.paperclip.yaml) (`pi_local`, Colibri), et retire les réglages propres à Claude (effort, plafond de tours, commandes sans demande d'autorisation).
 - **claude** : adaptateur `claude_local`, modèle `opus` par défaut (`sonnet` ou `haiku` avec `--modele` ; Paperclip n'accepte que ces alias), effort `medium`, 120 tours par run, commandes lancées sans demande d'autorisation, et lien explicite vers la connexion Anthropic de l'organisation. Sans ce lien, Paperclip répond `422 ai_connection_default_missing`.
 
 Les consignes, les skills et la mémoire des agents ne changent pas. Seul le moteur change.
