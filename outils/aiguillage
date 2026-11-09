@@ -69,10 +69,15 @@ carte_du_client() {   # carte_du_client <url du dépôt> → chemin de la carte 
 }
 
 # 0. Espace de travail de chaque projet : clone local du dépôt Forgejo, déclaré comme dossier (sans lui, Paperclip refuse de
-#    lancer l'agent). Clones montés dans le conteneur Paperclip au même chemin. Une fois posé, rien n'est refait.
+#    lancer l'agent). Clones montés dans le conteneur Paperclip au même chemin. Un clone en place est mis à jour à chaque passage
+#    (avance rapide seulement) : un agent qui lit le dépôt d'un autre client que celui de son ticket le lit à jour.
 while IFS=$'\t' read -r pid wid url cwd; do
   attendu="$DEPOTS/$(basename "$url" .git)"; vu="$DEPOTS_CONTENEUR/$(basename "$url" .git)"
-  [ "$cwd" = "$vu" ] && [ -d "$attendu/.git" ] && continue
+  if [ "$cwd" = "$vu" ] && [ -d "$attendu/.git" ]; then
+    [ -n "$ESSAI" ] || git -C "$attendu" -c http.extraHeader="Authorization: token $FJ" pull -q --ff-only >/dev/null 2>&1 \
+      || noter "espace de travail : mise à jour de $(basename "$attendu") impossible (avance rapide refusée ?)"
+    continue
+  fi
   if [ -n "$ESSAI" ]; then noter "[essai] espace de travail $url → $vu"; continue; fi
   [ -d "$attendu/.git" ] || git -c http.extraHeader="Authorization: token $FJ" clone -q "$(sed -E "s#^https?://[^/]+#$FORGEJO#" <<< "$url")" "$attendu" >/dev/null 2>&1 \
     || { noter "espace de travail : clone de $url impossible"; continue; }
