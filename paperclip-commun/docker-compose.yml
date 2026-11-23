@@ -1,0 +1,4 @@
+services:
+  verifier:
+    build: .
+    volumes: [".:/depot:ro"]
