@@ -55,7 +55,7 @@ Mauvais signe : « ce code pourrait servir un jour ». Bon signe : « ce code r�
 
 ## Les skills
 
-Chaque agent reçoit les skills de son métier (champ `skillsAgence` de ses consignes) : elles se chargent avant la tâche concernée. Une skill de l'agence qui n'est pas dans votre liste se lit à sa source si le sujet l'exige vraiment : `{{MAISON}}/Documents/dev/agence/services/paperclip/skills/<nom>/SKILL.md` (`standards-front`, `review-pr`, `tests-e2e`, `exceptions-front`, `server-client-boundary`, `state-store`, `adr`, `git-workflow`, `nouveau-client`, `maquette`). Une skill absente de cette liste ne se devine pas : dites qu'elle manque.
+Chaque agent reçoit les skills de son métier (champ `skillsAgence` de ses consignes) : elles se chargent avant la tâche concernée. Une skill de l'agence qui n'est pas dans votre liste se lit à sa source si le sujet l'exige vraiment : `{{MAISON}}/Documents/03-ressources/github/agence/services/paperclip/skills/<nom>/SKILL.md` (`standards-front`, `review-pr`, `tests-e2e`, `exceptions-front`, `server-client-boundary`, `state-store`, `adr`, `git-workflow`, `nouveau-client`, `maquette`). Une skill absente de cette liste ne se devine pas : dites qu'elle manque.
 
 ## Code front
 
