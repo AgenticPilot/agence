@@ -1,0 +1,9 @@
+{
+  "name": "maquettes-sites",
+  "private": true,
+  "description": "Rendu des maquettes Penpot (capture, mesure des textes) et icônes Lucide hors sprite",
+  "devDependencies": {
+    "@iconify-json/lucide": "1.2.150",
+    "playwright": "1.64.1"
+  }
+}

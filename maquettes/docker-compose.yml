@@ -1,0 +1,15 @@
+# Penpot tourne sur la machine (127.0.0.1:9001) : réseau de l'hôte. Les fichiers produits gardent l'utilisateur de l'hôte.
+services:
+  maquettes:
+    build: .
+    network_mode: host
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /maison
+      BOILERPLATES_UI: /boilerplates-ui
+      PENPOT_URL: ${PENPOT_URL:-http://127.0.0.1:9001}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - ${HOME}/.config/penpot/jeton:/maison/.config/penpot/jeton:ro
+      - ${BOILERPLATES_UI:-${HOME}/Applications/boilerplates-ui}:/boilerplates-ui:ro
