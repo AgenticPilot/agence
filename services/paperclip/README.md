@@ -23,7 +23,7 @@ Un projet par client, créé par [`client nouveau`](../../docs/outils/client.md)
 ## L'importer
 
 ```sh
-bash ~/Documents/03-ressources/docs/installation/scripts/install.sh paperclip
+bash ~/Documents/docs/installation/scripts/install.sh paperclip
 ```
 
 Le module importe l'organisation si elle n'existe pas encore, puis met ses agents en pause.

@@ -10,7 +10,7 @@ Script maison, versionné dans [`outils/`](../../outils/), avec un lien symboliq
 
 ## Où sont les fichiers
 
-`~/Documents/03-ressources/docs/dev/referentiels/` (monté en lecture seule dans le conteneur Paperclip), autre racine par `REFERENTIELS`.
+`~/Documents/docs/dev/referentiels/` (monté en lecture seule dans le conteneur Paperclip), autre racine par `REFERENTIELS`.
 
 ## Le retirer
 
